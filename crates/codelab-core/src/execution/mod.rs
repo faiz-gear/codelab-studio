@@ -64,6 +64,28 @@ pub(crate) fn spawn_piped_with_env(
     })
 }
 
+pub(crate) fn spawn_runtime_installer(
+    program: PathBuf,
+    args: Vec<OsString>,
+    directory: &Path,
+    env: BTreeMap<OsString, OsString>,
+) -> io::Result<Process> {
+    let path = directory.canonicalize()?;
+    let handle = crate::filesystem::open_canonical_dir(&path)?;
+    let output = std::fs::OpenOptions::new()
+        .write(true)
+        .open(if cfg!(windows) { "NUL" } else { "/dev/null" })?;
+    Process::spawn_headless(
+        Spawn {
+            program,
+            args,
+            env,
+            directory: Directory { path, handle },
+        },
+        output,
+    )
+}
+
 fn piped_environment(program: &Path) -> BTreeMap<OsString, OsString> {
     piped_environment_with(
         program,

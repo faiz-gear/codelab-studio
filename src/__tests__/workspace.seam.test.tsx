@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { App } from "../App";
-import { DEFAULT_SETTINGS } from "../core/contracts";
+import { DEFAULT_SETTINGS, type PreflightReport } from "../core/contracts";
 import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => localStorage.clear());
@@ -156,11 +156,37 @@ it("shows active language status, links to runtime settings, and keeps editing a
       payload: { workspaceId: 1, path, version, language: "Go", status: state },
     }));
   };
+  const runtimeReport: PreflightReport = {
+    revision: 1,
+    checked: true,
+    probing: false,
+    installingCount: 0,
+    installDir: "/codelab/runtimes",
+    languages: [{
+      language: "Go",
+      status: "warn",
+      system: [],
+      lsp: { tool: "gopls", status: "missing", value: null, executable: null, problem: null },
+      managed: null,
+      selected: null,
+      preferManaged: false,
+      canInstall: true,
+      install: null,
+    }],
+    tools: [],
+    goProxy: null,
+  };
+  act(() => client.emitEvent({ type: "preflightUpdated", payload: runtimeReport }));
   status("main.go", 1, "missing");
   await user.click(await screen.findByRole("button", { name: "Go LSP missing" }));
   const settings = await screen.findByRole("dialog");
   expect(within(settings).getByRole("tab", { name: "4-Language Runtimes" })).toHaveAttribute("aria-selected", "true");
+  expect(within(settings).getByRole("button", { name: "Install Managed Runtime for Go" })).toHaveFocus();
   await user.click(within(settings).getByRole("button", { name: "Close" }));
+
+  status("main.go", 1, "ready");
+  await screen.findByRole("button", { name: "Go LSP ready" });
+  expect(screen.queryByRole("button", { name: "Go LSP missing" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "other.go" }));
   expect(syncs().at(-1)?.payload.document?.path).toBe("other.go");

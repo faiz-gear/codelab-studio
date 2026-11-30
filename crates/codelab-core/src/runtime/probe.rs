@@ -27,6 +27,10 @@ pub enum HostProbeResult {
 pub trait HostToolchainProbe: Send + Sync {
     fn probe(&self, tool: HostTool, timeout: Duration) -> HostProbeResult;
 
+    fn locate_executable(&self, _tool: HostTool) -> Option<PathBuf> {
+        None
+    }
+
     fn locate_language_server(&self, _tool: HostTool) -> Option<PathBuf> {
         None
     }
@@ -39,6 +43,10 @@ pub trait HostToolchainProbe: Send + Sync {
 pub(super) struct SystemToolchainProbe;
 
 impl HostToolchainProbe for SystemToolchainProbe {
+    fn locate_executable(&self, tool: HostTool) -> Option<PathBuf> {
+        find_on_path(tool).next()
+    }
+
     fn probe(&self, tool: HostTool, timeout: Duration) -> HostProbeResult {
         if tool == HostTool::GoProxy {
             return self.probe_go_proxy(None, timeout);

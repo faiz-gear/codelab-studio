@@ -136,9 +136,6 @@ fn serve(
             "-data".into(),
             data.path().join("workspace").into_os_string(),
         ],
-        None if matches!(language, CourseLanguage::JsTs | CourseLanguage::Python) => {
-            vec!["--stdio".into()]
-        }
         None => vec![],
     });
     if focus.stop.load(Ordering::Acquire) {
@@ -260,7 +257,8 @@ impl<'a> Connection<'a> {
                 "workspaceFolders": self.folders(),
                 "capabilities": {
                     "general": { "positionEncodings": ["utf-16"] },
-                    "workspace": { "configuration": true, "workspaceFolders": true },
+                    // Pyright configures the initial folders when the client supplies a fixed root.
+                    "workspace": { "configuration": true, "workspaceFolders": self.language != CourseLanguage::Python },
                     "textDocument": {
                         "completion": { "completionItem": { "snippetSupport": true } },
                         "hover": { "contentFormat": ["markdown", "plaintext"] },

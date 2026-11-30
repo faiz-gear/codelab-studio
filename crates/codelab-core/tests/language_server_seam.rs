@@ -29,6 +29,7 @@ impl HostToolchainProbe for Host {
         )
         .then(|| self.0.clone())
         .flatten()
+        .filter(|path| path.is_file())
     }
 }
 
@@ -336,6 +337,30 @@ fn opens_only_the_active_module_and_evicts_the_least_recently_used_server() {
     let next_pids = pids(&other.join("next"));
     app.shutdown().unwrap();
     assert_stopped(&next_pids);
+}
+
+#[test]
+fn preflight_reconnect_keeps_the_active_editor_version() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("workspace");
+    make_module(&root, "module");
+    let installed = tmp.path().join("installed-gopls");
+    let app = open(&tmp, Some(installed.clone()));
+    let events = app.subscribe();
+    builtin(&app);
+    let id = bind(&app, &root);
+    let path = "module/pkg/code.go";
+
+    activate(&app, id, path, 1);
+    wait_status(&events, 1, LanguageStatus::Missing);
+    fs::rename(fake_server(&tmp, ""), installed).unwrap();
+    app.execute(AppCommand::RefreshPreflight).unwrap();
+    wait_status(&events, 1, LanguageStatus::Ready);
+    assert_completion(&app, id, 1, "module");
+
+    activate(&app, id, path, 2);
+    wait_status(&events, 2, LanguageStatus::Ready);
+    assert_completion(&app, id, 2, "module");
 }
 
 #[test]
