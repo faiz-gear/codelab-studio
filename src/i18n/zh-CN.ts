@@ -826,10 +826,10 @@ export const zhCN: Messages = {
       gopls: "gopls", jdtls: "jdtls", pyright: "pyright",
     },
     lspGuidance: {
-      typeScriptLanguageServer: "如需补全，请安装 typescript-language-server 和 typescript@6，并将服务加入 PATH。",
-      gopls: "如需补全，可运行 go install golang.org/x/tools/gopls@latest，并将 gopls 加入 PATH。",
-      jdtls: "如需补全，请安装 Eclipse JDT LS，并将 jdtls 启动脚本加入 PATH。",
-      pyright: "如需补全，请安装 Pyright，并将 pyright-langserver 加入 PATH。",
+      typeScriptLanguageServer: "安装托管版 TypeScript language server 和 TypeScript 包即可启用补全。",
+      gopls: "安装固定版本的托管 gopls 即可启用补全。",
+      jdtls: "安装固定版本的 Eclipse JDT language server 即可启用补全。",
+      pyright: "安装托管版 Pyright language server 即可启用补全。",
     },
   },
   appearance: {

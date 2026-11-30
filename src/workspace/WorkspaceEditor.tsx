@@ -18,6 +18,7 @@ import {
 } from "../components/workbenchLayout";
 import {
   EXTERNAL_IDES,
+  type CourseLanguage,
   type ExternalIde,
   type GlobalSettings,
   type UpdateSettingsPatch,
@@ -60,7 +61,7 @@ export function WorkspaceEditor({
   workspaceActionLabel?: string;
   workspaceLabel?: string;
   onRevokeTrust?: () => void;
-  onOpenRuntimeSettings?: (trigger: HTMLElement) => void;
+  onOpenRuntimeSettings?: (trigger: HTMLElement, language?: CourseLanguage) => void;
   onUpdateSettings?: (patch: UpdateSettingsPatch) => void;
   onFileTreeOpen?: () => void;
   switching: boolean;
@@ -465,7 +466,7 @@ export function WorkspaceEditor({
             {editorText(active) !== null && <span className="workspace-status-message">{dirty ? t.unsaved : t.saved}</span>}
             {languageStatus && onOpenRuntimeSettings && (
               <button type="button" className="btn btn--ghost btn--xs workspace-language-status"
-                onClick={(event) => onOpenRuntimeSettings(event.currentTarget)}>
+                onClick={(event) => onOpenRuntimeSettings(event.currentTarget, languageStatus.language)}>
                 {interpolate(t.languageStatus[languageStatus.status], { language: languageStatus.language })}
               </button>
             )}

@@ -3,7 +3,8 @@ mod install;
 mod model;
 mod probe;
 
-use std::collections::HashMap;
+use serde_json::json;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -82,7 +83,7 @@ impl RuntimeManager {
         let install_dir = data_dir.join("runtimes");
         let languages = LANGUAGES
             .iter()
-            .map(|&(language, _, _)| {
+            .map(|&(language, _, lsp)| {
                 let mut row = LanguagePreflight {
                     language,
                     status: ProbeStatus::Missing,
@@ -95,6 +96,19 @@ impl RuntimeManager {
                     can_install: false,
                     install: None,
                 };
+                if let Some(executable) = row
+                    .managed
+                    .as_ref()
+                    .and_then(|runtime| runtime.language_server.clone())
+                {
+                    row.lsp = Some(ToolCheck {
+                        tool: lsp,
+                        status: ProbeStatus::Ok,
+                        value: Some("managed".into()),
+                        executable: Some(executable),
+                        problem: None,
+                    });
+                }
                 row.resolve(false);
                 row
             })
@@ -119,8 +133,129 @@ impl RuntimeManager {
         Ok((manager, loaded.recovery))
     }
 
-    pub(crate) fn locate_language_server(&self, tool: HostTool) -> Option<PathBuf> {
-        self.host.locate_language_server(tool)
+    pub(crate) fn language_server_launch(
+        &self,
+        language: CourseLanguage,
+    ) -> Option<LanguageServerLaunch> {
+        let report = self.lock_report();
+        let row = report.languages.get(language_index(language))?;
+        let mut env = BTreeMap::new();
+        let mut args = Vec::new();
+        let mut initialization_options = None;
+        let lsp_tool = match language {
+            CourseLanguage::JsTs => HostTool::TypeScriptLanguageServer,
+            CourseLanguage::Go => HostTool::Gopls,
+            CourseLanguage::Java => HostTool::Jdtls,
+            CourseLanguage::Python => HostTool::Pyright,
+        };
+        let (runtime, executable, system_runtime) = match row.selected {
+            Some(RuntimeSource::Managed) => {
+                let runtime = row.managed.as_ref()?;
+                runtime.language_server.as_ref()?;
+                let executable = if matches!(
+                    language,
+                    CourseLanguage::Java | CourseLanguage::JsTs | CourseLanguage::Python
+                ) {
+                    Some(runtime.executable.clone())
+                } else {
+                    runtime.language_server.clone()
+                };
+                (Some(runtime), executable, None)
+            }
+            Some(RuntimeSource::System { tool }) => {
+                let runtime = row
+                    .system
+                    .iter()
+                    .find(|check| check.tool == tool)
+                    .and_then(|check| check.executable.clone());
+                let server = row.lsp.as_ref().and_then(|check| check.executable.clone());
+                (None, server, runtime)
+            }
+            None => (None, None, None),
+        };
+        let executable = executable
+            .or_else(|| row.lsp.as_ref().and_then(|check| check.executable.clone()))
+            .or_else(|| self.host.locate_language_server(lsp_tool))?;
+        if let Some(runtime) = runtime {
+            let root = runtime_root(runtime)?;
+            let mut paths = vec![root.join("lsp"), runtime.executable.parent()?.to_path_buf()];
+            if let Some(current) = std::env::var_os("PATH") {
+                paths.extend(std::env::split_paths(&current));
+            }
+            env.insert(
+                "PATH".into(),
+                std::env::join_paths(paths)
+                    .ok()?
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            if language == CourseLanguage::Go {
+                env.insert(
+                    "GOROOT".into(),
+                    root.join("toolchain").to_string_lossy().into_owned(),
+                );
+            }
+            if language == CourseLanguage::Java {
+                env.insert(
+                    "JAVA_HOME".into(),
+                    root.join("toolchain").to_string_lossy().into_owned(),
+                );
+            }
+            if language == CourseLanguage::Python {
+                env.insert(
+                    "PYTHONPATH".into(),
+                    root.join("lsp").to_string_lossy().into_owned(),
+                );
+            }
+            match language {
+                CourseLanguage::Python => {
+                    args.extend(["-m".into(), "pyright.langserver".into(), "--stdio".into()]);
+                }
+                CourseLanguage::JsTs => {
+                    let server =
+                        root.join("lsp/node_modules/typescript-language-server/lib/cli.mjs");
+                    args.extend([
+                        "run".into(),
+                        server.to_string_lossy().into_owned(),
+                        "--stdio".into(),
+                    ]);
+                    initialization_options = Some(
+                        json!({"tsserver": {"path": root.join("lsp/node_modules/typescript/lib/tsserverlibrary.js")}}),
+                    );
+                }
+                CourseLanguage::Java if runtime.language_server.is_some() => {
+                    args.extend([
+                        "-jar".into(),
+                        runtime
+                            .language_server
+                            .as_ref()?
+                            .to_string_lossy()
+                            .into_owned(),
+                    ]);
+                }
+                _ => {}
+            }
+        } else if let Some(runtime) = system_runtime
+            && let Some(parent) = runtime.parent().and_then(Path::parent)
+        {
+            if language == CourseLanguage::Go {
+                env.insert("GOROOT".into(), parent.to_string_lossy().into_owned());
+            } else if language == CourseLanguage::Java {
+                env.insert("JAVA_HOME".into(), parent.to_string_lossy().into_owned());
+            }
+        }
+        if args.is_empty() {
+            match language {
+                CourseLanguage::JsTs | CourseLanguage::Python => args.push("--stdio".into()),
+                _ => {}
+            }
+        }
+        Some(LanguageServerLaunch {
+            executable,
+            args,
+            env,
+            initialization_options,
+        })
     }
 
     pub(crate) fn snapshot(&self) -> PreflightReport {
@@ -205,6 +340,15 @@ impl RuntimeManager {
                 };
                 row.install = Some(match result {
                     Ok(managed) => {
+                        if let Some(executable) = managed.language_server.clone() {
+                            row.lsp = Some(ToolCheck {
+                                tool: LANGUAGES[index].2,
+                                status: ProbeStatus::Ok,
+                                value: Some("managed".into()),
+                                executable: Some(executable),
+                                problem: None,
+                            });
+                        }
                         row.managed = Some(managed);
                         InstallProgress::Installed
                     }
@@ -248,6 +392,19 @@ impl RuntimeManager {
             row.lsp = checks.get(&lsp).cloned();
             row.managed = RuntimeRecipe::for_language(row.language)
                 .and_then(|recipe| recipe.installed(&install_dir));
+            if let Some(executable) = row
+                .managed
+                .as_ref()
+                .and_then(|runtime| runtime.language_server.clone())
+            {
+                row.lsp = Some(ToolCheck {
+                    tool: lsp,
+                    status: ProbeStatus::Ok,
+                    value: Some("managed".into()),
+                    executable: Some(executable),
+                    problem: None,
+                });
+            }
         }
         let recheck_proxy = managed_go_path(&report) != probed_managed_go;
         let published = self.publish(&mut report);
@@ -292,6 +449,34 @@ impl RuntimeManager {
     }
 }
 
+fn runtime_root(runtime: &ManagedRuntime) -> Option<PathBuf> {
+    runtime
+        .language_server
+        .as_ref()
+        .and_then(|server| {
+            server
+                .ancestors()
+                .find(|path| path.file_name().is_some_and(|name| name == "lsp"))
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        })
+        .or_else(|| {
+            runtime
+                .executable
+                .ancestors()
+                .find(|path| {
+                    path.file_name().is_some_and(|name| {
+                        let name = name.to_string_lossy();
+                        name.starts_with("bun-")
+                            || name.starts_with("go-")
+                            || name.starts_with("java-")
+                            || name.starts_with("python-")
+                    })
+                })
+                .map(Path::to_path_buf)
+        })
+}
+
 fn managed_go_path(report: &PreflightReport) -> Option<&Path> {
     report.languages[language_index(CourseLanguage::Go)]
         .managed
@@ -313,9 +498,20 @@ impl LanguagePreflight {
             .iter()
             .find(|tool| tool.status == ProbeStatus::Ok)
             .map(|check| check.tool);
-        self.selected = match (system, self.managed.is_some(), self.prefer_managed) {
-            (_, true, true) | (None, true, _) => Some(RuntimeSource::Managed),
-            (Some(tool), _, _) => Some(RuntimeSource::System { tool }),
+        let managed_lsp = self
+            .managed
+            .as_ref()
+            .and_then(|runtime| runtime.language_server.as_ref());
+        self.selected = match (
+            system,
+            self.managed.is_some(),
+            managed_lsp.is_some(),
+            self.prefer_managed,
+        ) {
+            (_, true, _, true) | (None, true, _, _) | (Some(_), true, true, _) => {
+                Some(RuntimeSource::Managed)
+            }
+            (Some(tool), _, _, _) => Some(RuntimeSource::System { tool }),
             _ => None,
         };
         self.status = if self.selected.is_some() {
@@ -329,8 +525,13 @@ impl LanguagePreflight {
         } else {
             ProbeStatus::Missing
         };
-        self.can_install = self.managed.is_none()
-            && (self.prefer_managed || (checked && system.is_none()))
+        let lsp_missing = self
+            .lsp
+            .as_ref()
+            .is_none_or(|lsp| lsp.status != ProbeStatus::Ok);
+        let runtime_missing = checked && self.status != ProbeStatus::Ok;
+        self.can_install = (self.prefer_managed || checked)
+            && (runtime_missing || lsp_missing)
             && !self
                 .install
                 .as_ref()

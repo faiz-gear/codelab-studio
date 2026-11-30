@@ -9,6 +9,7 @@ import {
   type GlobalSettings,
   type CommandBlock,
   type CourseSourceChangedEvent,
+  type CourseLanguage,
   type LoadedCourse,
   type LocalMetricEvent,
   type MetricSelectionAction,
@@ -92,7 +93,7 @@ export interface CourseWorkbenchProps {
   tutorSnapshot?: TutorSessionSnapshot | null;
   onTutorSnapshotChange?: (snapshot: TutorSessionSnapshot | null) => void;
   onUpdateSettings?: (patch: UpdateSettingsPatch) => void;
-  onOpenRuntimeSettings?: (trigger: HTMLElement) => void;
+  onOpenRuntimeSettings?: (trigger: HTMLElement, language?: CourseLanguage) => void;
   onOpenTutorSettings?: (trigger: HTMLElement) => void;
   onOpenTutor?: () => void;
   onCloseTutor?: () => void;

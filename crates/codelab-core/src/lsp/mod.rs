@@ -12,9 +12,9 @@ use url::Url;
 
 use crate::execution::Directory;
 use crate::filesystem::{open_dir_at, open_regular};
-use crate::runtime::{HostTool, RuntimeManager};
+use crate::runtime::{LanguageServerLaunch, RuntimeManager};
 use crate::workspace::{MAX_WORKSPACE_TEXT_BYTES, WorkspacePaths};
-use crate::{AppEvent, CourseLanguage};
+use crate::{AppEvent, CourseLanguage, WorkspaceFileContents};
 
 const MAX_SERVERS: usize = 3;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -93,6 +93,7 @@ pub(crate) struct LanguageServers {
     version: i32,
     active: Option<Module>,
     path: Option<String>,
+    text: Option<String>,
     unavailable: Option<LanguageStatus>,
 }
 
@@ -111,7 +112,6 @@ struct Source {
 
 struct Language {
     course: CourseLanguage,
-    tool: HostTool,
     id: &'static str,
     markers: &'static [&'static str],
 }
@@ -121,35 +121,14 @@ impl Language {
         use CourseLanguage::*;
         const JS_TS: &[&str] = &["package.json", "tsconfig.json", "jsconfig.json"];
         let extension = path.extension()?.to_str()?;
-        let (course, tool, id, markers): (_, _, _, &[_]) = match extension {
-            "go" => (Go, HostTool::Gopls, "go", &["go.mod", "go.work"]),
-            "js" | "mjs" | "cjs" => (
-                JsTs,
-                HostTool::TypeScriptLanguageServer,
-                "javascript",
-                JS_TS,
-            ),
-            "jsx" => (
-                JsTs,
-                HostTool::TypeScriptLanguageServer,
-                "javascriptreact",
-                JS_TS,
-            ),
-            "ts" | "mts" | "cts" => (
-                JsTs,
-                HostTool::TypeScriptLanguageServer,
-                "typescript",
-                JS_TS,
-            ),
-            "tsx" => (
-                JsTs,
-                HostTool::TypeScriptLanguageServer,
-                "typescriptreact",
-                JS_TS,
-            ),
+        let (course, id, markers): (_, _, &[_]) = match extension {
+            "go" => (Go, "go", &["go.mod", "go.work"]),
+            "js" | "mjs" | "cjs" => (JsTs, "javascript", JS_TS),
+            "jsx" => (JsTs, "javascriptreact", JS_TS),
+            "ts" | "mts" | "cts" => (JsTs, "typescript", JS_TS),
+            "tsx" => (JsTs, "typescriptreact", JS_TS),
             "py" | "pyi" => (
                 Python,
-                HostTool::Pyright,
                 "python",
                 &[
                     "pyproject.toml",
@@ -160,7 +139,6 @@ impl Language {
             ),
             "java" => (
                 Java,
-                HostTool::Jdtls,
                 "java",
                 &[
                     "pom.xml",
@@ -174,7 +152,6 @@ impl Language {
         };
         Some(Self {
             course,
-            tool,
             id,
             markers,
         })
@@ -205,6 +182,7 @@ impl LanguageServers {
         self.servers.clear();
         self.active = None;
         self.path = None;
+        self.text = None;
         self.unavailable = None;
     }
 
@@ -225,9 +203,11 @@ impl LanguageServers {
         self.version = update.version;
         let Some(document) = update.document else {
             self.path = None;
+            self.text = None;
             self.select(None);
             return;
         };
+        self.text = Some(document.text.clone());
         let new_path = self.path.as_ref() != Some(&document.path);
         if new_path {
             self.path = Some(document.path.clone());
@@ -314,8 +294,8 @@ impl LanguageServers {
             }
             self.servers.remove(&module);
         }
-        let executable = runtime
-            .locate_language_server(language.tool)
+        let launch = runtime
+            .language_server_launch(language.course)
             .ok_or(Missing)?;
         if self.servers.len() >= MAX_SERVERS {
             let oldest = self
@@ -327,9 +307,8 @@ impl LanguageServers {
             self.servers.remove(&oldest);
         }
         status_event(emit, target, language.course, LanguageStatus::Starting);
-        let worker =
-            worker::Worker::start(executable, directory, language, source, Arc::clone(emit))
-                .map_err(|_| Degraded)?;
+        let worker = worker::Worker::start(launch, directory, language, source, Arc::clone(emit))
+            .map_err(|_| Degraded)?;
         self.servers.insert(module, worker);
         Ok(())
     }
@@ -357,6 +336,38 @@ impl LanguageServers {
             return None;
         }
         self.servers.get(self.active.as_ref()?)?.request(request)
+    }
+
+    pub(crate) fn reconnect(
+        &mut self,
+        files: &WorkspacePaths,
+        runtime: &RuntimeManager,
+        emit: &Emit,
+    ) {
+        self.unavailable = None;
+        if let (Some(path), Some(workspace_id)) = (self.path.clone(), self.workspace_id)
+            && let Some(text) = self.text.clone().or_else(|| {
+                files.read(&path).ok().and_then(|file| match file.contents {
+                    WorkspaceFileContents::Text { text } => Some(text),
+                    _ => None,
+                })
+            })
+        {
+            self.sync(
+                files,
+                LanguageDocumentUpdate {
+                    workspace_id,
+                    version: self.version.saturating_add(1),
+                    document: Some(LanguageDocument { path, text }),
+                },
+                runtime,
+                emit,
+            );
+        }
+    }
+
+    pub(crate) fn needs_reconnect(&self) -> bool {
+        self.unavailable.is_some()
     }
 }
 

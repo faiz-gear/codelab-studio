@@ -14,6 +14,7 @@ import {
   courseSourceKey,
   courseSourceLocation,
   type CourseDraft,
+  type CourseLanguage,
   type TrustSource,
   openRequestFromSource,
   type CourseSourceChangedEvent,
@@ -98,6 +99,7 @@ export function App({ client }: AppProps) {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [runtimeSettingsOpen, setRuntimeSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("runtime");
+  const [settingsFocusLanguage, setSettingsFocusLanguage] = useState<CourseLanguage | undefined>();
   const [tutorOpen, setTutorOpen] = useState(false);
   const [tutorSnapshot, setTutorSnapshot] = useState<TutorSessionSnapshot | null>(null);
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
@@ -293,16 +295,19 @@ export function App({ client }: AppProps) {
     messages,
     locale: settings.locale,
     onCommand: (command: PreflightCommand) => void runPreflight(command),
+    focusLanguage: settingsFocusLanguage,
   };
 
-  function openSettingsDialog(trigger: HTMLElement, tab: SettingsTab = "runtime") {
+  function openSettingsDialog(trigger: HTMLElement, tab: SettingsTab = "runtime", language?: CourseLanguage) {
     runtimeSettingsTrigger.current = trigger;
     setSettingsInitialTab(tab);
+    setSettingsFocusLanguage(language);
     setRuntimeSettingsOpen(true);
   }
 
   function closeRuntimeSettings() {
     setRuntimeSettingsOpen(false);
+    setSettingsFocusLanguage(undefined);
     queueMicrotask(() => runtimeSettingsTrigger.current?.focus());
   }
 
@@ -713,7 +718,7 @@ export function App({ client }: AppProps) {
             tutorSnapshot={tutorSnapshot}
             onTutorSnapshotChange={setTutorSnapshot}
             onUpdateSettings={(patch) => void handleUpdateSettings(patch)}
-            onOpenRuntimeSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
+            onOpenRuntimeSettings={(trigger, language) => openSettingsDialog(trigger, "runtime", language)}
             onOpenTutorSettings={(trigger) => openSettingsDialog(trigger, "tutor")}
             onOpenTutor={() => setTutorOpen(true)}
             onCloseTutor={handleCloseTutor}

@@ -1,6 +1,6 @@
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::execution::{Directory, Process, spawn_piped};
+use crate::execution::{Directory, Process, spawn_piped_with_env};
 use crate::{AppEvent, CourseLanguage};
 
 use super::{
     Emit, IDLE_TIMEOUT, Language, LanguageDiagnostics, LanguageFeature, LanguageFeatureRequest,
-    LanguageFeatureResult, LanguageStatus, REQUEST_TIMEOUT, Source, file_uri,
+    LanguageFeatureResult, LanguageServerLaunch, LanguageStatus, REQUEST_TIMEOUT, Source, file_uri,
     protocol::decode_list, status_event,
 };
 
@@ -43,7 +43,7 @@ pub(super) struct Worker {
 
 impl Worker {
     pub fn start(
-        executable: PathBuf,
+        launch: LanguageServerLaunch,
         directory: Directory,
         language: &Language,
         source: Arc<Source>,
@@ -59,7 +59,7 @@ impl Worker {
         let thread = thread::Builder::new()
             .name("codelab-lsp".into())
             .spawn(move || {
-                let result = serve(executable, directory, language, &control, requests, &emit);
+                let result = serve(launch, directory, language, &control, requests, &emit);
                 let document = control.document.lock().unwrap();
                 if !control.stop.swap(true, Ordering::AcqRel)
                     && result.is_err()
@@ -110,7 +110,7 @@ impl Drop for Worker {
 }
 
 fn serve(
-    executable: PathBuf,
+    launch: LanguageServerLaunch,
     directory: Directory,
     language: CourseLanguage,
     focus: &Focus,
@@ -128,7 +128,8 @@ fn serve(
     let java_data = (language == CourseLanguage::Java)
         .then(tempfile::tempdir)
         .transpose()?;
-    let args = match &java_data {
+    let mut args: Vec<_> = launch.args.into_iter().map(Into::into).collect();
+    args.extend(match &java_data {
         Some(data) => vec![
             "-configuration".into(),
             data.path().join("configuration").into_os_string(),
@@ -139,11 +140,17 @@ fn serve(
             vec!["--stdio".into()]
         }
         None => vec![],
-    };
+    });
     if focus.stop.load(Ordering::Acquire) {
         return Ok(());
     }
-    let (process, (reader, mut writer)) = spawn_piped(executable, args, directory)?;
+    let env = launch
+        .env
+        .into_iter()
+        .map(|(key, value)| (key.into(), value.into()))
+        .collect::<BTreeMap<_, _>>();
+    let (process, (reader, mut writer)) =
+        spawn_piped_with_env(launch.executable, args, directory, env)?;
     let (incoming, messages) = mpsc::sync_channel(4);
     let (output, outgoing) = mpsc::sync_channel::<Value>(MAX_REQUESTS + 8);
     let read_thread = thread::Builder::new()
@@ -172,7 +179,7 @@ fn serve(
             }
         });
     let result = match &write_thread {
-        Ok(_) => Connection::new(&output, uri, name, language)
+        Ok(_) => Connection::new(&output, uri, name, language, launch.initialization_options)
             .run(focus, &queries, emit, &messages, &process),
         Err(_) => Err(io::Error::other("language server writer unavailable")),
     };
@@ -211,6 +218,7 @@ struct Connection<'a> {
     hover: bool,
     next_id: u64,
     pending: HashMap<u64, Pending>,
+    initialization_options: Option<Value>,
 }
 
 impl<'a> Connection<'a> {
@@ -219,6 +227,7 @@ impl<'a> Connection<'a> {
         uri: url::Url,
         name: String,
         language: CourseLanguage,
+        initialization_options: Option<Value>,
     ) -> Self {
         Self {
             output,
@@ -232,6 +241,7 @@ impl<'a> Connection<'a> {
             hover: false,
             next_id: 1,
             pending: HashMap::new(),
+            initialization_options,
         }
     }
 
@@ -257,9 +267,9 @@ impl<'a> Connection<'a> {
                         "publishDiagnostics": { "versionSupport": true }
                     }
                 },
-                "initializationOptions": {
+                "initializationOptions": self.initialization_options.clone().unwrap_or_else(|| json!({
                     "workspaceFolders": [self.uri.as_str()]
-                }
+                }))
             }
         }))?;
         let timeout = if self.language == CourseLanguage::Java {

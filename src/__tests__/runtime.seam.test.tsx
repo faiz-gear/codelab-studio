@@ -156,6 +156,7 @@ it("shows the same global install progress in Settings and Preflight after switc
               executable: "/codelab/runtimes/go/bin/go",
               testExecutor: "/codelab/runtimes/go/bin/go",
               uv: null,
+              languageServer: null,
             },
             install: { phase: "installed" },
           },

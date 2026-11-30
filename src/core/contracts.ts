@@ -256,6 +256,7 @@ export interface ManagedRuntime {
   executable: string;
   testExecutor: string;
   uv: string | null;
+  languageServer: string | null;
 }
 
 export type InstallProgress =

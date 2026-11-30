@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,20 @@ pub struct ManagedRuntime {
     pub executable: PathBuf,
     pub test_executor: PathBuf,
     pub uv: Option<PathBuf>,
+    /// The language server installed alongside this runtime, when available.
+    pub language_server: Option<PathBuf>,
+}
+
+/// The complete process contract used to launch a managed or system language
+/// server. Keeping this structured prevents the worker from guessing how a
+/// launcher should be invoked or which runtime environment it needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageServerLaunch {
+    pub executable: PathBuf,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub initialization_options: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,6 +3,7 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::LazyLock;
 
 use flate2::read::GzDecoder;
@@ -22,6 +23,7 @@ struct Catalog {
     python_version: String,
     platforms: HashMap<String, PlatformArtifacts>,
     junit: RuntimeArtifact,
+    jdtls: RuntimeArtifact,
     python_wheels: Vec<RuntimeArtifact>,
     windows_python_wheel: RuntimeArtifact,
 }
@@ -211,6 +213,7 @@ impl RuntimeRecipe {
                 executable: root.join(&self.executable),
                 test_executor: root.join(&self.test_executor),
                 uv: self.uv.as_ref().map(|path| root.join(path)),
+                language_server: language_server_path(root),
             })
     }
 
@@ -221,7 +224,14 @@ impl RuntimeRecipe {
         mut publish: impl FnMut(InstallProgress),
     ) -> Result<ManagedRuntime, DomainError> {
         if let Some(existing) = self.installed(root) {
-            return Ok(existing);
+            if self.directory.starts_with("java-") && downloader.supports_managed_language_servers()
+            {
+                install_jdtls(root, &self.directory, downloader, &mut publish)?;
+                install_language_server(&existing, root.join(&self.directory))?;
+            } else if downloader.supports_managed_language_servers() {
+                install_language_server(&existing, root.join(&self.directory))?;
+            }
+            return Ok(self.installed(root).unwrap_or(existing));
         }
         fs::create_dir_all(root).map_err(install_error)?;
         let staging = tempfile::Builder::new()
@@ -278,9 +288,137 @@ impl RuntimeRecipe {
             fs::rename(&destination, staging.path().join("incomplete")).map_err(install_error)?;
         }
         fs::rename(&payload, &destination).map_err(install_error)?;
-        self.installed(root)
-            .ok_or_else(|| DomainError::new(ErrorCode::RuntimeInstallFailed))
+        let published = self
+            .installed(root)
+            .ok_or_else(|| DomainError::new(ErrorCode::RuntimeInstallFailed))?;
+        if self.directory.starts_with("java-") && downloader.supports_managed_language_servers() {
+            install_jdtls(root, &self.directory, downloader, &mut publish)?;
+        }
+        if downloader.supports_managed_language_servers() {
+            install_language_server(&published, root.join(&self.directory))?;
+        }
+        Ok(self.installed(root).unwrap_or(published))
     }
+}
+
+fn install_jdtls(
+    root: &Path,
+    directory: &str,
+    downloader: &dyn RuntimeDownloadAdapter,
+    publish: &mut impl FnMut(InstallProgress),
+) -> Result<(), DomainError> {
+    let artifact = &CATALOG.jdtls;
+    let runtime_root = root.join(directory);
+    let staging = tempfile::Builder::new()
+        .prefix(".jdtls-")
+        .tempdir_in(root)
+        .map_err(install_error)?;
+    let download = staging.path().join("jdtls.tar.gz");
+    let name = artifact.filename().to_owned();
+    publish(InstallProgress::Downloading {
+        artifact: name.clone(),
+        received_bytes: 0,
+        total_bytes: None,
+    });
+    let mut file = File::create(&download).map_err(install_error)?;
+    downloader.download(artifact, &mut file, &mut |received_bytes, total_bytes| {
+        publish(InstallProgress::Downloading {
+            artifact: name.clone(),
+            received_bytes,
+            total_bytes,
+        });
+    })?;
+    publish(InstallProgress::Extracting { artifact: name });
+    unpack(
+        &Asset {
+            artifact,
+            destination: runtime_root.join("lsp"),
+            layout: Layout::Flat,
+        },
+        &download,
+        &runtime_root.join("lsp"),
+        staging.path(),
+    )
+    .map_err(install_error)
+}
+
+fn language_server_path(root: &Path) -> Option<PathBuf> {
+    let candidates = [
+        root.join("lsp/node_modules/.bin/typescript-language-server"),
+        root.join("lsp/node_modules/.bin/pyright-langserver"),
+        root.join("lsp/bin/gopls"),
+        root.join("lsp/gopls"),
+        root.join("lsp/bin/pyright-langserver"),
+        root.join("lsp/pyright-langserver"),
+        root.join("lsp/pyright/langserver.py"),
+    ];
+    candidates
+        .into_iter()
+        .find(|path| path.is_file())
+        .or_else(|| {
+            fs::read_dir(root.join("lsp/plugins"))
+                .ok()?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .find(|path| {
+                    path.extension().is_some_and(|ext| ext == "jar")
+                        && path.file_name().is_some_and(|name| {
+                            name.to_string_lossy()
+                                .starts_with("org.eclipse.equinox.launcher_")
+                        })
+                })
+        })
+}
+
+fn install_language_server(runtime: &ManagedRuntime, root: PathBuf) -> Result<(), DomainError> {
+    let lsp = root.join("lsp");
+    fs::create_dir_all(&lsp).map_err(install_error)?;
+    let status = if runtime
+        .executable
+        .file_name()
+        .is_some_and(|name| name == "bun")
+    {
+        Command::new(&runtime.executable)
+            .args([
+                "add",
+                "--no-save",
+                "--cwd",
+                lsp.to_string_lossy().as_ref(),
+                "typescript@6.0.2",
+                "typescript-language-server@4.3.3",
+            ])
+            .status()
+    } else if runtime
+        .executable
+        .file_name()
+        .is_some_and(|name| name == "go")
+    {
+        let bin = lsp.join("bin");
+        let _ = fs::create_dir_all(&bin);
+        Command::new(&runtime.executable)
+            .args(["install", "golang.org/x/tools/gopls@v0.21.1"])
+            .env("GOBIN", bin)
+            .status()
+    } else if let Some(uv) = runtime.uv.as_ref() {
+        Command::new(uv)
+            .args([
+                "pip",
+                "install",
+                "--python",
+                runtime.executable.to_string_lossy().as_ref(),
+                "--target",
+                lsp.to_string_lossy().as_ref(),
+                "pyright==1.1.407",
+            ])
+            .status()
+    } else {
+        return Ok(());
+    };
+    let status = status.map_err(install_error)?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| DomainError::new(ErrorCode::RuntimeInstallFailed))
 }
 
 fn unpack(
