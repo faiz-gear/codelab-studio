@@ -20,7 +20,15 @@ impl HostToolchainProbe for Host {
     }
 
     fn locate_language_server(&self, tool: HostTool) -> Option<PathBuf> {
-        (tool == HostTool::Gopls).then(|| self.0.clone()).flatten()
+        matches!(
+            tool,
+            HostTool::Gopls
+                | HostTool::TypeScriptLanguageServer
+                | HostTool::Pyright
+                | HostTool::Jdtls
+        )
+        .then(|| self.0.clone())
+        .flatten()
     }
 }
 
@@ -168,6 +176,14 @@ fn make_module(root: &Path, module: &str) -> PathBuf {
     fs::create_dir_all(path.join("pkg")).unwrap();
     fs::write(path.join("go.mod"), "module example.org/demo\n").unwrap();
     fs::write(path.join("pkg/code.go"), "package demo\n").unwrap();
+    path
+}
+
+fn make_language_module(root: &Path, module: &str, marker: &str, file: &str) -> PathBuf {
+    let path = root.join(module);
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.join(marker), "module example.org/demo\n").unwrap();
+    fs::write(path.join(file), "source\n").unwrap();
     path
 }
 
@@ -320,6 +336,59 @@ fn opens_only_the_active_module_and_evicts_the_least_recently_used_server() {
     let next_pids = pids(&other.join("next"));
     app.shutdown().unwrap();
     assert_stopped(&next_pids);
+}
+
+#[test]
+fn four_language_servers_reconnect_after_restart() {
+    use codelab_core::{LanguageFeature::Hover, LanguageFeatureResult};
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("workspace");
+    fs::create_dir(&root).unwrap();
+    let modules = [
+        make_language_module(&root, "typescript", "package.json", "main.ts"),
+        make_language_module(&root, "python", "pyproject.toml", "main.py"),
+        make_language_module(&root, "java", "pom.xml", "Main.java"),
+        make_language_module(&root, "go", "go.mod", "main.go"),
+    ];
+    let app = open(&tmp, Some(fake_server(&tmp, "")));
+    let events = app.subscribe();
+    builtin(&app);
+    let id = bind(&app, &root);
+    for (version, (module, file)) in [
+        ("typescript", "main.ts"),
+        ("python", "main.py"),
+        ("java", "Main.java"),
+        ("go", "main.go"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let version = version as i32 + 1;
+        activate(&app, id, &format!("{module}/{file}"), version);
+        wait_status(&events, version, LanguageStatus::Ready);
+        assert_eq!(diagnostic(&events, version), module);
+        assert_completion(&app, id, version, module);
+        let Some(LanguageFeatureResult::Hover(hover)) = feature(&app, id, version, Hover) else {
+            panic!("expected hover")
+        };
+        assert_eq!(
+            hover.contents,
+            [codelab_core::LanguageMarkup::Text(
+                "Go documentation".into()
+            )]
+        );
+        assert!(modules[version as usize - 1].join("server-root").exists());
+    }
+    app.shutdown().unwrap();
+
+    let app = open(&tmp, Some(fake_server(&tmp, "")));
+    let events = app.subscribe();
+    builtin(&app);
+    let id = bind(&app, &root);
+    activate(&app, id, "typescript/main.ts", 1);
+    wait_status(&events, 1, LanguageStatus::Ready);
+    assert_completion(&app, id, 1, "typescript");
+    app.shutdown().unwrap();
 }
 
 #[test]
