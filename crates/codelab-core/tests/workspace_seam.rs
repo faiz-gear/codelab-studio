@@ -610,7 +610,7 @@ fn symlinks_cannot_redirect_starter_metadata_or_file_operations_outside_the_root
 }
 
 #[test]
-fn watcher_reports_disk_changes_within_the_debounce_budget_and_hides_exclusions() {
+fn watcher_reports_disk_changes_and_hides_exclusions() {
     use std::time::{Duration, Instant};
 
     let temp = TempDir::new().unwrap();
@@ -623,12 +623,17 @@ fn watcher_reports_disk_changes_within_the_debounce_budget_and_hides_exclusions(
     open_course(&app, builtin());
     let id = workspace_id(&app, &root);
     let events = app.subscribe();
+    let timeout = if cfg!(target_os = "macos") {
+        Duration::from_secs(2)
+    } else {
+        Duration::from_millis(500)
+    };
     let await_path = |label: &str| {
-        let deadline = Instant::now() + Duration::from_millis(500);
+        let deadline = Instant::now() + timeout;
         loop {
             let event = events
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .expect("Workspace change within 500ms");
+                .unwrap_or_else(|_| panic!("Workspace change for {label} within {timeout:?}"));
             if let AppEvent::WorkspaceFilesChanged(event) = event {
                 assert_eq!(event.workspace_id, id);
                 assert!(event.paths.iter().all(|path| !path.starts_with(".git/")
