@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type {
   CourseLanguage,
   DomainError,
@@ -17,6 +18,7 @@ export interface RuntimePanelProps {
   messages: Messages;
   locale: Locale;
   onCommand: (command: PreflightCommand) => void;
+  focusLanguage?: CourseLanguage;
 }
 
 type RuntimeMessages = Messages["runtime"];
@@ -114,6 +116,7 @@ function RuntimeRow({
   copy,
   locale,
   onCommand,
+  rowRef,
 }: {
   row: LanguagePreflight;
   checked: boolean;
@@ -121,6 +124,7 @@ function RuntimeRow({
   copy: RuntimeMessages;
   locale: Locale;
   onCommand: RuntimePanelProps["onCommand"];
+  rowRef?: (node: HTMLLIElement | null) => void;
 }) {
   const selection = row.selected;
   const selectedManaged = selection?.source === "managed" ? row.managed : null;
@@ -131,7 +135,7 @@ function RuntimeRow({
   const failed = row.install?.phase === "failed";
 
   return (
-    <li className="runtime-row">
+    <li className="runtime-row" ref={rowRef}>
       <div className="runtime-row-head">
         <h3>{row.language}</h3>
         {(checked || row.selected) && (
@@ -227,9 +231,17 @@ export function RuntimePanel({
   messages,
   locale,
   onCommand,
+  focusLanguage,
   expanded = false,
 }: RuntimePanelProps & { expanded?: boolean }) {
   const copy = messages.runtime;
+  const rowRefs = useRef<Partial<Record<CourseLanguage, HTMLLIElement | null>>>({});
+  useEffect(() => {
+    if (!focusLanguage) return;
+    const row = rowRefs.current[focusLanguage];
+    row?.scrollIntoView({ block: "nearest" });
+    row?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [focusLanguage, report?.revision]);
   const tools = report?.goProxy
     ? [...report.tools, report.goProxy]
     : report?.tools;
@@ -265,6 +277,9 @@ export function RuntimePanel({
                 copy={copy}
                 locale={locale}
                 onCommand={onCommand}
+                rowRef={(node) => {
+                  rowRefs.current[row.language] = node;
+                }}
               />
             ))}
           </ul>

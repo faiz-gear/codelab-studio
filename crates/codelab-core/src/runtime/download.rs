@@ -27,11 +27,19 @@ pub trait RuntimeDownloadAdapter: Send + Sync {
         destination: &mut dyn Write,
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<(), DomainError>;
+
+    fn supports_managed_language_servers(&self) -> bool {
+        false
+    }
 }
 
 pub struct HttpRuntimeDownloader;
 
 impl RuntimeDownloadAdapter for HttpRuntimeDownloader {
+    fn supports_managed_language_servers(&self) -> bool {
+        true
+    }
+
     fn download(
         &self,
         artifact: &RuntimeArtifact,
@@ -49,7 +57,7 @@ impl RuntimeDownloadAdapter for HttpRuntimeDownloader {
         let mut client = Client::builder()
             .https_only(!loopback)
             .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(45))
+            .timeout(Duration::from_secs(180))
             .user_agent("CodeLab Studio");
         if loopback {
             client = client

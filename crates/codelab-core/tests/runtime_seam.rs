@@ -100,7 +100,7 @@ fn preflight_probes_concurrently_and_applies_version_floors_without_requiring_ls
         javascript.lsp.as_ref().unwrap().status,
         ProbeStatus::Missing
     );
-    assert!(!javascript.can_install);
+    assert!(javascript.can_install);
 
     let go = language(&checked, CourseLanguage::Go);
     assert_eq!(go.status, ProbeStatus::Warn);
@@ -216,8 +216,8 @@ fn preferred_managed_runtime_downloads_once_and_survives_a_course_switch() {
     let install = AppCommand::InstallManagedRuntime {
         language: CourseLanguage::JsTs,
     };
-    let system = report(&app, install.clone());
-    assert!(language(&system, CourseLanguage::JsTs).install.is_none());
+    let system = report(&app, AppCommand::GetPreflight);
+    assert!(language(&system, CourseLanguage::JsTs).can_install);
 
     let preference = |prefer_managed| {
         AppCommand::SetRuntimePreference(RuntimePreference {

@@ -44,8 +44,18 @@ pub(crate) fn spawn_piped(
     args: Vec<OsString>,
     directory: Directory,
 ) -> io::Result<(Process, Ports)> {
+    spawn_piped_with_env(program, args, directory, BTreeMap::new())
+}
+
+pub(crate) fn spawn_piped_with_env(
+    program: PathBuf,
+    args: Vec<OsString>,
+    directory: Directory,
+    extra_env: BTreeMap<OsString, OsString>,
+) -> io::Result<(Process, Ports)> {
     let program = resolve_piped_program(program);
-    let env = piped_environment(&program);
+    let mut env = piped_environment(&program);
+    env.extend(extra_env);
     Process::spawn_piped(Spawn {
         program,
         args,

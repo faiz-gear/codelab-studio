@@ -320,10 +320,10 @@ export const enUS: Messages = {
       gopls: "gopls", jdtls: "jdtls", pyright: "pyright",
     },
     lspGuidance: {
-      typeScriptLanguageServer: "For completion, install typescript-language-server and typescript@6, then add the server to PATH.",
-      gopls: "For completion, run go install golang.org/x/tools/gopls@latest and add gopls to PATH.",
-      jdtls: "For completion, install Eclipse JDT LS and add the jdtls launcher to PATH.",
-      pyright: "For completion, install Pyright and add pyright-langserver to PATH.",
+      typeScriptLanguageServer: "Install the managed TypeScript language server and TypeScript package for completion.",
+      gopls: "Install the pinned managed gopls build for completion.",
+      jdtls: "Install the pinned Eclipse JDT language server for completion.",
+      pyright: "Install the managed Pyright language server for completion.",
     },
   },
   appearance: {

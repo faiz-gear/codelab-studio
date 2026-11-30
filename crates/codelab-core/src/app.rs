@@ -4,6 +4,7 @@ use crate::execution::verification::model::*;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak, mpsc};
+use std::thread;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -377,14 +378,56 @@ impl App {
         let builtin_courses = course::list_builtin_courses()?;
         let subscribers = Arc::new(Subscribers::default());
         let metric_state: Arc<OnceLock<Weak<Mutex<AppState>>>> = Arc::new(OnceLock::new());
+        let runtime_ref: Arc<OnceLock<Weak<RuntimeManager>>> = Arc::new(OnceLock::new());
         let runtime_subscribers = Arc::downgrade(&subscribers);
+        let runtime_state = Arc::clone(&metric_state);
+        let runtime_handle = Arc::clone(&runtime_ref);
+        let reconnect_subscribers = Arc::downgrade(&subscribers);
         let runtime_metrics = Arc::clone(&metric_state);
         let (runtime, runtime_recovery) = RuntimeManager::open(
             &config.data_dir,
             adapters,
             move |report| {
+                let reconnect = !report.probing && report.installing_count == 0;
                 if let Some(subscribers) = runtime_subscribers.upgrade() {
                     emit_to_subscribers(&subscribers, AppEvent::PreflightUpdated(report));
+                }
+                if reconnect
+                    && let (Some(state_lock), Some(runtime)) = (
+                        runtime_state.get().and_then(Weak::upgrade),
+                        runtime_handle.get().and_then(Weak::upgrade),
+                    )
+                {
+                    let subscribers = reconnect_subscribers.clone();
+                    let _ = thread::Builder::new()
+                        .name("codelab-lsp-reconnect".into())
+                        .spawn(move || {
+                            let mut state = state_lock
+                                .lock()
+                                .unwrap_or_else(|poison| poison.into_inner());
+                            let trusted = state
+                                .active_course
+                                .as_ref()
+                                .is_some_and(|course| course.course.trusted);
+                            let files = trusted
+                                .then(|| {
+                                    state
+                                        .active_workspace
+                                        .as_ref()
+                                        .map(|workspace| Arc::clone(&workspace.files))
+                                })
+                                .flatten();
+                            if let Some(files) = files
+                                && state.language_servers.needs_reconnect()
+                            {
+                                let emit: crate::lsp::Emit = Arc::new(move |event| {
+                                    if let Some(subscribers) = subscribers.upgrade() {
+                                        emit_to_subscribers(&subscribers, event);
+                                    }
+                                });
+                                state.language_servers.reconnect(&files, &runtime, &emit);
+                            }
+                        });
                 }
             },
             move |detail| {
@@ -396,6 +439,7 @@ impl App {
                 }
             },
         )?;
+        let _ = runtime_ref.set(Arc::downgrade(&runtime));
 
         let recovery_notices = [
             settings_loaded.recovery,
@@ -705,7 +749,11 @@ impl App {
                 .set_preference(preference)
                 .map(AppResponse::Preflight),
             AppCommand::InstallManagedRuntime { language } => {
-                self.runtime.install(language).map(AppResponse::Preflight)
+                let result = self.runtime.install(language).map(AppResponse::Preflight);
+                if result.is_ok() {
+                    self.reconnect_active_language_server();
+                }
+                result
             }
             AppCommand::TestTutorHandshake(request) => self.test_tutor_handshake(request),
             AppCommand::GetTutorSession(request) => self.get_tutor_session(request.workspace_id),
@@ -1260,6 +1308,29 @@ impl App {
 
     fn lock_state(&self) -> MutexGuard<'_, AppState> {
         lock_state(&self.state)
+    }
+
+    fn reconnect_active_language_server(&self) {
+        let mut state = self.lock_state();
+        let Some(active) = state.active_course.as_ref() else {
+            return;
+        };
+        if !active.course.trusted {
+            return;
+        }
+        let Some(workspace) = state.active_workspace.as_ref() else {
+            return;
+        };
+        let files = Arc::clone(&workspace.files);
+        let subscribers = Arc::downgrade(&self.subscribers);
+        let emit: crate::lsp::Emit = Arc::new(move |event| {
+            if let Some(subscribers) = subscribers.upgrade() {
+                emit_to_subscribers(&subscribers, event);
+            }
+        });
+        state
+            .language_servers
+            .reconnect(&files, &self.runtime, &emit);
     }
 
     fn emit(&self, event: AppEvent) {
