@@ -134,6 +134,76 @@ fn preflight_probes_concurrently_and_applies_version_floors_without_requiring_ls
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn app_shutdown_terminates_an_in_flight_language_server_install() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
+
+    struct MissingToolchains;
+
+    impl HostToolchainProbe for MissingToolchains {
+        fn probe(&self, _: HostTool, _: Duration) -> HostProbeResult {
+            HostProbeResult::Missing
+        }
+    }
+
+    let dir = TempDir::new().unwrap();
+    let data_dir = dir.path().join("data");
+    let go = data_dir.join("runtimes/go-1.23.12/toolchain/bin/go");
+    let pid_file = dir.path().join("installer.pid");
+    fs::create_dir_all(go.parent().unwrap()).unwrap();
+    fs::write(
+        &go,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\ninstall) echo $$ > {}; exec /bin/sleep 60 ;;\n*) exit 0 ;;\nesac\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&go, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let app = App::open_with_runtime_adapters(
+        AppConfig { data_dir },
+        RuntimeAdapters {
+            host: Arc::new(MissingToolchains),
+            ..RuntimeAdapters::default()
+        },
+    )
+    .unwrap();
+    let events = app.subscribe();
+    report(&app, AppCommand::RefreshPreflight);
+    let checked = wait_for_report(&events, |report| report.checked);
+    assert!(language(&checked, CourseLanguage::Go).can_install);
+
+    report(
+        &app,
+        AppCommand::InstallManagedRuntime {
+            language: CourseLanguage::Go,
+        },
+    );
+    let started = Instant::now();
+    while !pid_file.is_file() {
+        assert!(started.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let pid: i32 = fs::read_to_string(pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(pid > 0);
+    assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
+
+    app.shutdown().unwrap();
+    let alive = unsafe { libc::kill(pid, 0) } == 0;
+    if alive {
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    assert!(!alive, "installer child remained alive after App::shutdown");
+}
+
 struct DownloadFixture {
     artifact: codelab_core::RuntimeArtifact,
 }

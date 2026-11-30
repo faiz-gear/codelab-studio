@@ -14,7 +14,7 @@ use crate::workspace::MetricEventDetail;
 use crate::{CourseLanguage, DomainError, ErrorCode, StorageRecoveryNotice, StoreKind};
 
 pub use download::{HttpRuntimeDownloader, RuntimeArtifact, RuntimeDownloadAdapter};
-use install::RuntimeRecipe;
+use install::{InstallerProcesses, RuntimeRecipe};
 
 pub use model::*;
 pub use probe::{HostProbeResult, HostToolchainProbe};
@@ -60,6 +60,7 @@ pub(crate) struct RuntimeManager {
     host: Arc<dyn HostToolchainProbe>,
     on_update: Box<dyn Fn(PreflightReport) + Send + Sync>,
     on_metric: Box<dyn Fn(MetricEventDetail) + Send + Sync>,
+    installers: InstallerProcesses,
 }
 
 impl RuntimeManager {
@@ -129,6 +130,7 @@ impl RuntimeManager {
             host: adapters.host,
             on_update: Box::new(on_update),
             on_metric: Box::new(on_metric),
+            installers: InstallerProcesses::default(),
         });
         Ok((manager, loaded.recovery))
     }
@@ -173,7 +175,7 @@ impl RuntimeManager {
             }
             None => (None, None, None),
         };
-        let executable = executable
+        let mut executable = executable
             .or_else(|| row.lsp.as_ref().and_then(|check| check.executable.clone()))
             .or_else(|| self.host.locate_language_server(lsp_tool))?;
         if let Some(runtime) = runtime {
@@ -209,7 +211,20 @@ impl RuntimeManager {
             }
             match language {
                 CourseLanguage::Python => {
-                    args.extend(["-m".into(), "pyright.langserver".into(), "--stdio".into()]);
+                    let server = root.join("lsp/pyright/dist/langserver.index.js");
+                    if server.is_file()
+                        && self.host.locate_executable(HostTool::Node).is_none()
+                        && let Some(bun) = self.host.locate_executable(HostTool::Bun)
+                    {
+                        executable = bun;
+                        args.extend([
+                            "run".into(),
+                            server.to_string_lossy().into_owned(),
+                            "--stdio".into(),
+                        ]);
+                    } else {
+                        args.extend(["-m".into(), "pyright.langserver".into(), "--stdio".into()]);
+                    }
                 }
                 CourseLanguage::JsTs => {
                     let server =
@@ -223,14 +238,18 @@ impl RuntimeManager {
                         json!({"tsserver": {"path": root.join("lsp/node_modules/typescript/lib/tsserverlibrary.js")}}),
                     );
                 }
-                CourseLanguage::Java if runtime.language_server.is_some() => {
+                CourseLanguage::Java => {
+                    let launcher = runtime.language_server.as_ref()?;
+                    let configuration = jdtls_configuration_directory(launcher)?;
                     args.extend([
+                        format!(
+                            "-Dosgi.sharedConfiguration.area={}",
+                            configuration.display()
+                        ),
+                        "-Dosgi.sharedConfiguration.area.readOnly=true".into(),
+                        "-Dosgi.configuration.cascaded=true".into(),
                         "-jar".into(),
-                        runtime
-                            .language_server
-                            .as_ref()?
-                            .to_string_lossy()
-                            .into_owned(),
+                        launcher.to_string_lossy().into_owned(),
                     ]);
                 }
                 _ => {}
@@ -315,6 +334,7 @@ impl RuntimeManager {
         self: &Arc<Self>,
         language: CourseLanguage,
     ) -> Result<PreflightReport, DomainError> {
+        self.installers.ensure_open()?;
         let mut report = self.lock_report();
         let index = language_index(language);
         if !report.languages[index].can_install {
@@ -327,11 +347,20 @@ impl RuntimeManager {
         thread::Builder::new()
             .name(format!("codelab-runtime-{language:?}"))
             .spawn(move || {
-                let result = recipe.install(&root, runtime.downloads.as_ref(), |progress| {
-                    let mut report = runtime.lock_report();
-                    report.languages[index].install = Some(progress);
-                    runtime.publish(&mut report);
-                });
+                let result = recipe.install(
+                    &root,
+                    runtime.downloads.as_ref(),
+                    &runtime.installers,
+                    language,
+                    |progress| {
+                        let mut report = runtime.lock_report();
+                        report.languages[index].install = Some(progress);
+                        runtime.publish(&mut report);
+                    },
+                );
+                if runtime.installers.ensure_open().is_err() {
+                    return;
+                }
                 let mut report = runtime.lock_report();
                 let row = &mut report.languages[index];
                 let (succeeded, error_code) = match &result {
@@ -371,6 +400,10 @@ impl RuntimeManager {
             .map_err(|_| DomainError::new(ErrorCode::RuntimeTaskStartFailed))?;
         report.languages[index].install = Some(InstallProgress::Preparing);
         Ok(self.publish(&mut report))
+    }
+
+    pub(crate) fn shutdown(&self) {
+        self.installers.shutdown();
     }
 
     fn finish_probe(
@@ -475,6 +508,20 @@ fn runtime_root(runtime: &ManagedRuntime) -> Option<PathBuf> {
                 })
                 .map(Path::to_path_buf)
         })
+}
+
+fn jdtls_configuration_directory(launcher: &Path) -> Option<PathBuf> {
+    let distribution = launcher.parent()?.parent()?;
+    let directory = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "config_mac_arm",
+        ("macos", _) => "config_mac",
+        ("windows", _) => "config_win",
+        ("linux", "aarch64") => "config_linux_arm",
+        ("linux", _) => "config_linux",
+        _ => return None,
+    };
+    let path = distribution.join(directory);
+    path.join("config.ini").is_file().then_some(path)
 }
 
 fn managed_go_path(report: &PreflightReport) -> Option<&Path> {

@@ -239,7 +239,7 @@ export function RuntimePanel({
   useEffect(() => {
     if (!focusLanguage) return;
     const row = rowRefs.current[focusLanguage];
-    row?.scrollIntoView({ block: "nearest" });
+    row?.scrollIntoView?.({ block: "nearest" });
     row?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [focusLanguage, report?.revision]);
   const tools = report?.goProxy

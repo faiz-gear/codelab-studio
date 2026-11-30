@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { CoreClient } from "../core/client";
 import type {
   GlobalSettings,
@@ -76,7 +76,7 @@ export function RuntimeSettingsDialog({
   const id = useId();
   const { messages } = panel;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     tabRefs.current[initialTab]?.focus();
   }, [initialTab]);
 

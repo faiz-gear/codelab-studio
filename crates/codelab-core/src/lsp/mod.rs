@@ -201,6 +201,16 @@ impl LanguageServers {
             return;
         }
         self.version = update.version;
+        self.sync_document(files, update, runtime, emit);
+    }
+
+    fn sync_document(
+        &mut self,
+        files: &WorkspacePaths,
+        update: LanguageDocumentUpdate,
+        runtime: &RuntimeManager,
+        emit: &Emit,
+    ) {
         let Some(document) = update.document else {
             self.path = None;
             self.text = None;
@@ -353,11 +363,11 @@ impl LanguageServers {
                 })
             })
         {
-            self.sync(
+            self.sync_document(
                 files,
                 LanguageDocumentUpdate {
                     workspace_id,
-                    version: self.version.saturating_add(1),
+                    version: self.version,
                     document: Some(LanguageDocument { path, text }),
                 },
                 runtime,

@@ -944,6 +944,7 @@ impl App {
     }
 
     pub fn shutdown(&self) -> Result<ShutdownReport, DomainError> {
+        self.runtime.shutdown();
         self.session.shutdown()
     }
 
