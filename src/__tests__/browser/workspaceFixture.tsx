@@ -42,6 +42,7 @@ class BrowserCoreClient extends FakeCoreClient {
 }
 
 const client = new BrowserCoreClient({
+  showWalkthrough: new URLSearchParams(location.search).has("walkthrough"),
   settings: { ...DEFAULT_SETTINGS, locale: "en-US" },
   pickedPaths: { workspaceDir: root },
   chapterSolutions: { "ex-0": { "main.go": "package main\n// reference implementation\n" } },

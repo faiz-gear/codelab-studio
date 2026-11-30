@@ -74,6 +74,8 @@ pub struct GlobalSettings {
     pub preferred_ide: crate::workspace::ExternalIde,
     #[serde(default)]
     pub tutor: crate::tutor::TutorSettings,
+    #[serde(default)]
+    pub walkthrough_completed: bool,
 }
 
 impl Default for GlobalSettings {
@@ -85,6 +87,7 @@ impl Default for GlobalSettings {
             locale: Locale::ZhCn,
             preferred_ide: crate::workspace::ExternalIde::default(),
             tutor: crate::tutor::TutorSettings::default(),
+            walkthrough_completed: false,
         }
     }
 }
@@ -100,6 +103,8 @@ pub struct UpdateSettingsPatch {
     pub preferred_ide: Option<crate::workspace::ExternalIde>,
     #[serde(default)]
     pub tutor: Option<crate::tutor::TutorSettingsPatch>,
+    #[serde(default)]
+    pub walkthrough_completed: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

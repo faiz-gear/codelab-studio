@@ -926,6 +926,9 @@ impl App {
             if let Some(preferred_ide) = patch.preferred_ide {
                 next.preferred_ide = preferred_ide;
             }
+            if let Some(walkthrough_completed) = patch.walkthrough_completed {
+                next.walkthrough_completed = walkthrough_completed;
+            }
             let prev_style = state.settings.tutor.teaching_style;
             if let Some(tutor_patch) = patch.tutor {
                 if let Some(preset) = tutor_patch.preset {

@@ -422,6 +422,7 @@ export function summarizeCourse(course: LoadedCourse): CourseSummary {
 }
 
 export interface FakeCoreClientOptions {
+  showWalkthrough?: boolean;
   preflight?: PreflightReport;
   settings?: Partial<GlobalSettings>;
   recents?: RecentWorkspace[];
@@ -454,6 +455,7 @@ export class FakeCoreClient implements CoreClient {
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...options.settings,
+      walkthroughCompleted: options.showWalkthrough !== true,
       tutor: {
         ...DEFAULT_TUTOR_SETTINGS,
         ...(options.settings?.tutor ?? {}),
@@ -1145,6 +1147,9 @@ export class FakeCoreClient implements CoreClient {
           ...(patch.locale !== undefined ? { locale: patch.locale } : {}),
           ...(patch.preferredIde !== undefined
             ? { preferredIde: patch.preferredIde }
+            : {}),
+          ...(patch.walkthroughCompleted !== undefined
+            ? { walkthroughCompleted: patch.walkthroughCompleted }
             : {}),
           tutor: nextTutor,
         };

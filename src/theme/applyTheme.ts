@@ -70,6 +70,7 @@ export function readCachedSettings(): GlobalSettings {
       locale,
       preferredIde,
       tutor: { ...DEFAULT_SETTINGS.tutor },
+      walkthroughCompleted: DEFAULT_SETTINGS.walkthroughCompleted,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

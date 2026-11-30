@@ -175,6 +175,7 @@ export interface GlobalSettings {
   locale: Locale;
   preferredIde: ExternalIde;
   tutor: TutorSettings;
+  walkthroughCompleted: boolean;
 }
 
 export const DEFAULT_SETTINGS: GlobalSettings = {
@@ -184,6 +185,7 @@ export const DEFAULT_SETTINGS: GlobalSettings = {
   locale: "zh-CN",
   preferredIde: "vsCode",
   tutor: DEFAULT_TUTOR_SETTINGS,
+  walkthroughCompleted: false,
 };
 
 export interface UpdateSettingsPatch {
@@ -193,6 +195,7 @@ export interface UpdateSettingsPatch {
   locale?: Locale;
   preferredIde?: ExternalIde;
   tutor?: TutorSettingsPatch;
+  walkthroughCompleted?: boolean;
 }
 
 export interface RecentWorkspace {

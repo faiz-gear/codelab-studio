@@ -43,6 +43,7 @@ import {
 } from "./components/ToastStack";
 import { TopBar } from "./components/TopBar";
 import { WelcomeHome } from "./components/WelcomeHome";
+import { WalkthroughDialog } from "./components/WalkthroughDialog";
 import { WorkspaceDialog } from "./workspace/WorkspaceDialog";
 import { domainError, WorkspaceEditorSession } from "./workspace/editorSession";
 import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
@@ -97,6 +98,8 @@ export function App({ client }: AppProps) {
 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [runtimeSettingsOpen, setRuntimeSettingsOpen] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [walkthroughSessionId, setWalkthroughSessionId] = useState(0);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("runtime");
   const [tutorOpen, setTutorOpen] = useState(false);
   const [tutorSnapshot, setTutorSnapshot] = useState<TutorSessionSnapshot | null>(null);
@@ -112,6 +115,7 @@ export function App({ client }: AppProps) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const appearanceTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const walkthroughReturnFocusRef = useRef<HTMLElement | null>(null);
   const tutorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const runtimeSettingsTrigger = useRef<HTMLElement | null>(null);
   const importTriggerRef = useRef<HTMLElement | null>(null);
@@ -244,6 +248,11 @@ export function App({ client }: AppProps) {
         applySettingsToDocument(bootstrap.settings, {
           disableTransitions: true,
         });
+        if (!bootstrap.settings.walkthroughCompleted && bootstrap.recents.length === 0) {
+          walkthroughReturnFocusRef.current = null;
+          setWalkthroughSessionId((current) => current + 1);
+          setWalkthroughOpen(true);
+        }
 
         for (const notice of bootstrap.recoveryNotices) {
           pushToast(
@@ -334,6 +343,24 @@ export function App({ client }: AppProps) {
     },
     [client, pushToast]
   );
+
+  const handleReplayWalkthrough = useCallback((trigger: HTMLElement | null = null) => {
+    walkthroughReturnFocusRef.current = trigger;
+    setWalkthroughSessionId((current) => current + 1);
+    setWalkthroughOpen(true);
+  }, []);
+
+  const handleReplayWalkthroughFromSettings = useCallback(() => {
+    walkthroughReturnFocusRef.current = runtimeSettingsTrigger.current;
+    setWalkthroughSessionId((current) => current + 1);
+    setRuntimeSettingsOpen(false);
+    setWalkthroughOpen(true);
+  }, []);
+
+  const handleCompleteWalkthrough = useCallback(() => {
+    setWalkthroughOpen(false);
+    void handleUpdateSettings({ walkthroughCompleted: true });
+  }, [handleUpdateSettings]);
 
   const handleRevokeTrustEntry = useCallback(
     async (source: TrustSource) => {
@@ -675,6 +702,7 @@ export function App({ client }: AppProps) {
         runtimePanel={runtimePanel}
         runtimeSettingsOpen={runtimeSettingsOpen}
         onOpenRuntimeSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
+        onReplayWalkthrough={handleReplayWalkthrough}
       />
 
       <main className="view-host" id="mainView">
@@ -797,9 +825,20 @@ export function App({ client }: AppProps) {
           onRevokeTrustEntry={handleRevokeTrustEntry}
           onClearTutorHistory={handleClearTutorHistory}
           onResetWorkspaceProgress={handleResetWorkspaceProgress}
+          onReplayWalkthrough={handleReplayWalkthroughFromSettings}
           onClose={closeRuntimeSettings}
         />
       )}
+
+      <WalkthroughDialog
+        key={walkthroughSessionId}
+        open={walkthroughOpen}
+        locale={settings.locale}
+        messages={messages.walkthrough}
+        returnFocusRef={walkthroughReturnFocusRef}
+        onSkip={handleCompleteWalkthrough}
+        onFinish={handleCompleteWalkthrough}
+      />
 
       <ToastStack toasts={toasts} />
     </div>

@@ -43,6 +43,7 @@ export interface RuntimeSettingsDialogProps extends RuntimePanelProps {
   onRevokeTrustEntry?: (source: TrustSource) => Promise<void>;
   onClearTutorHistory?: (workspaceId: number) => Promise<void>;
   onResetWorkspaceProgress?: (workspaceId: number) => Promise<void>;
+  onReplayWalkthrough: () => void;
   onClose: () => void;
 }
 
@@ -62,6 +63,7 @@ export function RuntimeSettingsDialog({
   onRevokeTrustEntry = noopAsync,
   onClearTutorHistory = noopAsync,
   onResetWorkspaceProgress = noopAsync,
+  onReplayWalkthrough,
   onClose,
   ...panel
 }: RuntimeSettingsDialogProps) {
@@ -263,6 +265,7 @@ export function RuntimeSettingsDialog({
                 messages={messages}
                 onUpdateSettings={onUpdateSettings}
                 onCopyThemeConfig={onCopyThemeConfig}
+                onReplayWalkthrough={onReplayWalkthrough}
               />
             )}
           </div>
