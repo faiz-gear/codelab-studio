@@ -181,7 +181,7 @@ export function MonacoTextSurface({
     node.addEventListener("mousedown", handleMouseDown);
     window.addEventListener("mouseup", handleMouseUp);
 
-    const onSel = instance.onDidChangeCursorSelection(() => {
+    const onSel = instance.onDidChangeCursorSelection((event) => {
       if (pointerDown.current) {
         const sel = instance.getSelection();
         if (sel) {
@@ -190,6 +190,14 @@ export function MonacoTextSurface({
             endLine: sel.endLineNumber,
           });
         }
+        return;
+      }
+      if (event.source === "api") {
+        const sel = instance.getSelection();
+        cursorCb.current?.(
+          sel ? { startLine: sel.startLineNumber, endLine: sel.endLineNumber } : null
+        );
+        selectionCb.current?.(null);
         return;
       }
       emitSelection();

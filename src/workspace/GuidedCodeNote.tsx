@@ -289,6 +289,23 @@ export function GuidedCodeNote({
     };
   }, [anchorLine, editor, pinned]);
 
+  // Escape reliably dismisses any open note (hovered, pinned, or focused via Alt+Shift+N)
+  useEffect(() => {
+    if (!showing) return;
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const focusInsideNote = host.contains(document.activeElement);
+      if (!focusInsideNote && document.querySelector('dialog[open], [role="dialog"]')) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss(focusInsideNote);
+    };
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
+  }, [dismiss, host, showing]);
+
   // Keyboard shortcuts from Monaco: Escape dismisses open note; Alt+Shift+N focuses inline note marker
   useEffect(() => {
     const sub = editor.onKeyDown((event) => {
