@@ -20,6 +20,8 @@ import type { LanguageSession } from "./languageSession";
 import { connectLanguage } from "./monacoLanguage";
 import { editorText, type EditorTab } from "./editorSession";
 
+export { monaco };
+
 globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
 monaco.editor.defineTheme("arc-light", {
@@ -69,6 +71,7 @@ export function MonacoTextSurface({
   onEdit,
   onSelectionChange,
   onCursorLinesChange,
+  onEditorReady,
 }: {
   tabs: EditorTab[];
   path: string | null;
@@ -79,6 +82,7 @@ export function MonacoTextSurface({
   onEdit: (path: string, text: string) => void;
   onSelectionChange?: (selection: ActiveSelection | null) => void;
   onCursorLinesChange?: (range: { startLine: number; endLine: number } | null) => void;
+  onEditorReady?: (editor: monaco.editor.IStandaloneCodeEditor | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -87,6 +91,7 @@ export function MonacoTextSurface({
   const edit = useRef(onEdit);
   const selectionCb = useRef(onSelectionChange);
   const cursorCb = useRef(onCursorLinesChange);
+  const editorReadyCb = useRef(onEditorReady);
   const pointerDown = useRef(false);
   const syncing = useRef(false);
   const languageBridge = useRef<ReturnType<typeof connectLanguage> | null>(null);
@@ -104,11 +109,17 @@ export function MonacoTextSurface({
   }, [onCursorLinesChange]);
 
   useEffect(() => {
+    editorReadyCb.current = onEditorReady;
+    if (editor.current) onEditorReady?.(editor.current);
+  }, [onEditorReady]);
+
+  useEffect(() => {
     const node = host.current;
     if (!node) return;
     const instance = monaco.editor.create(node, { ...editorOptions, model: null });
     const modelsByPath = models.current;
     editor.current = instance;
+    editorReadyCb.current?.(instance);
 
     const emitSelection = () => {
       const sel = instance.getSelection();
@@ -192,6 +203,7 @@ export function MonacoTextSurface({
       window.removeEventListener("mouseup", handleMouseUp);
       onSel.dispose();
       onScroll.dispose();
+      editorReadyCb.current?.(null);
       instance.dispose();
       editor.current = null;
       select.current = null;

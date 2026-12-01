@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-pub use comparison::WorkspaceComparison;
+pub use comparison::{ReferenceRangeAssociation, WorkspaceComparison};
 pub use metrics::{
     LocalMetricEvent, LocalMetricRecord, MAX_RETAINED_METRIC_EVENTS, MetricCompletionTrigger,
     MetricCourseKind, MetricEventDetail, MetricEventName, MetricPermissionDecision,

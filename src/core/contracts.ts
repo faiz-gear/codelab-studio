@@ -440,6 +440,30 @@ export interface ThreeStepProjection {
   reflectionsHtml: string | null;
 }
 
+export interface ReferenceCodeRange {
+  file: string;
+  startLine: number;
+  endLine: number;
+}
+
+export interface ChangeExplanation {
+  id: string;
+  title: string;
+  target: ReferenceCodeRange;
+  what: string;
+  why: string;
+  resultingBehavior: string;
+}
+
+export interface ExerciseGuidance {
+  objective: string;
+  instruction: string;
+  target: ReferenceCodeRange;
+  what: string;
+  why: string;
+  resultingBehavior?: string | null;
+}
+
 export interface Chapter {
   chapterId: string;
   title: string;
@@ -453,6 +477,8 @@ export interface Chapter {
   commands: CommandBlock[];
   threeStep: ThreeStepProjection | null;
   reflectionsHtml: string | null;
+  guidance?: ExerciseGuidance | null;
+  changeExplanations?: ChangeExplanation[];
 }
 
 export interface CourseSummary {
@@ -520,9 +546,19 @@ export type WorkspaceFile = {
   revision: string | null;
 } & ({ kind: "text"; text: string } | { kind: "binary" | "tooLarge" | "missing" });
 
+export interface ReferenceRangeAssociation {
+  id: string;
+  referenceStartLine: number;
+  referenceEndLine: number;
+  workspaceStartLine: number;
+  workspaceEndLine: number;
+  overlapsDiff: boolean;
+}
+
 export interface WorkspaceComparison {
   current: WorkspaceFile;
   proposed: string;
+  rangeAssociations?: ReferenceRangeAssociation[];
 }
 
 export interface WorkspaceFilesChanged {

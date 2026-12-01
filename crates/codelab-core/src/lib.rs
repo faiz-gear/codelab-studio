@@ -19,10 +19,11 @@ pub use course::authoring::{
     DraftPreview, DraftPreviewRequest, TrialWorkspaceOpened,
 };
 pub use course::{
-    Chapter, ChapterKind, ChapterPresentation, CheckKind, CommandBlock, CommandMode, ContentBlock,
-    CourseCheckSpec, CourseSource, CourseSourceChangedEvent, CourseSummary, DaemonRequirement,
-    GitFetchAdapter, HttpExpectation, LoadedCourse, MAX_MARKDOWN_BYTES, OpenCourseRequest,
-    ThreeStepProjection, ValueOrigin,
+    ChangeExplanation, Chapter, ChapterKind, ChapterPresentation, CheckKind, CommandBlock,
+    CommandMode, ContentBlock, CourseCheckSpec, CourseSource, CourseSourceChangedEvent,
+    CourseSummary, DaemonRequirement, ExerciseGuidance, GitFetchAdapter, HttpExpectation,
+    LoadedCourse, MAX_MARKDOWN_BYTES, OpenCourseRequest, ReferenceCodeRange, ThreeStepProjection,
+    ValueOrigin,
 };
 pub use error::{DomainError, ErrorCode};
 pub use execution::model::*;
@@ -59,8 +60,8 @@ pub use workspace::{
     ExternalIde, LocalMetricEvent, LocalMetricRecord, MAX_RETAINED_METRIC_EVENTS,
     MAX_WORKSPACE_TEXT_BYTES, MetricCompletionTrigger, MetricCourseKind, MetricEventDetail,
     MetricEventName, MetricPermissionDecision, MetricRiskDecision, MetricRiskSource,
-    MetricSelectionAction, MetricSelectionZone, RecordLocalMetric, WorkspaceComparison,
-    WorkspaceEntry, WorkspaceEntryKind, WorkspaceFile, WorkspaceFileContents, WorkspaceFileRename,
-    WorkspaceFileWrite, WorkspaceFilesChanged, WorkspaceIdeRequest, WorkspaceMetrics,
-    WorkspacePath, WorkspaceSummary,
+    MetricSelectionAction, MetricSelectionZone, RecordLocalMetric, ReferenceRangeAssociation,
+    WorkspaceComparison, WorkspaceEntry, WorkspaceEntryKind, WorkspaceFile, WorkspaceFileContents,
+    WorkspaceFileRename, WorkspaceFileWrite, WorkspaceFilesChanged, WorkspaceIdeRequest,
+    WorkspaceMetrics, WorkspacePath, WorkspaceSummary,
 };

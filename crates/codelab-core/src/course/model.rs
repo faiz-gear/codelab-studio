@@ -164,6 +164,37 @@ pub struct ThreeStepProjection {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReferenceCodeRange {
+    pub file: String,
+    pub start_line: u32,
+    pub end_line: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeExplanation {
+    pub id: String,
+    pub title: String,
+    pub target: ReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseGuidance {
+    pub objective: String,
+    pub instruction: String,
+    pub target: ReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resulting_behavior: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Chapter {
     pub chapter_id: String,
     pub title: String,
@@ -178,6 +209,10 @@ pub struct Chapter {
     pub commands: Vec<CommandBlock>,
     pub three_step: Option<ThreeStepProjection>,
     pub reflections_html: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<ExerciseGuidance>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub change_explanations: Vec<ChangeExplanation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

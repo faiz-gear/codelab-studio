@@ -598,6 +598,11 @@ fn build_chapter(
         (ChapterPresentation::LinearFallback, None)
     };
 
+    let guidance = manifest_hint.and_then(|h| h.guidance.clone());
+    let change_explanations = manifest_hint
+        .map(|h| h.change_explanations.clone())
+        .unwrap_or_default();
+
     Chapter {
         chapter_id,
         title,
@@ -611,6 +616,8 @@ fn build_chapter(
         commands: acc.commands,
         three_step,
         reflections_html,
+        guidance,
+        change_explanations,
     }
 }
 

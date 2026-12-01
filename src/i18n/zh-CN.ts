@@ -43,6 +43,41 @@ export interface Messages {
     raw: string; complete: string; completed: string; reset: string; resetTitle: string; resetDetail: string; export: string;
     required: string; status: Record<"running" | "passed" | "failed" | "timedOut" | "skipped", string>;
   };
+  guided: {
+    regionLabel: string;
+    objectivesLabel: string;
+    stepFind: string;
+    stepEdit: string;
+    stepVerify: string;
+    stepDone: string;
+    stepCurrent: string;
+    stepPending: string;
+    showTools: string;
+    hideTools: string;
+    showManual: string;
+    hideManual: string;
+    authorNote: string;
+    authorNoteAria: string;
+    whatLabel: string;
+    whyLabel: string;
+    pinnedLabel: string;
+    closeNote: string;
+    focusTarget: string;
+    verifyAction: string;
+    verifyAgain: string;
+    verifying: string;
+    readyToEdit: string;
+    readyToVerify: string;
+    checkingStatus: string;
+    failedTitle: string;
+    failedSummary: string;
+    returnToEdit: string;
+    completeTitle: string;
+    completeSummary: string;
+    passedCasesCount: string;
+    failedCasesCount: string;
+    checkRegionLabel: string;
+  };
   skipToMain: string;
   brandTitle: string;
   topbar: {
@@ -516,6 +551,41 @@ export const zhCN: Messages = {
     raw: "原始输出", complete: "标记完成", completed: "已完成", reset: "重置进度", resetTitle: "重置学习进度", resetDetail: "清除当前 Workspace 的完成记录和验收结果。代码会保留。", export: "导出学习记录",
     required: "必选", status: { running: "运行中", passed: "通过", failed: "失败", timedOut: "超时", skipped: "已跳过" },
   },
+  guided: {
+    regionLabel: "引导式练习工作区",
+    objectivesLabel: "当前练习步骤",
+    stepFind: "定位代码",
+    stepEdit: "修改代码",
+    stepVerify: "运行验收",
+    stepDone: "已完成",
+    stepCurrent: "当前步骤",
+    stepPending: "待完成",
+    showTools: "工作区工具",
+    hideTools: "收起工作区工具",
+    showManual: "完整手册",
+    hideManual: "收起手册",
+    authorNote: "作者说明",
+    authorNoteAria: "作者说明：{objective}",
+    whatLabel: "改动内容",
+    whyLabel: "原因说明",
+    pinnedLabel: "已固定",
+    closeNote: "关闭说明",
+    focusTarget: "定位目标代码",
+    verifyAction: "运行验收",
+    verifyAgain: "重新验收",
+    verifying: "验收中…",
+    readyToEdit: "修改高亮的目标代码，然后运行课程测试套件进行验收。",
+    readyToVerify: "已检测到代码改动，点击运行验收执行课程测试套件。",
+    checkingStatus: "正在保存修改并运行课程测试套件…",
+    failedTitle: "验收未通过",
+    failedSummary: "查看下方预期与实际结果，回到高亮代码继续修改。",
+    returnToEdit: "回到目标代码",
+    completeTitle: "练习已完成",
+    completeSummary: "全部测试已通过，Workspace 学习进度已保存。",
+    passedCasesCount: "{passed}/{total} 条测试通过",
+    failedCasesCount: "{failed}/{total} 条测试未通过",
+    checkRegionLabel: "练习验收与反馈",
+  },
   skipToMain: "跳到主内容",
   brandTitle: "CodeLab Studio",
   topbar: {
@@ -634,6 +704,8 @@ export const zhCN: Messages = {
       EMPTY_REQUIRED_FIELD: "必填字段为空。",
       EMPTY_CHAPTER_ID: "必须填写章节 ID。",
       DUPLICATE_ID: "此标识符已被使用。",
+      INVALID_REFERENCE_PATH: "目标参考文件路径必须是工作区内的相对路径。",
+      INVALID_LINE_RANGE: "目标代码行范围必须从 1 开始且结束行不小于起始行。",
     },
   },
   comparison: {
