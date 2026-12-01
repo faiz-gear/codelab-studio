@@ -447,9 +447,13 @@ export function CourseWorkbench({
     verification.busy ||
     (activeChapter !== undefined &&
       verification.progress?.runningChapterId === activeChapter.chapterId);
-  const guidedPrimaryResult =
-    checkResults.find((item) => item.status === "failed" || item.status === "timedOut") ??
-    checkResults[0];
+  const guidedHasFailedResult = checkResults.some(
+    (item) => item.status === "failed" || item.status === "timedOut"
+  );
+  const guidedHasPartialResult =
+    !guidedCompleted &&
+    !guidedHasFailedResult &&
+    checkResults.some((item) => item.status === "passed" || item.status === "skipped");
   const guidedEditedAfterResult = Boolean(
     guidedVerifiedSnapshot &&
       guidedVerifiedSnapshot.key === guidedKey &&
@@ -457,12 +461,11 @@ export function CourseWorkbench({
   );
   const guidedStage: GuidedStage = guidedBusy
     ? "checking"
-    : guidedPrimaryResult &&
-        (guidedPrimaryResult.status === "failed" || guidedPrimaryResult.status === "timedOut")
+    : guidedHasFailedResult
       ? "retry"
-      : guidedPrimaryResult?.status === "passed" || guidedCompleted
+      : guidedCompleted
         ? "complete"
-        : guidedEdited
+        : guidedHasPartialResult || guidedEdited
           ? "verify"
           : guidedLocated
             ? "edit"
@@ -520,7 +523,8 @@ export function CourseWorkbench({
       ? selectionState.selection
       : null;
 
-  const isOutlineVisible = outlineOpen && (!focusMode || hideManualForGuided);
+  const mountOutlineInCenter = isGuided && (hideManualForGuided || focusMode);
+  const isOutlineVisible = outlineOpen && (!focusMode || isGuided);
 
   const isTutorDocked = tutorOpen && !isTutorOverlay;
   const hasOpenTerminal = execution.terminals.some(({ id }) => id === execution.active);
@@ -924,7 +928,7 @@ export function CourseWorkbench({
           </div>
         </div>
 
-        {!hideManualForGuided && (
+        {!mountOutlineInCenter && (
           <ChapterOutlineDrawer
             open={isOutlineVisible}
             chapters={course.chapters}
@@ -1330,42 +1334,40 @@ export function CourseWorkbench({
       <section ref={paneCenterRef} className="pane-center" aria-label={t.stageAriaLabel}>
         {stage ?? (session && workbench ? (
           <>
+            {mountOutlineInCenter && (
+              <ChapterOutlineDrawer
+                open={isOutlineVisible}
+                chapters={course.chapters}
+                totalExercises={course.totalExercises}
+                activeChapterId={activeChapter?.chapterId ?? ""}
+                messages={messages}
+                onSelectChapter={onSelectChapter}
+                onClose={handleCloseOutline}
+              />
+            )}
             {isGuided && guidance && guidedRange && (
-              <div className="guided-outline-host">
-                <GuidedExerciseHeader
-                  guidance={guidance}
-                  exerciseOrdinal={exerciseOrdinal}
-                  totalExercises={course.totalExercises}
-                  targetStartLine={guidedRange.startLine}
-                  targetEndLine={guidedRange.endLine}
-                  located={guidedLocated}
-                  edited={guidedEdited}
-                  completed={guidedCompleted}
-                  stage={guidedStage}
-                  busy={guidedBusy || switching}
-                  toolsOpen={guidedToolsOpen}
-                  outlineOpen={isOutlineVisible}
-                  prevChapter={prevChapter}
-                  nextChapter={nextChapter}
-                  messages={messages}
-                  onToggleOutline={() => setOutlineOpen((open) => !open)}
-                  onSelectChapter={onSelectChapter}
-                  onFocusTarget={() => void focusGuidedTarget()}
-                  onVerify={runGuidedVerify}
-                  onToggleTools={() => setGuidedToolsOpen((open) => !open)}
-                />
-                {hideManualForGuided && (
-                  <ChapterOutlineDrawer
-                    open={isOutlineVisible}
-                    chapters={course.chapters}
-                    totalExercises={course.totalExercises}
-                    activeChapterId={activeChapter?.chapterId ?? ""}
-                    messages={messages}
-                    onSelectChapter={onSelectChapter}
-                    onClose={handleCloseOutline}
-                  />
-                )}
-              </div>
+              <GuidedExerciseHeader
+                guidance={guidance}
+                exerciseOrdinal={exerciseOrdinal}
+                totalExercises={course.totalExercises}
+                targetStartLine={guidedRange.startLine}
+                targetEndLine={guidedRange.endLine}
+                located={guidedLocated}
+                edited={guidedEdited}
+                completed={guidedCompleted}
+                stage={guidedStage}
+                busy={guidedBusy || switching}
+                toolsOpen={guidedToolsOpen}
+                outlineOpen={isOutlineVisible}
+                prevChapter={prevChapter}
+                nextChapter={nextChapter}
+                messages={messages}
+                onToggleOutline={() => setOutlineOpen((open) => !open)}
+                onSelectChapter={onSelectChapter}
+                onFocusTarget={() => void focusGuidedTarget()}
+                onVerify={runGuidedVerify}
+                onToggleTools={() => setGuidedToolsOpen((open) => !open)}
+              />
             )}
             <WorkspaceEditor
               key={session.workspace.id}
@@ -1458,6 +1460,20 @@ export function CourseWorkbench({
                 onVerify={runGuidedVerify}
                 onReturnToEdit={() => void focusGuidedTarget()}
                 onSelectChapter={onSelectChapter}
+                onToggleSelfCheck={
+                  activeChapter
+                    ? (checkId, checked) =>
+                        void verification.update({
+                          type: "setSelfCheck",
+                          payload: {
+                            workspaceId: session.workspace.id,
+                            chapterId: activeChapter.chapterId,
+                            checkId,
+                            checked,
+                          },
+                        })
+                    : undefined
+                }
                 onAskFailure={(check, result) =>
                   triggerAskAI(
                     {

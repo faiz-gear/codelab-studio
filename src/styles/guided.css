@@ -14,8 +14,9 @@
   display: none;
 }
 
-.wb.is-guided .guided-outline-host {
+.wb.is-guided .workspace-editor:has(.guided-note-anchor[data-open="true"]) {
   position: relative;
+  z-index: 15;
 }
 
 .guided-header {
@@ -293,6 +294,8 @@
 .guided-note-list {
   display: grid;
   gap: 6px;
+  max-height: var(--guided-note-body-max-height, none);
+  overflow-y: auto;
   margin: 0;
 }
 
@@ -482,6 +485,22 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+
+.guided-self-checks {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 10px;
+  padding-block-start: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.guided-self-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: var(--text-xs);
 }
 
 @media (max-width: 1060px) {

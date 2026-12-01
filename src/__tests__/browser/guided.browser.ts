@@ -200,3 +200,237 @@ test("honors prefers-reduced-motion and stays unclipped at narrow desktop viewpo
   await expect(popover).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
+
+test("renders Chapter Outline Drawer uncrushed and navigable in guided mode at 1440x900 and 1024x720", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await openGuidedTsExercise1(page);
+
+    const outlineToggle = page
+      .getByTestId("guided-exercise-header")
+      .getByRole("button", { name: "Chapter outline" });
+    await outlineToggle.click();
+
+    const drawer = page.getByTestId("chapter-outline-drawer");
+    await expect(drawer).toBeVisible();
+    const ex1Item = drawer.getByRole("button", { name: /练习 1：成年用户筛选与不可变映射/ });
+    const ex2Item = drawer.getByRole("button", { name: /练习 2：原始事件清洗与字段归一化/ });
+    await expect(ex1Item).toBeVisible();
+    await expect(ex2Item).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const drawerEl = document.querySelector<HTMLElement>('[data-testid="chapter-outline-drawer"]');
+      const listEl = drawerEl?.querySelector<HTMLElement>(".outline-list");
+      const items = Array.from(drawerEl?.querySelectorAll<HTMLElement>(".ch-item") ?? []);
+      const drawerRect = drawerEl?.getBoundingClientRect();
+      const listRect = listEl?.getBoundingClientRect();
+      return {
+        drawerHeight: drawerRect?.height ?? 0,
+        drawerTop: drawerRect?.top ?? -1,
+        drawerBottom: drawerRect?.bottom ?? 9999,
+        listClientHeight: listEl?.clientHeight ?? 0,
+        itemCount: items.length,
+        itemsUnclipped: items.every((item) => {
+          const r = item.getBoundingClientRect();
+          return (
+            !!drawerRect &&
+            !!listRect &&
+            r.height >= 24 &&
+            r.top >= listRect.top - 1 &&
+            r.bottom <= listRect.bottom + 1 &&
+            r.bottom <= drawerRect.bottom + 1 &&
+            r.bottom <= window.innerHeight
+          );
+        }),
+      };
+    });
+
+    expect(metrics.drawerHeight).toBeGreaterThanOrEqual(400);
+    expect(metrics.drawerTop).toBeGreaterThanOrEqual(0);
+    expect(metrics.drawerBottom).toBeLessThanOrEqual(viewport.height);
+    expect(metrics.listClientHeight).toBeGreaterThanOrEqual(200);
+    expect(metrics.itemCount).toBeGreaterThanOrEqual(2);
+    expect(metrics.itemsUnclipped).toBe(true);
+
+    if (viewport.width === 1024) {
+      await ex2Item.click();
+      await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId("guided-exercise-header")).toHaveCount(0);
+      await expect(page.getByTestId("manual-pane")).toBeVisible();
+      await expect(page.getByTestId("manual-pane")).toContainText("练习 2");
+    } else {
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveCount(0);
+    }
+  }
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("keeps guided Chapter Outline Drawer visible and Tab-navigable when Focus Mode is active", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuidedTsExercise1(page);
+
+  await page.getByRole("button", { name: "Focus mode" }).click();
+  await expect(page.getByTestId("course-workbench")).toHaveClass(/\bis-focus\b/);
+
+  const outlineToggle = page
+    .getByTestId("guided-exercise-header")
+    .getByRole("button", { name: "Chapter outline" });
+  await outlineToggle.click();
+
+  const drawer = page.getByTestId("chapter-outline-drawer");
+  await expect(drawer).toBeVisible();
+  const drawerBox = await drawer.boundingBox();
+  expect(drawerBox?.height ?? 0).toBeGreaterThanOrEqual(400);
+  expect(drawerBox?.width ?? 0).toBeGreaterThanOrEqual(200);
+
+  const ex1Item = drawer.getByRole("button", { name: /练习 1/ });
+  const ex2Item = drawer.getByRole("button", { name: /练习 2/ });
+  const closeBtn = drawer.getByRole("button", { name: "Close chapter outline" });
+
+  await expect(ex1Item).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(ex2Item).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(closeBtn).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(ex1Item).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(closeBtn).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(outlineToggle).toBeFocused();
+  expect(pageErrors).toEqual([]);
+});
+
+test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 when failure details are open", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await openGuidedTsExercise1(page);
+
+  const strip = page.getByTestId("guided-objective-strip");
+  const editorInput = page.getByRole("textbox", { name: "Edit src/filter.ts" });
+  await strip.getByRole("button", { name: /Find/ }).click();
+  await expect(editorInput).toBeFocused();
+  await page.keyboard.type(
+    "return users.filter((user) => user.age > 18).map((user) => user.name);"
+  );
+  await page.getByTestId("guided-verify-button").click();
+
+  const failureDetails = page.getByTestId("guided-failure-details");
+  await expect(failureDetails).toBeVisible();
+
+  const assertPopoverFullyVisibleAndUnclipped = async () => {
+    const popover = page.getByTestId("guided-note-popover");
+    await expect(popover).toBeVisible();
+    await expect(popover).toContainText("What");
+    await expect(popover).toContainText("Why");
+
+    const geometry = await page.evaluate(() => {
+      const pop = document.querySelector<HTMLElement>('[data-testid="guided-note-popover"]');
+      const dts = Array.from(pop?.querySelectorAll<HTMLElement>("dt") ?? []);
+      const dds = Array.from(pop?.querySelectorAll<HTMLElement>("dd") ?? []);
+      if (!pop || dts.length < 2 || dds.length < 2) {
+        return { ok: false, reason: "missing popover or What/Why nodes" };
+      }
+
+      const clipRects: { top: number; bottom: number; left: number; right: number }[] = [
+        { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth },
+      ];
+      let parent = pop.parentElement;
+      while (parent && parent !== document.body && parent !== document.documentElement) {
+        const style = getComputedStyle(parent);
+        if (
+          style.overflowY === "hidden" ||
+          style.overflowY === "clip" ||
+          style.overflowY === "auto" ||
+          style.overflowY === "scroll" ||
+          style.overflowX === "hidden" ||
+          style.overflowX === "clip"
+        ) {
+          const r = parent.getBoundingClientRect();
+          clipRects.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+        }
+        parent = parent.parentElement;
+      }
+
+      const withinAllClips = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        return clipRects.every(
+          (clip) =>
+            r.top >= clip.top - 1 &&
+            r.bottom <= clip.bottom + 1 &&
+            r.left >= clip.left - 1 &&
+            r.right <= clip.right + 1
+        );
+      };
+
+      const hitInsidePopover = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit !== null && pop.contains(hit);
+      };
+
+      const overflowGuardHeight =
+        document.querySelector<HTMLElement>(".workspace-text-editor .monaco-editor .overflow-guard")
+          ?.getBoundingClientRect().height ?? 0;
+
+      return {
+        ok: true,
+        overflowGuardHeight,
+        popoverUnclipped: withinAllClips(pop),
+        whatUnclipped: withinAllClips(dts[0]) && withinAllClips(dds[0]),
+        whyUnclipped: withinAllClips(dts[1]) && withinAllClips(dds[1]),
+        whatHitVisible: hitInsidePopover(dds[0]),
+        whyHitVisible: hitInsidePopover(dds[1]),
+      };
+    });
+
+    expect(geometry.ok).toBe(true);
+    expect(geometry.overflowGuardHeight).toBeLessThan(260);
+    expect(geometry.popoverUnclipped).toBe(true);
+    expect(geometry.whatUnclipped).toBe(true);
+    expect(geometry.whyUnclipped).toBe(true);
+    expect(geometry.whatHitVisible).toBe(true);
+    expect(geometry.whyHitVisible).toBe(true);
+  };
+
+  // Hover What / Why while failure details are open
+  const marker = page.getByTestId("guided-note-marker");
+  await marker.hover();
+  await assertPopoverFullyVisibleAndUnclipped();
+
+  // Dismiss hover, return focus to Monaco, and open via Alt+Shift+N
+  await page.mouse.move(10, 10);
+  await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
+  await page.getByRole("button", { name: "Return to target edit" }).click();
+  await expect(editorInput).toBeFocused();
+  await page.keyboard.press("Alt+Shift+KeyN");
+  await expect(marker).toBeFocused();
+  await assertPopoverFullyVisibleAndUnclipped();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
+  await expect(editorInput).toBeFocused();
+  expect(pageErrors).toEqual([]);
+});

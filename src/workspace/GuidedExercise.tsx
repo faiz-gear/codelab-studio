@@ -317,6 +317,7 @@ export function GuidedCheckPanel({
   onVerify,
   onReturnToEdit,
   onSelectChapter,
+  onToggleSelfCheck,
   onAskFailure,
 }: {
   stage: GuidedStage;
@@ -334,17 +335,29 @@ export function GuidedCheckPanel({
   onVerify: () => void;
   onReturnToEdit: () => void;
   onSelectChapter: (chapterId: string) => void;
+  onToggleSelfCheck?: (checkId: string, checked: boolean) => void;
   onAskFailure?: (check: CourseCheckSpec | undefined, result: CheckResult) => void;
 }) {
   const t = messages.guided;
   const tv = messages.verification;
-  const primaryResult = results.find((item) => item.status === "failed" || item.status === "timedOut") ?? results[0];
+  const primaryResult =
+    results.find((item) => item.status === "failed" || item.status === "timedOut") ??
+    results.find((item) => item.status === "passed") ??
+    results[0];
   const primarySpec = primaryResult ? checks.find((c) => c.id === primaryResult.checkId) : checks[0];
   const isChecking = stage === "checking" || busy;
-  const isFailed = !isChecking && (primaryResult?.status === "failed" || primaryResult?.status === "timedOut");
-  const isPassed = !isChecking && primaryResult?.status === "passed";
+  const isFailed =
+    !isChecking && results.some((item) => item.status === "failed" || item.status === "timedOut");
   const isStickyCompleted = chapterProgress?.completionState === "completed";
-  const showComplete = !isChecking && !isFailed && (isPassed || isStickyCompleted);
+  const showComplete = !isChecking && !isFailed && isStickyCompleted;
+  const passedCheckCount = results.filter((item) => item.status === "passed").length;
+  const hasSkippedCheck = results.some((item) => item.status === "skipped");
+  const hasIncompleteResult =
+    !isChecking && !isFailed && !showComplete && (passedCheckCount > 0 || hasSkippedCheck);
+  const selfChecks = checks.filter((check) => check.kind === "selfCheck");
+  const remainingRequiredSelfChecks = selfChecks.filter(
+    (check) => check.required && !(chapterProgress?.selfChecks[check.id] ?? false)
+  );
 
   const visibleDiffs = primaryResult ? selectGuidedDiffs(primaryResult) : [];
   const totalCases = primaryResult?.testCases.length ?? 0;
@@ -354,7 +367,17 @@ export function GuidedCheckPanel({
   return (
     <section
       className="guided-check"
-      data-stage={isChecking ? "checking" : isFailed ? "retry" : showComplete ? "complete" : edited ? "verify" : "edit"}
+      data-stage={
+        isChecking
+          ? "checking"
+          : isFailed
+            ? "retry"
+            : showComplete
+              ? "complete"
+              : hasIncompleteResult || edited
+                ? "verify"
+                : "edit"
+      }
       aria-label={t.checkRegionLabel}
       data-testid="guided-check-panel"
     >
@@ -368,12 +391,24 @@ export function GuidedCheckPanel({
               </h2>
             ) : isFailed ? (
               <h2>{t.failedTitle}</h2>
+            ) : hasIncompleteResult ? (
+              <h2>{t.partialTitle}</h2>
             ) : (
               <h2>{t.verifyAction}</h2>
             )}
             {isStickyCompleted && (
               <span className="badge badge--success" data-testid="guided-completed-badge">
                 {tv.completed}
+              </span>
+            )}
+            {hasIncompleteResult && passedCheckCount > 0 && (
+              <span className="badge badge--success" data-testid="guided-partial-passed-badge">
+                {tv.status.passed}
+              </span>
+            )}
+            {hasIncompleteResult && hasSkippedCheck && (
+              <span className="badge badge--neutral" data-testid="guided-skipped-badge">
+                {tv.status.skipped}
               </span>
             )}
             {primaryResult && !isChecking && (
@@ -399,9 +434,13 @@ export function GuidedCheckPanel({
                 ? t.failedSummary
                 : showComplete
                   ? t.completeSummary
-                  : edited
-                    ? t.readyToVerify
-                    : t.readyToEdit}
+                  : hasIncompleteResult
+                    ? remainingRequiredSelfChecks.length > 0
+                      ? t.partialSelfChecksSummary
+                      : t.partialSummary
+                    : edited
+                      ? t.readyToVerify
+                      : t.readyToEdit}
           </p>
         </div>
 
@@ -444,7 +483,11 @@ export function GuidedCheckPanel({
             data-testid="guided-verify-button"
             onClick={onVerify}
           >
-            {isChecking ? t.verifying : isFailed || showComplete ? t.verifyAgain : t.verifyAction}
+            {isChecking
+              ? t.verifying
+              : isFailed || showComplete || hasIncompleteResult
+                ? t.verifyAgain
+                : t.verifyAction}
           </button>
           {isFailed && primaryResult && onAskFailure && (
             <button
@@ -458,6 +501,25 @@ export function GuidedCheckPanel({
           )}
         </div>
       </div>
+
+      {selfChecks.length > 0 && onToggleSelfCheck && (
+        <div className="guided-self-checks" data-testid="guided-self-checks">
+          {selfChecks.map((check) => (
+            <label key={check.id} className="guided-self-check-item">
+              <input
+                type="checkbox"
+                className="arc-checkbox"
+                aria-label={check.title}
+                disabled={isChecking}
+                checked={chapterProgress?.selfChecks[check.id] ?? false}
+                onChange={(event) => onToggleSelfCheck(check.id, event.target.checked)}
+              />
+              <span>{check.title}</span>
+              {check.required && <span className="badge badge--neutral">{tv.required}</span>}
+            </label>
+          ))}
+        </div>
+      )}
 
       {isFailed && primaryResult && (
         <div className="guided-check-details" data-testid="guided-failure-details">

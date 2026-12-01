@@ -19,6 +19,27 @@ export interface GuidedCodeNoteProps {
   onFocusEditHandled?: (signal: number) => void;
 }
 
+function findVerticalClipBounds(node: HTMLElement): { top: number; bottom: number } {
+  let top = 0;
+  let bottom = window.innerHeight;
+  let current = node.parentElement;
+  while (current && current !== document.body && current !== document.documentElement) {
+    const { overflowY } = window.getComputedStyle(current);
+    if (
+      overflowY === "hidden" ||
+      overflowY === "clip" ||
+      overflowY === "auto" ||
+      overflowY === "scroll"
+    ) {
+      const rect = current.getBoundingClientRect();
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+    current = current.parentElement;
+  }
+  return { top, bottom };
+}
+
 export function GuidedCodeNote({
   editor,
   path,
@@ -111,6 +132,7 @@ export function GuidedCodeNote({
           preference: [monaco.editor.ContentWidgetPositionPreference.EXACT],
         };
       },
+      allowEditorOverflow: true,
       suppressMouseDown: true,
     };
     editor.addContentWidget(widget);
@@ -163,24 +185,48 @@ export function GuidedCodeNote({
     focusHandledRef.current?.(focusEditSignal);
   }, [anchorLine, editor, focusEditSignal, modelVersion, targetEndLine, targetStartLine]);
 
-  // Keep the popover cleanly clamped inside the editor viewport (including 1024x720)
+  // Keep the popover cleanly clamped inside the clipping container and viewport (including 1024x720)
   useEffect(() => {
     if (!showing) return;
     const align = () => {
       const markerRect = host.getBoundingClientRect();
       const viewport = editor.getDomNode()?.getBoundingClientRect();
       if (!viewport) return;
-      const width = Math.min(310, Math.max(210, Math.floor(viewport.width - 28)));
-      const maxOffset = Math.min(0, Math.floor(viewport.right - markerRect.left - width - 12));
-      const minOffset = Math.floor(viewport.left - markerRect.left + 12);
+      const horizontalLeft = Math.max(0, viewport.left);
+      const horizontalRight = Math.min(window.innerWidth, viewport.right);
+      const width = Math.min(310, Math.max(210, Math.floor(horizontalRight - horizontalLeft - 24)));
+      const maxOffset = Math.min(0, Math.floor(horizontalRight - markerRect.left - width - 12));
+      const minOffset = Math.floor(horizontalLeft - markerRect.left + 12);
       const offset = Math.max(minOffset, maxOffset);
       host.style.setProperty("--guided-note-width", `${width}px`);
       host.style.setProperty("--guided-note-offset", `${offset}px`);
+
+      const clipBounds = findVerticalClipBounds(host);
+      const gap = 6;
+      const margin = 12;
+      const card = cardRef.current;
+      const list = card?.querySelector<HTMLElement>(".guided-note-list") ?? null;
+      const naturalCardHeight = card
+        ? card.offsetHeight + (list ? Math.max(0, list.scrollHeight - list.clientHeight) : 0)
+        : 170;
+      const neededHeight = naturalCardHeight + gap;
+      const spaceBelow = clipBounds.bottom - markerRect.bottom - margin;
+      const spaceAbove = markerRect.top - clipBounds.top - margin;
       const placeAbove =
         !pinned &&
-        markerRect.bottom + 150 > viewport.bottom &&
-        markerRect.top - viewport.top > 150;
+        spaceBelow < neededHeight &&
+        spaceAbove > spaceBelow;
       host.setAttribute("data-place-above", String(placeAbove));
+
+      const available = Math.floor((placeAbove ? spaceAbove : spaceBelow) - gap);
+      if (available > 0 && available < naturalCardHeight) {
+        const headingHeight =
+          card?.querySelector<HTMLElement>(".guided-note-heading")?.offsetHeight ?? 24;
+        const bodyBudget = Math.max(60, available - headingHeight - 28);
+        host.style.setProperty("--guided-note-body-max-height", `${bodyBudget}px`);
+      } else {
+        host.style.removeProperty("--guided-note-body-max-height");
+      }
     };
     align();
     let frame = 0;
@@ -191,11 +237,19 @@ export function GuidedCodeNote({
     const scrollSub = editor.onDidScrollChange(schedule);
     const layoutSub = editor.onDidLayoutChange(schedule);
     const contentSub = editor.onDidChangeModelContent(schedule);
+    window.addEventListener("resize", schedule);
+    let cardObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && cardRef.current) {
+      cardObserver = new ResizeObserver(schedule);
+      cardObserver.observe(cardRef.current);
+    }
     return () => {
       cancelAnimationFrame(frame);
       scrollSub.dispose();
       layoutSub.dispose();
       contentSub.dispose();
+      window.removeEventListener("resize", schedule);
+      cardObserver?.disconnect();
     };
   }, [anchorLine, editor, host, pinned, showing]);
 

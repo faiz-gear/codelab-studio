@@ -615,7 +615,7 @@ fn validate_reference_range(
                 let text = part.to_str().ok_or_else(|| {
                     manifest_field_error("INVALID_REFERENCE_PATH", file_field.clone())
                 })?;
-                if text == ".codelab" || text == ".git" {
+                if text.eq_ignore_ascii_case(".codelab") || text.eq_ignore_ascii_case(".git") {
                     return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
                 }
                 parts.push(text);

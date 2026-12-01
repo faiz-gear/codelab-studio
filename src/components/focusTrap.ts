@@ -7,9 +7,33 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
+function isElementVisibleForFocus(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  if (el.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  if (typeof el.checkVisibility === "function") {
+    return el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true });
+  }
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    let current: HTMLElement | null = el;
+    while (current) {
+      const style = window.getComputedStyle(current);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.visibility === "collapse"
+      ) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+  }
+  return true;
+}
+
 export function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  if (!isElementVisibleForFocus(container)) return [];
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true"
+    isElementVisibleForFocus
   );
 }
 
