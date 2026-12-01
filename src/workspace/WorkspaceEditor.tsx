@@ -8,7 +8,10 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
 } from "react";
+import type * as MonacoApi from "monaco-editor/editor/editor.api.js";
 import { CloseIcon, FolderIcon } from "../components/Icons";
 import { Select } from "../components/Select";
 import {
@@ -51,6 +54,11 @@ export function WorkspaceEditor({
   workspaceActionLabel,
   workspaceLabel,
   tutorOpen = false,
+  hideChrome = false,
+  extraControls,
+  editorOverlay,
+  fallbackTextareaRef,
+  onEditorReady,
   onSelectionChange,
   onCursorContextChange,
 }: {
@@ -66,6 +74,11 @@ export function WorkspaceEditor({
   onFileTreeOpen?: () => void;
   switching: boolean;
   tutorOpen?: boolean;
+  hideChrome?: boolean;
+  extraControls?: ReactNode;
+  editorOverlay?: ReactNode;
+  fallbackTextareaRef?: RefObject<HTMLTextAreaElement | null>;
+  onEditorReady?: (editor: MonacoApi.editor.IStandaloneCodeEditor | null) => void;
   onSelectionChange?: (selection: ActiveSelection | null) => void;
   onCursorContextChange?: (context: EditorCursorContext) => void;
 }) {
@@ -283,14 +296,14 @@ export function WorkspaceEditor({
   }
 
   return (
-    <div className="workspace-editor">
-      <div className="workspace-location">
+    <div className="workspace-editor" data-guided-compact={hideChrome ? "true" : undefined}>
+      <div className="workspace-location" hidden={hideChrome}>
         {workspaceLabel && <span className="badge badge--neutral">{workspaceLabel}</span>}
         <span className="mono workspace-root" title={session.workspace.root}>{session.workspace.root}</span>
         <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onChangeWorkspace}>{workspaceActionLabel ?? t.change}</button>
         {onRevokeTrust && <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onRevokeTrust}>{t.revokeTrust}</button>}
       </div>
-      <div className="workspace-controls">
+      <div className="workspace-controls" hidden={hideChrome}>
         <button type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={toggleFileTree}>
           <FolderIcon />{t.files}
         </button>
@@ -308,6 +321,7 @@ export function WorkspaceEditor({
           }}>{pickingComparison || comparing ? t.endCompare : t.compare}</button>
         <WorkspaceComparisonTrigger session={session} settings={settings} messages={messages}
           activePath={path} disabled={busy} />
+        {extraControls}
         <div className="workspace-controls-spacer" />
         <div className="workspace-ide">
           <Select<ExternalIde>
@@ -428,6 +442,7 @@ export function WorkspaceEditor({
               {useMonaco ? (
                 <Suspense fallback={<p className="workspace-empty" role="status">{t.loading}</p>}>
                   <MonacoText tabs={state.tabs} path={path} label={label} settings={settings} readOnly={switching} languageSession={session.language}
+                    onEditorReady={onEditorReady}
                     onEdit={(filePath, value) => session.change(filePath, value)}
                     onSelectionChange={onSelectionChange}
                     onCursorLinesChange={(range) =>
@@ -439,13 +454,14 @@ export function WorkspaceEditor({
                     } />
                 </Suspense>
               ) : (
-                <textarea aria-label={label} className="workspace-fallback mono" value={text} spellCheck={false} readOnly={switching}
+                <textarea ref={fallbackTextareaRef} aria-label={label} className="workspace-fallback mono" value={text} spellCheck={false} readOnly={switching}
                   onChange={(event) => session.change(path, event.target.value)}
                   onSelect={(event) => syncFallbackSelection(event.currentTarget)}
                   onMouseUp={(event) => syncFallbackSelection(event.currentTarget)}
                   onKeyUp={(event) => syncFallbackSelection(event.currentTarget)}
                   onScroll={() => onSelectionChange?.(null)} />
               )}
+              {!comparing && editorOverlay}
             </div>
           )}
           {!comparing && text === null && (

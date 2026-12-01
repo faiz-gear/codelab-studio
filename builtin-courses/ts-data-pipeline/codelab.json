@@ -21,7 +21,19 @@
         "headingPrefix": "练习 1："
       },
       "defaultCwd": null,
-      "entryFile": "src/filter.ts"
+      "entryFile": "src/filter.ts",
+      "guidance": {
+        "objective": "补全 getAdultNames，仅返回成年用户姓名",
+        "instruction": "先用 filter 保留 user.age >= 18，再 map 出 user.name，不修改传入数组。",
+        "target": {
+          "file": "src/filter.ts",
+          "startLine": 4,
+          "endLine": 4
+        },
+        "what": "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
+        "why": "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
+        "resultingBehavior": "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。"
+      }
     },
     {
       "chapterId": "ex-2",

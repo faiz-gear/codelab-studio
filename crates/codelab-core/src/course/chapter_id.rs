@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use icu_normalizer::ComposingNormalizer;
 
-use crate::course::model::ChapterKind;
+use crate::course::model::{ChangeExplanation, ChapterKind, ExerciseGuidance};
 
 #[derive(Debug, Clone)]
 pub(crate) struct ManifestChapterHint {
@@ -14,6 +14,8 @@ pub(crate) struct ManifestChapterHint {
     pub anchor: Option<String>,
     pub default_cwd: Option<String>,
     pub entry_file: Option<String>,
+    pub guidance: Option<ExerciseGuidance>,
+    pub change_explanations: Vec<ChangeExplanation>,
 }
 
 #[derive(Debug, Clone)]

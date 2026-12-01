@@ -18,10 +18,10 @@ use std::{
 pub(crate) use builtin::builtin_solution;
 pub use git_pack::GitFetchAdapter;
 pub use model::{
-    Chapter, ChapterKind, ChapterPresentation, CheckKind, CommandBlock, CommandMode, ContentBlock,
-    CourseCheckSpec, CourseSource, CourseSourceChangedEvent, CourseSummary, DaemonRequirement,
-    HttpExpectation, LoadedCourse, MAX_MARKDOWN_BYTES, OpenCourseRequest, ThreeStepProjection,
-    ValueOrigin,
+    ChangeExplanation, Chapter, ChapterKind, ChapterPresentation, CheckKind, CommandBlock,
+    CommandMode, ContentBlock, CourseCheckSpec, CourseSource, CourseSourceChangedEvent,
+    CourseSummary, DaemonRequirement, ExerciseGuidance, HttpExpectation, LoadedCourse,
+    MAX_MARKDOWN_BYTES, OpenCourseRequest, ReferenceCodeRange, ThreeStepProjection, ValueOrigin,
 };
 pub(crate) use watcher::CourseWatcher;
 

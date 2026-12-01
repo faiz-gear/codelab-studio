@@ -8,8 +8,8 @@ use serde::Deserialize;
 use crate::course::OpenedCourse;
 use crate::course::chapter_id::{ManifestChapterHint, unicode_nfkc_slug};
 use crate::course::model::{
-    ChapterKind, CheckKind, CourseCheckSpec, CourseSource, DaemonRequirement, LoadedCourse,
-    MAX_MARKDOWN_BYTES,
+    ChangeExplanation, ChapterKind, CheckKind, CourseCheckSpec, CourseSource, DaemonRequirement,
+    ExerciseGuidance, LoadedCourse, MAX_MARKDOWN_BYTES, ReferenceCodeRange,
 };
 use crate::course::parser::{ChapterChecksOverlay, ParseOverlay, parse_markdown_course};
 use crate::error::{DomainError, ErrorCode};
@@ -54,6 +54,39 @@ pub(crate) struct RawManifestChapter {
     pub matcher: Option<RawChapterMatch>,
     pub default_cwd: Option<String>,
     pub entry_file: Option<String>,
+    pub guidance: Option<RawExerciseGuidance>,
+    #[serde(default)]
+    pub change_explanations: Vec<RawChangeExplanation>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawReferenceCodeRange {
+    pub file: String,
+    pub start_line: u32,
+    pub end_line: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawExerciseGuidance {
+    pub objective: String,
+    pub instruction: String,
+    pub target: RawReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawChangeExplanation {
+    pub id: String,
+    pub title: String,
+    pub target: RawReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -334,11 +367,12 @@ fn build_course_with_checks(
     }
 
     let mut chapter_hints = Vec::with_capacity(manifest.chapters.len());
-    for raw_ch in manifest.chapters {
+    for (chapter_index, raw_ch) in manifest.chapters.into_iter().enumerate() {
         let chapter_id = raw_ch.chapter_id.trim().to_string();
         if chapter_id.is_empty() {
             return Err(DomainError::new(ErrorCode::CourseManifestInvalid)
-                .with_detail("reasonCode", "EMPTY_CHAPTER_ID"));
+                .with_detail("reasonCode", "EMPTY_CHAPTER_ID")
+                .with_detail("field", format!("chapters[{chapter_index}].chapterId")));
         }
         let kind = match raw_ch.kind.as_deref().map(str::trim) {
             None | Some("") => None,
@@ -350,6 +384,14 @@ fn build_course_with_checks(
                     .with_detail("value", other.to_string()));
             }
         };
+        let guidance = raw_ch
+            .guidance
+            .map(|raw| validate_guidance(raw, &format!("chapters[{chapter_index}].guidance")))
+            .transpose()?;
+        let change_explanations = validate_change_explanations(
+            raw_ch.change_explanations,
+            &format!("chapters[{chapter_index}].changeExplanations"),
+        )?;
         chapter_hints.push(ManifestChapterHint {
             chapter_id,
             title: raw_ch.title,
@@ -365,6 +407,8 @@ fn build_course_with_checks(
             anchor: raw_ch.matcher.as_ref().and_then(|m| m.anchor.clone()),
             default_cwd: raw_ch.default_cwd,
             entry_file: raw_ch.entry_file,
+            guidance,
+            change_explanations,
         });
     }
 
@@ -534,6 +578,125 @@ fn parse_checks_bytes(
         );
     }
     Ok(map)
+}
+
+fn manifest_field_error(reason: &str, field: String) -> DomainError {
+    DomainError::new(ErrorCode::CourseManifestInvalid)
+        .with_detail("reasonCode", reason)
+        .with_detail("field", field)
+}
+
+fn require_non_empty(value: &str, field: String) -> Result<String, DomainError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(manifest_field_error("EMPTY_REQUIRED_FIELD", field));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_reference_range(
+    raw: RawReferenceCodeRange,
+    prefix: &str,
+) -> Result<ReferenceCodeRange, DomainError> {
+    let file_field = format!("{prefix}.file");
+    let raw_file = raw.file.trim();
+    if raw_file.is_empty() || raw_file.contains(['\\', ':', '\0']) {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    let path = Path::new(raw_file);
+    if path.is_absolute() {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    let mut parts = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(part) => {
+                let text = part.to_str().ok_or_else(|| {
+                    manifest_field_error("INVALID_REFERENCE_PATH", file_field.clone())
+                })?;
+                if text == ".codelab" || text == ".git" {
+                    return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+                }
+                parts.push(text);
+            }
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+            }
+        }
+    }
+    if parts.is_empty() {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    if raw.start_line == 0 || raw.end_line < raw.start_line {
+        return Err(manifest_field_error(
+            "INVALID_LINE_RANGE",
+            format!("{prefix}.startLine"),
+        ));
+    }
+    Ok(ReferenceCodeRange {
+        file: parts.join("/"),
+        start_line: raw.start_line,
+        end_line: raw.end_line,
+    })
+}
+
+fn validate_guidance(
+    raw: RawExerciseGuidance,
+    prefix: &str,
+) -> Result<ExerciseGuidance, DomainError> {
+    let objective = require_non_empty(&raw.objective, format!("{prefix}.objective"))?;
+    let instruction = require_non_empty(&raw.instruction, format!("{prefix}.instruction"))?;
+    let target = validate_reference_range(raw.target, &format!("{prefix}.target"))?;
+    let what = require_non_empty(&raw.what, format!("{prefix}.what"))?;
+    let why = require_non_empty(&raw.why, format!("{prefix}.why"))?;
+    let resulting_behavior = raw
+        .resulting_behavior
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    Ok(ExerciseGuidance {
+        objective,
+        instruction,
+        target,
+        what,
+        why,
+        resulting_behavior,
+    })
+}
+
+fn validate_change_explanations(
+    raw_items: Vec<RawChangeExplanation>,
+    prefix: &str,
+) -> Result<Vec<ChangeExplanation>, DomainError> {
+    let mut ids = HashSet::new();
+    let mut out = Vec::with_capacity(raw_items.len());
+    for (index, raw) in raw_items.into_iter().enumerate() {
+        let item_prefix = format!("{prefix}[{index}]");
+        let id = require_non_empty(&raw.id, format!("{item_prefix}.id"))?;
+        if !ids.insert(id.clone()) {
+            return Err(manifest_field_error(
+                "DUPLICATE_ID",
+                format!("{item_prefix}.id"),
+            ));
+        }
+        let title = require_non_empty(&raw.title, format!("{item_prefix}.title"))?;
+        let target = validate_reference_range(raw.target, &format!("{item_prefix}.target"))?;
+        let what = require_non_empty(&raw.what, format!("{item_prefix}.what"))?;
+        let why = require_non_empty(&raw.why, format!("{item_prefix}.why"))?;
+        let resulting_behavior = require_non_empty(
+            &raw.resulting_behavior,
+            format!("{item_prefix}.resultingBehavior"),
+        )?;
+        out.push(ChangeExplanation {
+            id,
+            title,
+            target,
+            what,
+            why,
+            resulting_behavior,
+        });
+    }
+    Ok(out)
 }
 
 fn check_field_error(reason: &str, field: String) -> DomainError {

@@ -101,6 +101,8 @@ it("renders multi-language testSuite per-case statuses, durations, and Expected 
   const courseGrid = await screen.findByTestId("course-grid");
   await user.click(within(courseGrid).getByRole("button", { name: /TypeScript Data Pipeline Lab/ }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
+  // Navigate to unguided Exercise 2 to test the standard Check results tabpanel
+  await user.click(screen.getByRole("button", { name: "Next Chapter" }));
   await user.click(screen.getByRole("button", { name: "Run checks" }));
 
   const progress: LearningProgress = {
@@ -109,7 +111,7 @@ it("renders multi-language testSuite per-case statuses, durations, and Expected 
     totalExercises: 8,
     runningChapterId: null,
     chapters: {
-      "ex-1": {
+      "ex-2": {
         completionState: "in_progress",
         selfChecks: {},
         lastCheckResults: [
@@ -119,24 +121,24 @@ it("renders multi-language testSuite per-case statuses, durations, and Expected 
             durationMs: 31,
             diffs: [
               {
-                label: "filter > treats age 18 as an adult",
-                expected: "[\"阿明\"]",
-                actual: "[\"阿明\", \"小雨\"]",
+                label: "normalize > trims fields and lowercases category and tags",
+                expected: "[\"api\"]",
+                actual: "[\" API \"]",
               },
             ],
             rawOutput: "bun test output",
             testCases: [
               {
-                name: "filter > returns empty array without mutating input",
+                name: "normalize > drops records with blank id or category",
                 status: "passed",
                 durationMs: 2,
                 output: "",
               },
               {
-                name: "filter > treats age 18 as an adult",
+                name: "normalize > trims fields and lowercases category and tags",
                 status: "failed",
                 durationMs: 5,
-                output: "Expected: [\"阿明\"]\nReceived: [\"阿明\", \"小雨\"]",
+                output: "Expected: [\"api\"]\nReceived: [\" API \"]",
               },
             ],
             error: null,
@@ -149,8 +151,8 @@ it("renders multi-language testSuite per-case statuses, durations, and Expected 
 
   const panel = await screen.findByRole("tabpanel", { name: /Check results/ });
   expect(within(panel).getByText("31 ms")).toBeInTheDocument();
-  expect(within(panel).getByText("[\"阿明\"]")).toBeInTheDocument();
-  expect(within(panel).getByText("[\"阿明\", \"小雨\"]")).toBeInTheDocument();
-  expect(within(panel).getByText(/filter > treats age 18 as an adult · 5 ms/)).toBeInTheDocument();
-  expect(within(panel).getByText(/filter > returns empty array without mutating input · 2 ms/)).toBeInTheDocument();
+  expect(within(panel).getByText("[\"api\"]")).toBeInTheDocument();
+  expect(within(panel).getByText("[\" API \"]")).toBeInTheDocument();
+  expect(within(panel).getByText(/normalize > trims fields and lowercases category and tags · 5 ms/)).toBeInTheDocument();
+  expect(within(panel).getByText(/normalize > drops records with blank id or category · 2 ms/)).toBeInTheDocument();
 });

@@ -1,7 +1,19 @@
 import { useVerification } from "../verification/useVerification";
 import { CheckResults } from "../verification/CheckResults";
 import { WorkspaceDialog } from "../workspace/WorkspaceDialog";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import type * as MonacoApi from "monaco-editor/editor/editor.api.js";
 import {
   courseSourceLocation,
   type Chapter,
@@ -50,7 +62,14 @@ import {
 
 import { WorkspaceComparisonTrigger } from "../workspace/WorkspaceComparison";
 import { WorkspaceEditor } from "../workspace/WorkspaceEditor";
-import type { WorkspaceEditorSession } from "../workspace/editorSession";
+import { editorText, type WorkspaceEditorSession } from "../workspace/editorSession";
+import {
+  GuidedCheckPanel,
+  GuidedExerciseHeader,
+  GuidedFallbackNote,
+  type GuidedStage,
+} from "../workspace/GuidedExercise";
+import { mapReferenceRangeToWorkspace } from "../workspace/referenceRange";
 import {
   clamp,
   computeBottomBounds,
@@ -64,6 +83,18 @@ import {
 const ignoreExecutionError = () => {};
 const staticSnapshot = () => emptyWorkbench;
 const staticSubscribe = () => () => {};
+const emptyEditorSnapshot = {
+  tabs: [],
+  activePath: null,
+  treeVersion: 0,
+  busy: false,
+  error: null,
+  executionConflict: 0,
+};
+const staticEditorSnapshot = () => emptyEditorSnapshot;
+const LazyGuidedCodeNote = lazy(() =>
+  import("../workspace/GuidedCodeNote").then((module) => ({ default: module.GuidedCodeNote }))
+);
 
 export interface CourseWorkbenchProps {
   course: LoadedCourse;
@@ -183,6 +214,22 @@ export function CourseWorkbench({
     };
   }, []);
   const [cwdDialog, setCwdDialog] = useState<{ workbench: CommandWorkbench; command: CommandBlock } | null>(null);
+  const [guidedToolsOpen, setGuidedToolsOpen] = useState(false);
+  const [guidedManualOpen, setGuidedManualOpen] = useState(false);
+  const [guidedEditor, setGuidedEditor] = useState<MonacoApi.editor.IStandaloneCodeEditor | null>(null);
+  const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [guidedRefState, setGuidedRefState] = useState<{ key: string; text: string | null }>({ key: "", text: null });
+  const [guidedBaselines, setGuidedBaselines] = useState<Record<string, string>>({});
+  const [guidedLocatedKey, setGuidedLocatedKey] = useState("");
+  const [guidedRevealSignal, setGuidedRevealSignal] = useState(0);
+  const [guidedFocusEditSignal, setGuidedFocusEditSignal] = useState(0);
+  const guidedFocusSeqRef = useRef(0);
+  const [guidedVerifiedSnapshot, setGuidedVerifiedSnapshot] = useState<{ key: string; text: string } | null>(null);
+  const [lastGuidedKey, setLastGuidedKey] = useState("");
+  const editorState = useSyncExternalStore(
+    session?.subscribe ?? staticSubscribe,
+    session?.snapshot ?? staticEditorSnapshot
+  );
   const workbench = useMemo(() => client && session && course.trusted ? new CommandWorkbench(client, session) : null,
     [client, course.trusted, session]);
   const execution = useSyncExternalStore(workbench?.subscribe ?? staticSubscribe, workbench?.snapshot ?? staticSnapshot);
@@ -331,6 +378,136 @@ export function CourseWorkbench({
       ? course.chapters[activeIndex + 1]
       : null;
 
+  const guidance = activeChapter?.guidance ?? null;
+  const isGuided = Boolean(guidance && session && workbench && course.trusted && !stage);
+  const guidedKey =
+    isGuided && session && activeChapter && guidance
+      ? `${session.workspace.id}:${activeChapter.chapterId}:${guidance.target.file}`
+      : "";
+  if (guidedKey !== lastGuidedKey) {
+    setLastGuidedKey(guidedKey);
+    setGuidedToolsOpen(false);
+    setGuidedManualOpen(false);
+  }
+  const hideManualForGuided = isGuided && !guidedManualOpen;
+  const useMonaco = typeof ResizeObserver !== "undefined";
+
+  useEffect(() => {
+    if (!isGuided || !session || !activeChapter || !guidance || !guidedKey) return;
+    let active = true;
+    const targetFile = guidance.target.file;
+    void session.open(targetFile).then((opened) => {
+      if (!active || opened !== targetFile) return;
+      const tab = session.snapshot().tabs.find(({ file }) => file.path === targetFile);
+      const initial = tab ? editorText(tab) : null;
+      if (initial !== null) {
+        setGuidedBaselines((prev) => (guidedKey in prev ? prev : { ...prev, [guidedKey]: initial }));
+      }
+      setGuidedRevealSignal((n) => n + 1);
+      if (typeof ResizeObserver === "undefined") {
+        setGuidedLocatedKey(guidedKey);
+      }
+    });
+    void session
+      .previewChapterSolution(activeChapter.chapterId)
+      .then((reviews) => {
+        if (!active) return;
+        const match = reviews.find(({ comparison }) => comparison.current.path === targetFile);
+        setGuidedRefState({ key: guidedKey, text: match?.comparison.proposed ?? null });
+      })
+      .catch(() => {
+        if (active) setGuidedRefState({ key: guidedKey, text: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeChapter, guidance, guidedKey, isGuided, session]);
+
+  const guidedTargetTab = guidance
+    ? editorState.tabs.find(({ file }) => file.path === guidance.target.file)
+    : undefined;
+  const guidedTargetText = (guidedTargetTab && editorText(guidedTargetTab)) ?? "";
+  const guidedReferenceText = guidedRefState.key === guidedKey ? guidedRefState.text : null;
+  const guidedRange = useMemo(
+    () =>
+      guidance
+        ? mapReferenceRangeToWorkspace(guidedTargetText, guidedReferenceText, guidance.target)
+        : null,
+    [guidance, guidedReferenceText, guidedTargetText]
+  );
+  const guidedBaseline = guidedKey ? guidedBaselines[guidedKey] : undefined;
+  const guidedEdited = Boolean(
+    guidedTargetTab &&
+      (guidedTargetTab.draft !== null ||
+        (guidedBaseline !== undefined && guidedTargetText !== guidedBaseline))
+  );
+  const guidedLocated = Boolean(guidedKey && guidedLocatedKey === guidedKey);
+  const guidedCompleted = chapterProgress?.completionState === "completed";
+  const guidedBusy =
+    verification.busy ||
+    (activeChapter !== undefined &&
+      verification.progress?.runningChapterId === activeChapter.chapterId);
+  const guidedPrimaryResult =
+    checkResults.find((item) => item.status === "failed" || item.status === "timedOut") ??
+    checkResults[0];
+  const guidedEditedAfterResult = Boolean(
+    guidedVerifiedSnapshot &&
+      guidedVerifiedSnapshot.key === guidedKey &&
+      guidedVerifiedSnapshot.text !== guidedTargetText
+  );
+  const guidedStage: GuidedStage = guidedBusy
+    ? "checking"
+    : guidedPrimaryResult &&
+        (guidedPrimaryResult.status === "failed" || guidedPrimaryResult.status === "timedOut")
+      ? "retry"
+      : guidedPrimaryResult?.status === "passed" || guidedCompleted
+        ? "complete"
+        : guidedEdited
+          ? "verify"
+          : guidedLocated
+            ? "edit"
+            : "find";
+
+  const focusGuidedTarget = useCallback(async () => {
+    if (!session || !guidance || !guidedKey) return;
+    if (session.snapshot().activePath !== guidance.target.file) {
+      await session.open(guidance.target.file);
+    }
+    setGuidedLocatedKey(guidedKey);
+    if (typeof ResizeObserver !== "undefined") {
+      guidedFocusSeqRef.current += 1;
+      setGuidedFocusEditSignal(guidedFocusSeqRef.current);
+    } else {
+      const el = fallbackTextareaRef.current;
+      if (el && guidedRange) {
+        const lines = el.value.split("\n");
+        const lineIdx = Math.max(0, Math.min(guidedRange.anchorLine - 1, lines.length - 1));
+        let start = 0;
+        for (let i = 0; i < lineIdx; i++) start += lines[i].length + 1;
+        const lineText = lines[lineIdx] ?? "";
+        const leading = lineText.search(/\S/);
+        const selStart = start + (leading >= 0 ? leading : 0);
+        const selEnd = start + lineText.length;
+        el.focus();
+        el.setSelectionRange(selStart, selEnd);
+      }
+    }
+  }, [guidance, guidedKey, guidedRange, session]);
+
+  const runGuidedVerify = useCallback(() => {
+    if (!activeChapter || !guidedKey) return;
+    setGuidedVerifiedSnapshot({ key: guidedKey, text: guidedTargetText });
+    void verification.run(activeChapter.chapterId);
+  }, [activeChapter, guidedKey, guidedTargetText, verification]);
+
+  const handleGuidedTargetReached = useCallback(() => {
+    if (guidedKey) setGuidedLocatedKey(guidedKey);
+  }, [guidedKey]);
+
+  const handleGuidedFocusEditHandled = useCallback((signal: number) => {
+    setGuidedFocusEditSignal((current) => (current === signal ? 0 : current));
+  }, []);
+
   // Scroll manual back to top when switching chapters
   useEffect(() => {
     if (manualScrollRef.current) {
@@ -343,10 +520,11 @@ export function CourseWorkbench({
       ? selectionState.selection
       : null;
 
-  const isOutlineVisible = outlineOpen && !focusMode;
+  const isOutlineVisible = outlineOpen && (!focusMode || hideManualForGuided);
 
   const isTutorDocked = tutorOpen && !isTutorOverlay;
   const hasOpenTerminal = execution.terminals.some(({ id }) => id === execution.active);
+  const showBottomWorkbench = !isGuided || guidedToolsOpen || hasOpenTerminal;
   const effectiveTerminalMaximized = terminalMaximized && hasOpenTerminal;
 
   const horizontalLayout = resolveHorizontalWorkbenchWidths({
@@ -661,10 +839,11 @@ export function CourseWorkbench({
   return (
     <section
       ref={wbRef}
-      className={`wb${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isTutorDocked ? " has-tutor-docked" : ""}`}
+      className={`wb${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isTutorDocked ? " has-tutor-docked" : ""}${isGuided ? " is-guided" : ""}${hideManualForGuided ? " is-guided-focused" : ""}`}
       style={wbStyle}
-      aria-label={t.ariaLabel}
+      aria-label={isGuided ? messages.guided.regionLabel : t.ariaLabel}
       data-testid="course-workbench"
+      data-guided={isGuided ? "true" : undefined}
     >
       {/* Left Pane: Guided 3-Step / Linear Manual */}
       <aside
@@ -672,6 +851,7 @@ export function CourseWorkbench({
         style={paneLeftStyle}
         aria-label={t.manualAriaLabel}
         data-testid="manual-pane"
+        hidden={hideManualForGuided}
       >
         <div className="focus-rail">
           <button
@@ -744,15 +924,17 @@ export function CourseWorkbench({
           </div>
         </div>
 
-        <ChapterOutlineDrawer
-          open={isOutlineVisible}
-          chapters={course.chapters}
-          totalExercises={course.totalExercises}
-          activeChapterId={activeChapter?.chapterId ?? ""}
-          messages={messages}
-          onSelectChapter={onSelectChapter}
-          onClose={handleCloseOutline}
-        />
+        {!hideManualForGuided && (
+          <ChapterOutlineDrawer
+            open={isOutlineVisible}
+            chapters={course.chapters}
+            totalExercises={course.totalExercises}
+            activeChapterId={activeChapter?.chapterId ?? ""}
+            messages={messages}
+            onSelectChapter={onSelectChapter}
+            onClose={handleCloseOutline}
+          />
+        )}
 
         {course.source.kind === "gitPack" && (
           <div className="git-course-actions">
@@ -1136,9 +1318,10 @@ export function CourseWorkbench({
         aria-valuenow={currentManualDisplayPx}
         aria-valuemin={horizontalLayout.manualBounds.minPx}
         aria-valuemax={horizontalLayout.manualBounds.maxPx}
-        tabIndex={focusMode ? -1 : 0}
+        tabIndex={focusMode || hideManualForGuided ? -1 : 0}
         title={t.splitterTitle}
         data-testid="workbench-splitter"
+        hidden={hideManualForGuided}
         onMouseDown={handleSplitterMouseDown}
         onDoubleClick={handleSplitterDoubleClick}
         onKeyDown={handleSplitterKeyDown}
@@ -1147,6 +1330,43 @@ export function CourseWorkbench({
       <section ref={paneCenterRef} className="pane-center" aria-label={t.stageAriaLabel}>
         {stage ?? (session && workbench ? (
           <>
+            {isGuided && guidance && guidedRange && (
+              <div className="guided-outline-host">
+                <GuidedExerciseHeader
+                  guidance={guidance}
+                  exerciseOrdinal={exerciseOrdinal}
+                  totalExercises={course.totalExercises}
+                  targetStartLine={guidedRange.startLine}
+                  targetEndLine={guidedRange.endLine}
+                  located={guidedLocated}
+                  edited={guidedEdited}
+                  completed={guidedCompleted}
+                  stage={guidedStage}
+                  busy={guidedBusy || switching}
+                  toolsOpen={guidedToolsOpen}
+                  outlineOpen={isOutlineVisible}
+                  prevChapter={prevChapter}
+                  nextChapter={nextChapter}
+                  messages={messages}
+                  onToggleOutline={() => setOutlineOpen((open) => !open)}
+                  onSelectChapter={onSelectChapter}
+                  onFocusTarget={() => void focusGuidedTarget()}
+                  onVerify={runGuidedVerify}
+                  onToggleTools={() => setGuidedToolsOpen((open) => !open)}
+                />
+                {hideManualForGuided && (
+                  <ChapterOutlineDrawer
+                    open={isOutlineVisible}
+                    chapters={course.chapters}
+                    totalExercises={course.totalExercises}
+                    activeChapterId={activeChapter?.chapterId ?? ""}
+                    messages={messages}
+                    onSelectChapter={onSelectChapter}
+                    onClose={handleCloseOutline}
+                  />
+                )}
+              </div>
+            )}
             <WorkspaceEditor
               key={session.workspace.id}
               session={session}
@@ -1154,6 +1374,63 @@ export function CourseWorkbench({
               messages={messages}
               switching={switching}
               tutorOpen={isTutorDocked}
+              hideChrome={isGuided && !guidedToolsOpen}
+              extraControls={
+                isGuided ? (
+                  <>
+                    {referenceTrigger}
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--xs"
+                      aria-expanded={guidedManualOpen}
+                      onClick={() => {
+                        if (!guidedManualOpen && focusMode) {
+                          onToggleFocusMode();
+                        }
+                        setGuidedManualOpen((open) => !open);
+                      }}
+                    >
+                      {guidedManualOpen ? messages.guided.hideManual : messages.guided.showManual}
+                    </button>
+                  </>
+                ) : undefined
+              }
+              fallbackTextareaRef={fallbackTextareaRef}
+              onEditorReady={setGuidedEditor}
+              editorOverlay={
+                isGuided &&
+                guidance &&
+                guidedRange &&
+                editorState.activePath === guidance.target.file ? (
+                  useMonaco ? (
+                    guidedEditor ? (
+                      <Suspense fallback={null}>
+                        <LazyGuidedCodeNote
+                          editor={guidedEditor}
+                          path={guidance.target.file}
+                          targetStartLine={guidedRange.startLine}
+                          targetEndLine={guidedRange.endLine}
+                          anchorLine={guidedRange.anchorLine}
+                          guidance={guidance}
+                          messages={messages}
+                          revealSignal={guidedRevealSignal}
+                          focusEditSignal={guidedFocusEditSignal}
+                          onTargetReached={handleGuidedTargetReached}
+                          onFocusEditHandled={handleGuidedFocusEditHandled}
+                        />
+                      </Suspense>
+                    ) : null
+                  ) : (
+                    <GuidedFallbackNote
+                      guidance={guidance}
+                      targetStartLine={guidedRange.startLine}
+                      targetEndLine={guidedRange.endLine}
+                      messages={messages}
+                      onReturnFocus={() => void focusGuidedTarget()}
+                    />
+                  )
+                ) : null
+              }
               onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
               workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}
               workspaceLabel={onReturnToDraft ? messages.coursePack.trialTitle : undefined}
@@ -1164,7 +1441,37 @@ export function CourseWorkbench({
               onSelectionChange={handleSelectionChange}
               onCursorContextChange={setEditorCursor}
             />
-            {(hasOpenTerminal || resultsOpen) && (
+            {isGuided && (
+              <GuidedCheckPanel
+                stage={guidedStage}
+                busy={guidedBusy || switching}
+                edited={guidedEdited}
+                editedAfterResult={guidedEditedAfterResult}
+                chapterProgress={chapterProgress}
+                checks={activeChapter?.threeStep?.step3Checks ?? []}
+                results={checkResults}
+                completedExercises={verification.progress?.completedExercises ?? 0}
+                totalExercises={course.totalExercises}
+                nextChapter={nextChapter}
+                locale={settings.locale}
+                messages={messages}
+                onVerify={runGuidedVerify}
+                onReturnToEdit={() => void focusGuidedTarget()}
+                onSelectChapter={onSelectChapter}
+                onAskFailure={(check, result) =>
+                  triggerAskAI(
+                    {
+                      source: "checkFailure",
+                      label: check?.title ?? result.checkId,
+                      text: formatCheckFailureQuote(check, result, messages, settings.locale),
+                    },
+                    messages.tutor.quickPrompts.checkFailure,
+                    "diagnoseError"
+                  )
+                }
+              />
+            )}
+            {showBottomWorkbench && (hasOpenTerminal || resultsOpen) && (
               <div
                 className={`split-y${dragAxis === "terminal" ? " is-drag" : ""}`}
                 role="separator"
@@ -1181,25 +1488,27 @@ export function CourseWorkbench({
                 onKeyDown={handleBottomSplitterKeyDown}
               />
             )}
-            <div ref={stripRef} className="verification-strip">
-              <div className="verification-tabs" role="tablist" aria-label={messages.verification.results} onKeyDown={event=>{
-                if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key) || (event.target as HTMLElement).getAttribute("role") !== "tab") return;
-                event.preventDefault(); const next = event.key === "Home" ? false : event.key === "End" ? true : !resultsOpen;
-                setResultsOpen(next); document.getElementById(next ? "verification-results-tab" : "execution-terminal-tab")?.focus();
-              }}>
-                <button type="button" role="tab" id="execution-terminal-tab" aria-selected={!resultsOpen} tabIndex={resultsOpen ? -1 : 0} aria-controls="execution-terminal-panel" onClick={()=>setResultsOpen(false)}>{messages.execution.terminal}</button>
-                <button type="button" role="tab" id="verification-results-tab" aria-selected={resultsOpen} tabIndex={resultsOpen ? 0 : -1} aria-controls="verification-results-panel" onClick={()=>setResultsOpen(true)}>{messages.verification.results} <span className="mono">{checkResults.filter(r=>r.status==="passed").length}/{checkResults.length}</span></button>
+            {showBottomWorkbench && (
+              <div ref={stripRef} className="verification-strip">
+                <div className="verification-tabs" role="tablist" aria-label={messages.verification.results} onKeyDown={event=>{
+                  if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key) || (event.target as HTMLElement).getAttribute("role") !== "tab") return;
+                  event.preventDefault(); const next = event.key === "Home" ? false : event.key === "End" ? true : !resultsOpen;
+                  setResultsOpen(next); document.getElementById(next ? "verification-results-tab" : "execution-terminal-tab")?.focus();
+                }}>
+                  <button type="button" role="tab" id="execution-terminal-tab" aria-selected={!resultsOpen} tabIndex={resultsOpen ? -1 : 0} aria-controls="execution-terminal-panel" onClick={()=>setResultsOpen(false)}>{messages.execution.terminal}</button>
+                  <button type="button" role="tab" id="verification-results-tab" aria-selected={resultsOpen} tabIndex={resultsOpen ? 0 : -1} aria-controls="verification-results-panel" onClick={()=>setResultsOpen(true)}>{messages.verification.results} <span className="mono">{checkResults.filter(r=>r.status==="passed").length}/{checkResults.length}</span></button>
+                </div>
+                <div className="verification-record-actions">
+                  <button className="btn btn--ghost btn--xs" type="button" onClick={()=>void verification.exportRecord()}>{messages.verification.export}</button>
+                  <button className="btn btn--ghost btn--xs" type="button" onClick={()=>setResetOpen(true)}>{messages.verification.reset}</button>
+                </div>
               </div>
-              <div className="verification-record-actions">
-                <button className="btn btn--ghost btn--xs" type="button" onClick={()=>void verification.exportRecord()}>{messages.verification.export}</button>
-                <button className="btn btn--ghost btn--xs" type="button" onClick={()=>setResetOpen(true)}>{messages.verification.reset}</button>
-              </div>
-            </div>
+            )}
             <div
               role="tabpanel"
               id="verification-results-panel"
               aria-labelledby="verification-results-tab"
-              hidden={!resultsOpen}
+              hidden={!showBottomWorkbench || !resultsOpen}
               className="verification-panel"
               style={bottomHeightPx !== null ? { height: `${restoredBottomHeightPx}px` } : undefined}
             >
@@ -1252,7 +1561,7 @@ export function CourseWorkbench({
               className={`execution-terminal-container${effectiveTerminalMaximized ? " execution-terminal-container--maximized" : ""}`}
               id="execution-terminal-panel"
               aria-labelledby="execution-terminal-tab"
-              hidden={resultsOpen}
+              hidden={!showBottomWorkbench || resultsOpen}
               style={hasOpenTerminal ? { height: `${effectiveTerminalHeightPx}px` } : undefined}
             >
             <TerminalPanel

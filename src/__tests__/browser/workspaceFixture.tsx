@@ -2,14 +2,27 @@ import "../../styles/loadStyles";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../App";
-import { DEFAULT_SETTINGS, type AppCommand, type AppResponse, type LanguageFeatureResult, type LearningProgress, type Locale } from "../../core/contracts";
-import { FakeCoreClient } from "../fakeCoreClient";
+import {
+  DEFAULT_SETTINGS,
+  type AppCommand,
+  type AppResponse,
+  type CheckResult,
+  type LanguageFeatureResult,
+  type LearningProgress,
+  type Locale,
+} from "../../core/contracts";
+import {
+  BUILTIN_TS_EX1_SOLUTION,
+  BUILTIN_TS_EX1_STARTER,
+  FakeCoreClient,
+} from "../fakeCoreClient";
 
 declare global {
   interface Window {
     workspaceSmoke: {
       replaceMainFile(text: string): void;
       readMainFile(): string | null;
+      readTsFilterFile(): string | null;
       writeTerminalOutput(text: string): void;
       terminalInput(): string;
       setCheckProgress(progress: LearningProgress): void;
@@ -19,14 +32,145 @@ declare global {
 }
 
 const root = "/work/monaco";
+
+function evaluateTsExercise1(source: string): CheckResult {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const hasFilter = /\.filter\s*\(/.test(code);
+  const hasMap = /\.map\s*\(/.test(code);
+  const hasInclusiveAdult = />=\s*18/.test(code) || /18\s*<=/.test(code);
+  const hasStrictAdult = /[^=!<>]>\s*18/.test(code) || /18\s*<(?!=)/.test(code);
+
+  const passesUnderage = hasFilter && hasMap && (hasInclusiveAdult || hasStrictAdult);
+  const passesBoundary18 = hasFilter && hasMap && hasInclusiveAdult;
+  const passesImmutable = passesUnderage;
+
+  const diffs: CheckResult["diffs"] = [];
+  if (!passesUnderage) {
+    diffs.push(
+      { label: "filters underage users and returns names only", expected: "pass", actual: "missingOrFailed" },
+      {
+        label: "filter > filters underage users and returns names only",
+        expected: "[\n  '小林',\n  '美玲'\n]",
+        actual: "[\n  '小林',\n  '阿杰',\n  '美玲'\n]",
+      }
+    );
+  }
+  if (!passesBoundary18) {
+    diffs.push(
+      { label: "treats age 18 as an adult", expected: "pass", actual: "missingOrFailed" },
+      {
+        label: "filter > treats age 18 as an adult",
+        expected: "[\n  '阿明'\n]",
+        actual: hasStrictAdult ? "[]" : "[\n  '阿明',\n  '小雨'\n]",
+      }
+    );
+  }
+  if (!passesImmutable) {
+    diffs.push(
+      { label: "returns empty array without mutating input", expected: "pass", actual: "missingOrFailed" },
+      {
+        label: "filter > returns empty array without mutating input",
+        expected: "[\n  'Alice'\n]",
+        actual: "[\n  'Alice',\n  'Bob'\n]",
+      }
+    );
+  }
+
+  const passed = passesUnderage && passesBoundary18 && passesImmutable;
+  return {
+    checkId: "v1",
+    status: passed ? "passed" : "failed",
+    durationMs: 24,
+    diffs,
+    rawOutput: passed
+      ? "3 pass\n0 fail\nRan 3 tests across 1 file."
+      : "AssertionError: Expected values to be strictly deep-equal",
+    testCases: [
+      {
+        name: "filter > filters underage users and returns names only",
+        status: passesUnderage ? "passed" : "failed",
+        durationMs: 4,
+        output: passesUnderage ? "" : "Expected ['小林', '美玲']",
+      },
+      {
+        name: "filter > treats age 18 as an adult",
+        status: passesBoundary18 ? "passed" : "failed",
+        durationMs: 3,
+        output: passesBoundary18 ? "" : "Expected ['阿明']",
+      },
+      {
+        name: "filter > returns empty array without mutating input",
+        status: passesImmutable ? "passed" : "failed",
+        durationMs: 2,
+        output: passesImmutable ? "" : "Expected ['Alice']",
+      },
+    ],
+    error: null,
+  };
+}
+
 class BrowserCoreClient extends FakeCoreClient {
+  private activeCourseId: string | null = null;
+
   override async dispatch(command: AppCommand): Promise<AppResponse> {
     const response = await super.dispatch(command);
+    if (command.type === "openCourse" && response.type === "loadedCourse") {
+      this.activeCourseId = response.payload.courseId;
+    } else if (command.type === "closeActiveCourse") {
+      this.activeCourseId = null;
+    }
+
+    if (
+      command.type === "runChecks" &&
+      response.type === "verificationStarted" &&
+      this.activeCourseId === "ts-data-pipeline" &&
+      command.payload.chapterId === "ex-1"
+    ) {
+      const file = this.readDiskFile(root, "src/filter.ts");
+      const source = file?.kind === "text" ? file.text : "";
+      const result = evaluateTsExercise1(source);
+      const passed = result.status === "passed";
+      const prevChapter = response.payload.progress.chapters["ex-1"];
+      const completed = passed || prevChapter?.completionState === "completed";
+      const progress: LearningProgress = {
+        ...response.payload.progress,
+        completedExercises: completed ? 1 : 0,
+        runningChapterId: null,
+        chapters: {
+          ...response.payload.progress.chapters,
+          "ex-1": {
+            completionState: completed ? "completed" : "in_progress",
+            selfChecks: prevChapter?.selfChecks ?? {},
+            lastCheckResults: [result],
+          },
+        },
+      };
+      this.emitEvent({ type: "progressUpdated", payload: progress });
+      if (completed) {
+        this.emitEvent({
+          type: "recentsUpdated",
+          payload: [
+            {
+              workspacePath: root,
+              courseId: "ts-data-pipeline",
+              courseTitle: "TypeScript 数据流水线实战",
+              language: "JS/TS",
+              courseSource: { kind: "builtin", courseId: "ts-data-pipeline" },
+              completedExercises: 1,
+              totalExercises: 8,
+              lastOpenedAt: new Date().toISOString(),
+            },
+          ],
+        });
+      }
+    }
+
     if (!new URLSearchParams(location.search).has("language-server")) return response;
     if (command.type === "syncLanguageDocument" && command.payload.document) {
       const { workspaceId, version, document } = command.payload;
       const target = { workspaceId, version, path: document.path };
-      this.emitEvent({ type: "languageStatusChanged", payload: { ...target, language: "Go", status: "ready" } });
+      const language = document.path.endsWith(".ts") ? "JS/TS" : "Go";
+      this.emitEvent({ type: "languageStatusChanged", payload: { ...target, language, status: "ready" } });
       this.emitEvent({ type: "languageDiagnostics", payload: { ...target, diagnostics: [{
         message: "Fixture diagnostic", severity: 2,
         range: { start: { line: 0, character: 0 }, end: { line: 0, character: 7 } },
@@ -44,10 +188,15 @@ class BrowserCoreClient extends FakeCoreClient {
 const client = new BrowserCoreClient({
   settings: { ...DEFAULT_SETTINGS, locale: "en-US" },
   pickedPaths: { workspaceDir: root },
-  chapterSolutions: { "ex-0": { "main.go": "package main\n// reference implementation\n" } },
+  chapterSolutions: {
+    "ex-0": { "main.go": "package main\n// reference implementation\n" },
+    "ex-1": { "src/filter.ts": BUILTIN_TS_EX1_SOLUTION },
+  },
 });
 client.writeDiskFile(root, "main.go", "package main\n");
 client.writeDiskFile(root, "other.go", "package second\n");
+client.writeDiskFile(root, "src/filter.ts", BUILTIN_TS_EX1_STARTER);
+client.writeDiskFile(root, "src/normalize.ts", "export function normalizeEvents() { return []; }\n");
 
 window.workspaceSmoke = {
   setCheckProgress(progress) { client.emitEvent({type:"progressUpdated",payload:progress}); },
@@ -60,6 +209,10 @@ window.workspaceSmoke = {
   },
   readMainFile() {
     const file = client.readDiskFile(root, "main.go");
+    return file?.kind === "text" ? file.text : null;
+  },
+  readTsFilterFile() {
+    const file = client.readDiskFile(root, "src/filter.ts");
     return file?.kind === "text" ? file.text : null;
   },
   async setLocale(locale: Locale) {

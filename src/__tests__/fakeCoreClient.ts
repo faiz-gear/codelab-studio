@@ -208,6 +208,26 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
   };
 }
 
+export const BUILTIN_TS_EX1_STARTER = [
+  'import type { UserRecord } from "./types.ts";',
+  "",
+  "// 练习 1：筛出 age >= 18 的成年用户，仅返回 name 数组且不修改原数组",
+  "export function getAdultNames(users: readonly UserRecord[]): string[] {",
+  "  // TODO: 仅保留 age >= 18 的用户并映射出 name",
+  "  return users.map((user) => user.name);",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX1_SOLUTION = [
+  'import type { UserRecord } from "./types.ts";',
+  "",
+  "export function getAdultNames(users: readonly UserRecord[]): string[] {",
+  "  return users.filter((user) => user.age >= 18).map((user) => user.name);",
+  "}",
+  "",
+].join("\n");
+
 export function createBuiltinTsCourseFixture(): LoadedCourse {
   return {
     courseId: "ts-data-pipeline",
@@ -261,6 +281,67 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
               required: true,
               cwd: null,
               command: "bun test tests/ex1-filter.test.ts",
+              method: null,
+              url: null,
+              timeoutSec: 5,
+            },
+          ],
+          requiresDaemon: null,
+          secondaryCommandIds: [],
+          reflectionsHtml: null,
+        },
+        reflectionsHtml: null,
+        guidance: {
+          objective: "补全 getAdultNames，仅返回成年用户姓名",
+          instruction: "先用 filter 保留 user.age >= 18，再 map 出 user.name，不修改传入数组。",
+          target: {
+            file: "src/filter.ts",
+            startLine: 4,
+            endLine: 4,
+          },
+          what: "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
+          why: "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
+          resultingBehavior:
+            "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
+        },
+      },
+      {
+        chapterId: "ex-2",
+        title: "练习 2：原始事件清洗与字段归一化",
+        kind: "exercise",
+        presentation: "threeStep",
+        defaultCwd: null,
+        entryFile: "src/normalize.ts",
+        summaryHtml: "<p>补全 <code>normalizeEvents</code>，清洗脏数据并规范化字段。</p>",
+        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/normalize.ts</code>。</p>" }],
+        commands: [
+          {
+            id: "ex-2:cmd-1",
+            shell: "bash",
+            command: "bun test tests/ex2-normalize.test.ts",
+            cwd: null,
+            cwdOrigin: "workspaceRoot",
+            mode: "oneshot",
+            modeOrigin: "explicit",
+            label: null,
+            port: null,
+            isSecondary: false,
+          },
+        ],
+        threeStep: {
+          step1IntroHtml: null,
+          step1CommandIds: ["ex-2:cmd-1"],
+          step2EntryFile: "src/normalize.ts",
+          step2Html: "<p>对 <code>id</code> 与 <code>category</code> 执行 <code>trim()</code> 并归一化。</p>",
+          step3IntroHtml: null,
+          step3Checks: [
+            {
+              id: "v1",
+              title: "原始事件清洗与归一化单测全部通过",
+              kind: "testSuite",
+              required: true,
+              cwd: null,
+              command: "bun test tests/ex2-normalize.test.ts",
               method: null,
               url: null,
               timeoutSec: 5,
