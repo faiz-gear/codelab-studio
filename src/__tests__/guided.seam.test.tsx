@@ -248,6 +248,16 @@ describe("Guided Exercise 1 Workspace seam", () => {
     expect(screen.queryByTestId("guided-note-popover")).not.toBeInTheDocument();
     expect(editor).toHaveFocus();
 
+    // Even when a real editor selection opens SelectionAskPill, Escape still dismisses focused What / Why
+    fireEvent.select(editor, { target: { selectionStart: 0, selectionEnd: 12 } });
+    await screen.findByTestId("selection-ask-pill");
+    act(() => marker.focus());
+    expect(screen.getByTestId("guided-note-popover")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("guided-note-popover")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("selection-ask-pill")).not.toBeInTheDocument();
+    expect(editor).toHaveFocus();
+
     // Wrong edit (age > 18 misses boundary 18) -> Verify runs through existing runChecks seam
     const wrongEdit = BUILTIN_TS_EX1_STARTER.replace(
       "return users.map((user) => user.name);",

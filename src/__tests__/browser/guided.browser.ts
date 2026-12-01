@@ -425,12 +425,30 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
   await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
   await page.getByRole("button", { name: "Return to target edit" }).click();
   await expect(editorInput).toBeFocused();
+  // Programmatic target selection from "Return to target edit" must not spuriously open SelectionAskPill
+  await page.waitForTimeout(80);
+  await expect(page.getByTestId("selection-ask-pill")).toHaveCount(0);
+
   await page.keyboard.press("Alt+Shift+KeyN");
   await expect(marker).toBeFocused();
   await assertPopoverFullyVisibleAndUnclipped();
 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
+  await expect(editorInput).toBeFocused();
+
+  // Even when a real user selection opens SelectionAskPill, Escape still dismisses focused What / Why on the first press
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Shift+ArrowRight");
+  }
+  await expect(page.getByTestId("selection-ask-pill")).toBeVisible();
+  await page.keyboard.press("Alt+Shift+KeyN");
+  await expect(marker).toBeFocused();
+  await expect(page.getByTestId("guided-note-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
+  await expect(page.getByTestId("selection-ask-pill")).toHaveCount(0);
   await expect(editorInput).toBeFocused();
   expect(pageErrors).toEqual([]);
 });

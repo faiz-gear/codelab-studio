@@ -97,9 +97,14 @@ export function SelectionAskPill({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
+        const guidedPopoverOpen = Boolean(
+          document.querySelector('[data-testid="guided-note-popover"]')
+        );
         onDismiss();
+        if (!guidedPopoverOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
       }
     };
 
