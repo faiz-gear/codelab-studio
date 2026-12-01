@@ -308,18 +308,30 @@ fn associate_chapter_ranges(
                 })
                 .collect();
 
+            let mut min_ws = u32::MAX;
+            let mut max_ws = 0u32;
+            for line in target.start_line..=target.end_line {
+                if let Some(ws_line) = ref_to_ws[(line - 1) as usize] {
+                    min_ws = min_ws.min(ws_line);
+                    max_ws = max_ws.max(ws_line);
+                }
+            }
+
             if !overlapping.is_empty() {
-                let mut min_ws = u32::MAX;
-                let mut max_ws = 0u32;
                 for hunk in &overlapping {
-                    let start = hunk.ws_start.clamp(1, max_ws_line);
-                    let end = if hunk.ws_start <= hunk.ws_end {
-                        hunk.ws_end.clamp(start, max_ws_line)
-                    } else {
-                        start
-                    };
-                    min_ws = min_ws.min(start);
-                    max_ws = max_ws.max(end);
+                    if hunk.ws_start <= hunk.ws_end {
+                        let start = hunk.ws_start.clamp(1, max_ws_line);
+                        let end = hunk.ws_end.clamp(start, max_ws_line);
+                        min_ws = min_ws.min(start);
+                        max_ws = max_ws.max(end);
+                    }
+                }
+                if min_ws > max_ws {
+                    for hunk in &overlapping {
+                        let start = hunk.ws_start.clamp(1, max_ws_line);
+                        min_ws = min_ws.min(start);
+                        max_ws = max_ws.max(start);
+                    }
                 }
                 return Some(ReferenceRangeAssociation {
                     id: id.to_string(),
@@ -331,14 +343,6 @@ fn associate_chapter_ranges(
                 });
             }
 
-            let mut min_ws = u32::MAX;
-            let mut max_ws = 0u32;
-            for line in target.start_line..=target.end_line {
-                if let Some(ws_line) = ref_to_ws[(line - 1) as usize] {
-                    min_ws = min_ws.min(ws_line);
-                    max_ws = max_ws.max(ws_line);
-                }
-            }
             let (ws_start, ws_end) = if min_ws <= max_ws {
                 (min_ws, max_ws)
             } else {

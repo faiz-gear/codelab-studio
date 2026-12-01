@@ -131,14 +131,31 @@ export function mapReferenceRangeToWorkspace(
       : hunk.refStart > target.startLine && hunk.refStart <= target.endLine
   );
 
+  let minWs = Number.POSITIVE_INFINITY;
+  let maxWs = 0;
+  for (let line = target.startLine; line <= target.endLine; line++) {
+    const wsLine = refToWs[line - 1];
+    if (wsLine !== null) {
+      minWs = Math.min(minWs, wsLine);
+      maxWs = Math.max(maxWs, wsLine);
+    }
+  }
+
   if (overlapping.length > 0) {
-    let minWs = Number.POSITIVE_INFINITY;
-    let maxWs = 0;
     for (const hunk of overlapping) {
-      const start = clampLine(hunk.wsStart, wsLen);
-      const end = hunk.wsStart <= hunk.wsEnd ? clampLine(hunk.wsEnd, wsLen) : start;
-      minWs = Math.min(minWs, start);
-      maxWs = Math.max(maxWs, Math.max(start, end));
+      if (hunk.wsStart <= hunk.wsEnd) {
+        const start = clampLine(hunk.wsStart, wsLen);
+        const end = clampLine(hunk.wsEnd, wsLen);
+        minWs = Math.min(minWs, start);
+        maxWs = Math.max(maxWs, Math.max(start, end));
+      }
+    }
+    if (minWs > maxWs) {
+      for (const hunk of overlapping) {
+        const start = clampLine(hunk.wsStart, wsLen);
+        minWs = Math.min(minWs, start);
+        maxWs = Math.max(maxWs, start);
+      }
     }
     const startLine = minWs;
     const endLine = Math.max(startLine, maxWs);
@@ -148,16 +165,6 @@ export function mapReferenceRangeToWorkspace(
       anchorLine: resolveEditableTargetLine(workspaceText, startLine, endLine),
       overlapsDiff: true,
     };
-  }
-
-  let minWs = Number.POSITIVE_INFINITY;
-  let maxWs = 0;
-  for (let line = target.startLine; line <= target.endLine; line++) {
-    const wsLine = refToWs[line - 1];
-    if (wsLine !== null) {
-      minWs = Math.min(minWs, wsLine);
-      maxWs = Math.max(maxWs, wsLine);
-    }
   }
 
   if (minWs <= maxWs) {

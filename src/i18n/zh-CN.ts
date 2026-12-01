@@ -74,6 +74,9 @@ export interface Messages {
     returnToEdit: string;
     completeTitle: string;
     completeSummary: string;
+    partialTitle: string;
+    partialSummary: string;
+    partialSelfChecksSummary: string;
     passedCasesCount: string;
     failedCasesCount: string;
     checkRegionLabel: string;
@@ -582,6 +585,9 @@ export const zhCN: Messages = {
     returnToEdit: "回到目标代码",
     completeTitle: "练习已完成",
     completeSummary: "全部测试已通过，Workspace 学习进度已保存。",
+    partialTitle: "仍有必选验收未完成",
+    partialSummary: "部分检查已运行或被跳过，完成所有必选验收后才会标记本练习完成。",
+    partialSelfChecksSummary: "自动验收已通过，请完成剩余必选自查项（Self-Check）以完成本练习。",
     passedCasesCount: "{passed}/{total} 条测试通过",
     failedCasesCount: "{failed}/{total} 条测试未通过",
     checkRegionLabel: "练习验收与反馈",

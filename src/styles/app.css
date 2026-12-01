@@ -2095,7 +2095,7 @@ p {
 
 .wb.is-focus .manual-head-full,
 .wb.is-focus .manual-scroll,
-.wb.is-focus .outline-drawer,
+.wb.is-focus .pane-left .outline-drawer,
 .wb.is-focus .reload-banner,
 .wb.is-focus .split-x--manual {
   display: none;
@@ -2108,6 +2108,7 @@ p {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  position: relative;
   background: var(--background);
 }
 

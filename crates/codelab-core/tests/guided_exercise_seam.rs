@@ -414,6 +414,16 @@ fn rejects_invalid_guidance_paths_line_ranges_empty_fields_and_duplicate_explana
             "INVALID_REFERENCE_PATH",
         ),
         (
+            "mixed-case dot codelab metadata path",
+            r#""guidance":{"objective":"Obj","instruction":"Do it","target":{"file":".CodeLab/progress.json","startLine":1,"endLine":1},"what":"W","why":"Y"}"#,
+            "INVALID_REFERENCE_PATH",
+        ),
+        (
+            "uppercase dot git metadata path",
+            r#""guidance":{"objective":"Obj","instruction":"Do it","target":{"file":".GIT/config","startLine":1,"endLine":1},"what":"W","why":"Y"}"#,
+            "INVALID_REFERENCE_PATH",
+        ),
+        (
             "zero start line",
             r#""guidance":{"objective":"Obj","instruction":"Do it","target":{"file":"src/a.ts","startLine":0,"endLine":1},"what":"W","why":"Y"}"#,
             "INVALID_LINE_RANGE",
@@ -580,4 +590,140 @@ fn builtin_ts_exercise_1_real_test_suite_fails_on_boundary_bug_then_completes_an
         fs::read_to_string(workspace_root.join(".codelab/progress.json")).unwrap();
     assert!(persisted_progress.contains("\"completed\""));
     assert!(persisted_progress.contains("\"ex-1\""));
+}
+
+#[test]
+fn multiline_reference_range_unions_overlapping_hunks_with_unchanged_target_lines() {
+    let pack = TempDir::new().unwrap();
+    let root = pack.path();
+    fs::write(
+        root.join("codelab.json"),
+        r#"{
+  "schemaVersion": "1.0",
+  "courseId": "multiline-range-pack",
+  "title": "Multiline Range Pack",
+  "language": "ts",
+  "chapters": [
+    {
+      "chapterId": "ex-1",
+      "kind": "exercise",
+      "match": { "anchor": "ex-1" },
+      "entryFile": "src/pipeline.ts",
+      "guidance": {
+        "objective": "Update pipeline body",
+        "instruction": "Keep all three lines in range.",
+        "target": { "file": "src/pipeline.ts", "startLine": 2, "endLine": 4 },
+        "what": "Keep step 1, step 2, and return.",
+        "why": "Preserves the full pipeline block."
+      }
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("README.md"),
+        "# Multiline Range Pack\n\n## Ex 1 {#ex-1}\n\nEdit `src/pipeline.ts`.\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("starter/src")).unwrap();
+    fs::create_dir_all(root.join("solutions/ex-1/src")).unwrap();
+
+    let reference_source = [
+        "export function run() {",
+        "  const a = 1;",
+        "  const b = 2;",
+        "  return a + b;",
+        "}",
+        "",
+    ]
+    .join("\n");
+    // Case A: inserted comment inside multi-line target (2..=4) -> workspace 2..=5
+    let inserted_comment_source = [
+        "export function run() {",
+        "  const a = 1;",
+        "  // learner note inside target range",
+        "  const b = 2;",
+        "  return a + b;",
+        "}",
+        "",
+    ]
+    .join("\n");
+    fs::write(
+        root.join("starter/src/pipeline.ts"),
+        &inserted_comment_source,
+    )
+    .unwrap();
+    fs::write(
+        root.join("solutions/ex-1/src/pipeline.ts"),
+        &reference_source,
+    )
+    .unwrap();
+
+    let temp = TempDir::new().unwrap();
+    let app = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .unwrap();
+    app.execute(AppCommand::GrantTrust(TrustSource {
+        source_kind: TrustSourceKind::LocalPath,
+        source: root.to_str().unwrap().into(),
+    }))
+    .unwrap();
+    open_course(
+        &app,
+        OpenCourseRequest::LocalPack {
+            path: root.to_str().unwrap().into(),
+        },
+    );
+
+    let ws = temp.path().join("workspace");
+    fs::create_dir(&ws).unwrap();
+    let ws_id = bind_workspace(&app, &ws);
+
+    let case_a = preview_solution(&app, ws_id, "ex-1");
+    assert_eq!(
+        case_a[0].range_associations,
+        vec![ReferenceRangeAssociation {
+            id: "guidance".into(),
+            reference_start_line: 2,
+            reference_end_line: 4,
+            workspace_start_line: 2,
+            workspace_end_line: 5,
+            overlaps_diff: true,
+        }]
+    );
+
+    // Case B: partial edit of only line 3 while lines 2 and 4 still match -> workspace 2..=4
+    let partial_edit_source = [
+        "export function run() {",
+        "  const a = 1;",
+        "  const b = 99;",
+        "  return a + b;",
+        "}",
+        "",
+    ]
+    .join("\n");
+    app.execute(AppCommand::WriteWorkspaceFile(WorkspaceFileWrite {
+        target: WorkspacePath {
+            workspace_id: ws_id,
+            path: "src/pipeline.ts".into(),
+        },
+        text: partial_edit_source,
+        expected_revision: case_a[0].current.revision.clone(),
+    }))
+    .unwrap();
+
+    let case_b = preview_solution(&app, ws_id, "ex-1");
+    assert_eq!(
+        case_b[0].range_associations,
+        vec![ReferenceRangeAssociation {
+            id: "guidance".into(),
+            reference_start_line: 2,
+            reference_end_line: 4,
+            workspace_start_line: 2,
+            workspace_end_line: 4,
+            overlaps_diff: true,
+        }]
+    );
 }
