@@ -272,7 +272,11 @@ pub struct ContextVerificationRawOutput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "dimension", rename_all = "camelCase")]
+#[serde(
+    tag = "dimension",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ContextChipPreview {
     Chapter {
         chapter_id: String,

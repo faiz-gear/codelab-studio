@@ -8,8 +8,14 @@ import {
   type LoadedCourse,
   type PreflightReport,
 } from "../core/contracts";
-import { formatDomainError, getMessages } from "../i18n";
+import {
+  formatCheckDiff,
+  formatDomainError,
+  getMessages,
+  interpolate,
+} from "../i18n";
 import { formatCheckFailureQuote } from "../tutor/contextRequest";
+import { CheckResults } from "../verification/CheckResults";
 import { GuidedCheckPanel } from "../workspace/GuidedExercise";
 import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
@@ -469,5 +475,172 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(
       await screen.findByRole("heading", { level: 2, name: "Overview" })
     ).toBeInTheDocument();
+  });
+
+  it("guards prototype-chain lookups in formatCheckDiff, CheckResults, formatCheckFailureQuote, and i18n helpers", () => {
+    const protoDiffs = [
+      { label: "toString", expected: "constructor", actual: "valueOf" },
+      { label: "constructor", expected: "toString", actual: "hasOwnProperty" },
+    ];
+
+    for (const locale of ["zh-CN", "en-US"] as const) {
+      const messages = getMessages(locale);
+      for (const diff of protoDiffs) {
+        const formatted = formatCheckDiff(diff, messages);
+        expect(formatted).toEqual(diff);
+        expect(typeof formatted.label).toBe("string");
+        expect(typeof formatted.expected).toBe("string");
+        expect(typeof formatted.actual).toBe("string");
+      }
+    }
+
+    expect(interpolate("keep {toString} and {constructor}", {})).toBe(
+      "keep {toString} and {constructor}"
+    );
+    expect(formatDomainError({ code: "toString" }, "en-US")).toBe(
+      getMessages("en-US").errors.UNEXPECTED_ERROR
+    );
+    expect(
+      formatDomainError(
+        { code: "STORAGE_WRITE_FAILED", details: { store: "constructor" } },
+        "en-US"
+      )
+    ).toContain("constructor");
+    expect(
+      formatDomainError(
+        { code: "STORAGE_WRITE_FAILED", details: { store: "constructor" } },
+        "en-US"
+      )
+    ).not.toContain("[native code]");
+
+    const result = {
+      checkId: "proto-check",
+      status: "failed" as const,
+      durationMs: 12,
+      diffs: protoDiffs,
+      rawOutput: "",
+      testCases: [],
+      error: null,
+    };
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { container } = render(
+        <CheckResults
+          checks={[]}
+          results={[result]}
+          messages={getMessages("zh-CN")}
+          locale="zh-CN"
+        />
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(container.textContent).toContain("toString");
+      expect(container.textContent).toContain("constructor");
+      expect(container.textContent).toContain("valueOf");
+      expect(container.textContent).toContain("hasOwnProperty");
+      expect(container.textContent).not.toContain("[native code]");
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    for (const locale of ["zh-CN", "en-US"] as const) {
+      const quote = formatCheckFailureQuote(
+        undefined,
+        result,
+        getMessages(locale),
+        locale
+      );
+      expect(quote).toContain("toString");
+      expect(quote).toContain("constructor");
+      expect(quote).toContain("valueOf");
+      expect(quote).toContain("hasOwnProperty");
+      expect(quote).not.toContain("function ");
+      expect(quote).not.toContain("[native code]");
+    }
+  });
+
+  it("preserves authored courseTitle for external localPack recents whose courseId collides with a built-in course", async () => {
+    const client = new FakeCoreClient({
+      settings: { locale: "en-US" },
+      recents: [
+        {
+          workspacePath: "/Users/learner/codelab/acme-go-pack",
+          courseId: "go-goframe-practice",
+          courseTitle: "Acme Internal Go Service Workshop",
+          language: "Go",
+          courseSource: {
+            kind: "localPack",
+            path: "/Users/learner/packs/acme-go",
+          },
+          completedExercises: 3,
+          totalExercises: 5,
+          lastOpenedAt: new Date().toISOString(),
+        },
+        {
+          workspacePath: "/Users/learner/codelab/ts-builtin",
+          courseId: "ts-data-pipeline",
+          courseTitle: "TypeScript 数据流水线实战",
+          language: "JS/TS",
+          courseSource: {
+            kind: "builtin",
+            courseId: "ts-data-pipeline",
+          },
+          completedExercises: 2,
+          totalExercises: 8,
+          lastOpenedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    expect(
+      await screen.findByRole("button", {
+        name: /Resume Workspace: Acme Internal Go Service Workshop/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Last progress · Acme Internal Go Service Workshop/)
+    ).toBeInTheDocument();
+
+    const recentList = screen.getByTestId("recent-workspace-list");
+    expect(
+      within(recentList).getByText("Acme Internal Go Service Workshop")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).getByText("TypeScript Data Pipeline Lab")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).queryByText("Go & GoFrame Engineering Practice")
+    ).not.toBeInTheDocument();
+
+    // Built-in catalog card for go-goframe-practice must not inherit the external localPack progress (3 / 5).
+    const courseGrid = screen.getByTestId("course-grid");
+    const goCard = within(courseGrid)
+      .getByText("Go & GoFrame Engineering Practice")
+      .closest("button");
+    expect(goCard).not.toBeNull();
+    expect(goCard!).toHaveTextContent("0 / 10");
+    expect(goCard!).not.toHaveTextContent("3 / 5");
+
+    // Switching to zh-CN still preserves the authored external title while localizing the genuine builtin recent.
+    await user.click(screen.getByRole("button", { name: "Appearance" }));
+    const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
+    await user.click(within(drawer).getByRole("button", { name: "简体中文" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: /继续上次工作区：Acme Internal Go Service Workshop/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).getByText("Acme Internal Go Service Workshop")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).getByText("TypeScript 数据流水线实战")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).queryByText("Go 与 GoFrame 开发实践")
+    ).not.toBeInTheDocument();
   });
 });
