@@ -300,18 +300,21 @@ fn load_builtin_asset(
     locale: Locale,
 ) -> Result<(LoadedCourse, super::ChapterReferences), DomainError> {
     let manifest = parse_manifest_bytes(asset.manifest)?;
-    let readme = preferred_entry_name(&manifest, locale)
-        .and_then(|entry_name| {
-            asset
-                .localized_readmes
-                .iter()
-                .find(|(name, _)| *name == entry_name)
-                .map(|(_, content)| *content)
-        })
-        .unwrap_or(asset.readme);
+    let localized = preferred_entry_name(&manifest, locale).and_then(|entry_name| {
+        asset
+            .localized_readmes
+            .iter()
+            .find(|(name, _)| *name == entry_name)
+            .map(|(_, content)| *content)
+    });
+    let (readme, base_markdown) = match localized {
+        Some(content) => (content, Some(asset.readme)),
+        None => (asset.readme, None),
+    };
     build_course_from_pack_parts(
         manifest,
         readme,
+        base_markdown,
         Some(asset.checks),
         CourseSource::Builtin {
             course_id: asset.course_id.to_string(),

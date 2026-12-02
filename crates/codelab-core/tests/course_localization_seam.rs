@@ -6,9 +6,9 @@ use std::sync::{
 
 use codelab_core::{
     App, AppCommand, AppConfig, AppEvent, AppResponse, ChapterKind, CommandCwdOverride,
-    ContentBlock, ContextSnapshotInput, ErrorCode, GitFetchAdapter, LoadedCourse, Locale,
-    OpenCourseRequest, TerminalRead, TrustSource, TrustSourceKind, UpdateSettingsPatch,
-    WorkspaceTerminalRequest,
+    ContentBlock, ContextSnapshotInput, ErrorCode, ExerciseTarget, GitFetchAdapter, LoadedCourse,
+    Locale, OpenCourseRequest, SetSelfCheck, TerminalRead, TrustSource, TrustSourceKind,
+    UpdateSettingsPatch, WorkspaceTerminalRequest,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -1078,4 +1078,436 @@ fn cold_start_in_en_us_resolves_builtin_courses_and_open_course_in_english() {
         .find(|c| c.chapter_id == "ex-8")
         .expect("ex-8");
     assert_eq!(ex8.change_explanations.len(), 5);
+}
+
+#[test]
+fn command_cwd_override_persists_across_locale_switches_for_localized_command_payloads() {
+    let dir = TempDir::new().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let ws_dir = dir.path().join("go-workspace");
+    fs::create_dir_all(&ws_dir).expect("workspace dir");
+
+    {
+        let app = App::open(AppConfig {
+            data_dir: data_dir.clone(),
+        })
+        .expect("open app");
+
+        // Open built-in go-goframe-practice in default zh-CN, bind workspace, and override ex-2:cmd-1
+        // whose curl JSON payload is localized between README.md and README.en-US.md.
+        app.execute(AppCommand::OpenCourse(OpenCourseRequest::Builtin {
+            course_id: "go-goframe-practice".into(),
+        }))
+        .expect("open go-goframe-practice in zh-CN");
+        let AppResponse::WorkspaceBound(workspace) = app
+            .execute(AppCommand::BindWorkspace {
+                path: ws_dir.to_string_lossy().into_owned(),
+            })
+            .expect("bind workspace")
+        else {
+            panic!("expected WorkspaceBound");
+        };
+
+        let AppResponse::CommandCwdOverrides(initial) = app
+            .execute(AppCommand::SetCommandCwdOverride(CommandCwdOverride {
+                workspace_id: workspace.id,
+                command_id: "ex-2:cmd-1".into(),
+                cwd: Some(".".into()),
+            }))
+            .expect("set cwd override on ex-2:cmd-1")
+        else {
+            panic!("expected CommandCwdOverrides");
+        };
+        assert_eq!(initial.get("ex-2:cmd-1").map(String::as_str), Some("."));
+
+        // Live switch zh-CN -> en-US must preserve ex-2:cmd-1 override
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::EnUs),
+            ..Default::default()
+        }))
+        .expect("switch to en-US");
+
+        let AppResponse::CommandCwdOverrides(en_overrides) = app
+            .execute(AppCommand::GetCommandCwdOverrides(
+                WorkspaceTerminalRequest {
+                    workspace_id: workspace.id,
+                },
+            ))
+            .expect("get overrides in en-US")
+        else {
+            panic!("expected CommandCwdOverrides");
+        };
+        assert_eq!(
+            en_overrides.get("ex-2:cmd-1").map(String::as_str),
+            Some("."),
+            "ex-2:cmd-1 cwd override must survive live zh-CN -> en-US switch"
+        );
+
+        // Live switch back en-US -> zh-CN must also preserve the override
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::ZhCn),
+            ..Default::default()
+        }))
+        .expect("switch back to zh-CN");
+
+        let AppResponse::CommandCwdOverrides(zh_overrides) = app
+            .execute(AppCommand::GetCommandCwdOverrides(
+                WorkspaceTerminalRequest {
+                    workspace_id: workspace.id,
+                },
+            ))
+            .expect("get overrides in zh-CN")
+        else {
+            panic!("expected CommandCwdOverrides");
+        };
+        assert_eq!(
+            zh_overrides.get("ex-2:cmd-1").map(String::as_str),
+            Some("."),
+            "ex-2:cmd-1 cwd override must survive live en-US -> zh-CN switch"
+        );
+
+        // Mutating override in en-US must reflect when switching back to zh-CN
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::EnUs),
+            ..Default::default()
+        }))
+        .expect("switch to en-US again");
+        app.execute(AppCommand::SetCommandCwdOverride(CommandCwdOverride {
+            workspace_id: workspace.id,
+            command_id: "ex-2:cmd-1".into(),
+            cwd: Some("task-api".into()),
+        }))
+        .expect("update override in en-US");
+
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::ZhCn),
+            ..Default::default()
+        }))
+        .expect("switch to zh-CN after en-US update");
+        let AppResponse::CommandCwdOverrides(updated_zh) = app
+            .execute(AppCommand::GetCommandCwdOverrides(
+                WorkspaceTerminalRequest {
+                    workspace_id: workspace.id,
+                },
+            ))
+            .expect("get updated overrides in zh-CN")
+        else {
+            panic!("expected CommandCwdOverrides");
+        };
+        assert_eq!(
+            updated_zh.get("ex-2:cmd-1").map(String::as_str),
+            Some("task-api")
+        );
+
+        // Switch to en-US and shut down to verify cold-start persistence across locales too
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::EnUs),
+            ..Default::default()
+        }))
+        .expect("persist en-US before shutdown");
+        app.shutdown().expect("shutdown");
+    }
+
+    // Reopen in en-US and rebind workspace: override must still resolve, and clearing it in en-US
+    // must stay cleared when switching back to zh-CN (no stale resurrection).
+    let reopened = App::open(AppConfig { data_dir }).expect("reopen app");
+    reopened
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::Builtin {
+            course_id: "go-goframe-practice".into(),
+        }))
+        .expect("reopen go-goframe-practice in en-US");
+    let AppResponse::WorkspaceBound(workspace) = reopened
+        .execute(AppCommand::BindWorkspace {
+            path: ws_dir.to_string_lossy().into_owned(),
+        })
+        .expect("rebind workspace in en-US")
+    else {
+        panic!("expected WorkspaceBound");
+    };
+    let AppResponse::CommandCwdOverrides(cold_en) = reopened
+        .execute(AppCommand::GetCommandCwdOverrides(
+            WorkspaceTerminalRequest {
+                workspace_id: workspace.id,
+            },
+        ))
+        .expect("get cold-start overrides in en-US")
+    else {
+        panic!("expected CommandCwdOverrides");
+    };
+    assert_eq!(
+        cold_en.get("ex-2:cmd-1").map(String::as_str),
+        Some("task-api")
+    );
+
+    reopened
+        .execute(AppCommand::SetCommandCwdOverride(CommandCwdOverride {
+            workspace_id: workspace.id,
+            command_id: "ex-2:cmd-1".into(),
+            cwd: None,
+        }))
+        .expect("clear override in en-US");
+    reopened
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::ZhCn),
+            ..Default::default()
+        }))
+        .expect("switch to zh-CN after clearing");
+    let AppResponse::CommandCwdOverrides(cleared_zh) = reopened
+        .execute(AppCommand::GetCommandCwdOverrides(
+            WorkspaceTerminalRequest {
+                workspace_id: workspace.id,
+            },
+        ))
+        .expect("get cleared overrides in zh-CN")
+    else {
+        panic!("expected CommandCwdOverrides");
+    };
+    assert_eq!(cleared_zh.get("ex-2:cmd-1"), None);
+    reopened.shutdown().expect("shutdown reopened");
+}
+
+#[test]
+fn live_locale_switch_refreshes_progress_course_for_asymmetric_bilingual_pack_and_preserves_recents()
+ {
+    let dir = TempDir::new().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let pack_dir = dir.path().join("asymmetric-pack");
+    let ws_dir = dir.path().join("workspace");
+    fs::create_dir_all(pack_dir.join("starter")).expect("starter dir");
+    fs::create_dir_all(&ws_dir).expect("workspace dir");
+    fs::write(
+        pack_dir.join("starter/main.ts"),
+        "export const ok = true;\n",
+    )
+    .expect("starter");
+
+    let manifest = json!({
+        "schemaVersion": "1.0",
+        "courseId": "asymmetric-bilingual",
+        "title": "不对称双语课程",
+        "description": "中文版有 2 个练习，英文版暂只有 1 个练习。",
+        "language": "ts",
+        "entryFile": "README.md",
+        "checksFile": ".codelab-checks.json",
+        "starterDir": "starter",
+        "chapters": [
+            { "chapterId": "ex-1", "title": "练习 1", "kind": "exercise", "match": { "anchor": "ex-1" } },
+            { "chapterId": "ex-2", "title": "练习 2", "kind": "exercise", "match": { "anchor": "ex-2" } }
+        ],
+        "translations": {
+            "en-US": {
+                "title": "Asymmetric Bilingual Course",
+                "entryFile": "README.en-US.md",
+                "chapters": {
+                    "ex-1": { "title": "Exercise 1" }
+                }
+            }
+        }
+    });
+    fs::write(
+        pack_dir.join("codelab.json"),
+        serde_json::to_string_pretty(&manifest).expect("manifest"),
+    )
+    .expect("write manifest");
+
+    let checks = json!({
+        "schemaVersion": "1.0",
+        "chapters": [
+            {
+                "chapterId": "ex-1",
+                "checks": [
+                    { "id": "s1", "title": "完成自检 1", "type": "self_check", "required": false }
+                ]
+            },
+            {
+                "chapterId": "ex-2",
+                "checks": [
+                    { "id": "s2", "title": "完成自检 2", "type": "self_check", "required": false }
+                ]
+            }
+        ],
+        "translations": {
+            "en-US": {
+                "chapters": {
+                    "ex-1": { "s1": "Self-check 1" }
+                }
+            }
+        }
+    });
+    fs::write(
+        pack_dir.join(".codelab-checks.json"),
+        serde_json::to_string_pretty(&checks).expect("checks"),
+    )
+    .expect("write checks");
+
+    fs::write(
+        pack_dir.join("README.md"),
+        "# 不对称双语课程\n\n## 练习 1 {#ex-1}\n\n步骤 1。\n\n## 练习 2 {#ex-2}\n\n步骤 2。\n",
+    )
+    .expect("write README.md");
+    fs::write(
+        pack_dir.join("README.en-US.md"),
+        "# Asymmetric Bilingual Course\n\n## Exercise 1 {#ex-1}\n\nStep 1.\n",
+    )
+    .expect("write README.en-US.md");
+
+    let pack_path = fs::canonicalize(&pack_dir)
+        .expect("canonical pack")
+        .to_string_lossy()
+        .into_owned();
+
+    {
+        let app = App::open(AppConfig {
+            data_dir: data_dir.clone(),
+        })
+        .expect("open app");
+
+        app.execute(AppCommand::GrantTrust(TrustSource {
+            source_kind: TrustSourceKind::LocalPath,
+            source: pack_path.clone(),
+        }))
+        .expect("grant trust");
+        app.execute(AppCommand::OpenCourse(OpenCourseRequest::LocalPack {
+            path: pack_path.clone(),
+        }))
+        .expect("open asymmetric pack in zh-CN");
+
+        let AppResponse::WorkspaceBound(workspace) = app
+            .execute(AppCommand::BindWorkspace {
+                path: ws_dir.to_string_lossy().into_owned(),
+            })
+            .expect("bind workspace")
+        else {
+            panic!("expected WorkspaceBound");
+        };
+
+        // Complete both ex-1 and ex-2 in zh-CN (2/2)
+        for chapter_id in ["ex-1", "ex-2"] {
+            app.execute(AppCommand::CompleteExercise(ExerciseTarget {
+                workspace_id: workspace.id,
+                chapter_id: chapter_id.into(),
+            }))
+            .expect("complete exercise");
+        }
+        let AppResponse::Progress(zh_progress) = app
+            .execute(AppCommand::GetProgress(WorkspaceTerminalRequest {
+                workspace_id: workspace.id,
+            }))
+            .expect("get zh progress")
+        else {
+            panic!("expected Progress");
+        };
+        assert_eq!(zh_progress.completed_exercises, 2);
+        assert_eq!(zh_progress.total_exercises, 2);
+
+        // Live switch to en-US (only ex-1 exists -> total_exercises = 1)
+        let events = app.subscribe();
+        app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::EnUs),
+            ..Default::default()
+        }))
+        .expect("switch to en-US");
+
+        let drained: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+        assert!(
+            drained.iter().any(|ev| matches!(
+                ev,
+                AppEvent::ProgressUpdated(p) if p.completed_exercises == 1 && p.total_exercises == 1
+            )),
+            "expected ProgressUpdated(1/1) on asymmetric live locale switch, saw: {drained:?}"
+        );
+        assert!(
+            drained.iter().any(|ev| matches!(
+                ev,
+                AppEvent::RecentsUpdated(items)
+                    if items.iter().any(|r| r.completed_exercises == 1 && r.total_exercises == 1)
+            )),
+            "expected RecentsUpdated(1/1) on asymmetric live locale switch, saw: {drained:?}"
+        );
+
+        let AppResponse::Progress(en_progress) = app
+            .execute(AppCommand::GetProgress(WorkspaceTerminalRequest {
+                workspace_id: workspace.id,
+            }))
+            .expect("get en progress")
+        else {
+            panic!("expected Progress");
+        };
+        assert!(
+            en_progress.completed_exercises <= en_progress.total_exercises,
+            "completed_exercises ({}) must not exceed total_exercises ({})",
+            en_progress.completed_exercises,
+            en_progress.total_exercises
+        );
+        assert_eq!(en_progress.completed_exercises, 1);
+        assert_eq!(en_progress.total_exercises, 1);
+
+        // Mutate self-check s1 (triggers publish_progress_snapshot -> saves recents.json)
+        let AppResponse::Progress(after_toggle) = app
+            .execute(AppCommand::SetSelfCheck(SetSelfCheck {
+                target: ExerciseTarget {
+                    workspace_id: workspace.id,
+                    chapter_id: "ex-1".into(),
+                },
+                check_id: "s1".into(),
+                checked: true,
+            }))
+            .expect("toggle self-check s1")
+        else {
+            panic!("expected Progress");
+        };
+        assert_eq!(after_toggle.completed_exercises, 1);
+        assert_eq!(after_toggle.total_exercises, 1);
+
+        app.shutdown().expect("shutdown");
+    }
+
+    // Reopen and Bootstrap: recents.json must stay valid with zero recovery notices
+    let reopened = App::open(AppConfig { data_dir }).expect("reopen app");
+    let AppResponse::Bootstrap(bootstrap) = reopened
+        .execute(AppCommand::Bootstrap)
+        .expect("bootstrap reopened")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert!(
+        bootstrap.recovery_notices.is_empty(),
+        "recents.json must not be quarantined as corrupted: {:?}",
+        bootstrap.recovery_notices
+    );
+    assert_eq!(bootstrap.recents.len(), 1);
+    assert_eq!(bootstrap.recents[0].completed_exercises, 1);
+    assert_eq!(bootstrap.recents[0].total_exercises, 1);
+
+    // Switching back to zh-CN while open must restore 2/2 progress without losing ex-2 completion
+    reopened
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::LocalPack {
+            path: pack_path,
+        }))
+        .expect("reopen pack in en-US");
+    let AppResponse::WorkspaceBound(workspace) = reopened
+        .execute(AppCommand::BindWorkspace {
+            path: ws_dir.to_string_lossy().into_owned(),
+        })
+        .expect("rebind workspace")
+    else {
+        panic!("expected WorkspaceBound");
+    };
+    reopened
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            locale: Some(Locale::ZhCn),
+            ..Default::default()
+        }))
+        .expect("switch back to zh-CN");
+    let AppResponse::Progress(restored_zh) = reopened
+        .execute(AppCommand::GetProgress(WorkspaceTerminalRequest {
+            workspace_id: workspace.id,
+        }))
+        .expect("get restored zh progress")
+    else {
+        panic!("expected Progress");
+    };
+    assert_eq!(restored_zh.completed_exercises, 2);
+    assert_eq!(restored_zh.total_exercises, 2);
+    reopened.shutdown().expect("shutdown reopened");
 }

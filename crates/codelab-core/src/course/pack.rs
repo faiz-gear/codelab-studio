@@ -374,6 +374,15 @@ pub(super) fn load_pack(
         None => read_bounded_markdown(&entry_path)
             .map_err(|error| error.with_detail("path", &entry_name))?,
     };
+    let base_markdown = if entry_path != base_entry_path {
+        Some(match edits.get(&base_entry_path) {
+            Some(text) => text.clone(),
+            None => read_bounded_markdown(&base_entry_path)
+                .map_err(|error| error.with_detail("path", base_entry_name))?,
+        })
+    } else {
+        None
+    };
 
     let mut watched_files = vec![manifest_path, base_entry_path];
     if !watched_files.contains(&entry_path) {
@@ -420,6 +429,7 @@ pub(super) fn load_pack(
     let (course, references) = build_course_with_checks(
         manifest,
         &markdown,
+        base_markdown.as_deref(),
         checks_by_chapter,
         CourseSource::LocalPack {
             path: canonical_root.to_string_lossy().into_owned(),
@@ -438,9 +448,11 @@ pub(super) fn load_pack(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_course_from_pack_parts(
     manifest: RawCourseManifest,
     markdown: &str,
+    base_markdown: Option<&str>,
     checks_bytes: Option<&[u8]>,
     source: CourseSource,
     entry_markdown_path: Option<String>,
@@ -454,6 +466,7 @@ pub(crate) fn build_course_from_pack_parts(
     build_course_with_checks(
         manifest,
         markdown,
+        base_markdown,
         checks_by_chapter,
         source,
         entry_markdown_path,
@@ -508,9 +521,11 @@ fn apply_change_explanation_translation(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_course_with_checks(
     manifest: RawCourseManifest,
     markdown: &str,
+    base_markdown: Option<&str>,
     checks_by_chapter: HashMap<String, ChapterChecksOverlay>,
     source: CourseSource,
     entry_markdown_path: Option<String>,
@@ -525,6 +540,11 @@ fn build_course_with_checks(
 
     let manifest_translation = manifest.translations.get(locale.code());
     let mut chapter_hints = Vec::with_capacity(manifest.chapters.len());
+    let mut base_chapter_hints = if base_markdown.is_some() {
+        Some(Vec::with_capacity(manifest.chapters.len()))
+    } else {
+        None
+    };
     let mut declared_chapter_ids = HashSet::with_capacity(manifest.chapters.len());
     for (chapter_index, raw_ch) in manifest.chapters.into_iter().enumerate() {
         let chapter_id = raw_ch.chapter_id.trim().to_string();
@@ -567,6 +587,29 @@ fn build_course_with_checks(
                 }
             }
         }
+        let heading_prefix = raw_ch
+            .matcher
+            .as_ref()
+            .and_then(|m| m.heading_prefix.clone());
+        let heading_exact = raw_ch
+            .matcher
+            .as_ref()
+            .and_then(|m| m.heading_exact.clone());
+        let anchor = raw_ch.matcher.as_ref().and_then(|m| m.anchor.clone());
+        if let Some(base_hints) = base_chapter_hints.as_mut() {
+            base_hints.push(ManifestChapterHint {
+                chapter_id: chapter_id.clone(),
+                title: raw_ch.title.clone(),
+                kind,
+                heading_prefix: heading_prefix.clone(),
+                heading_exact: heading_exact.clone(),
+                anchor: anchor.clone(),
+                default_cwd: raw_ch.default_cwd.clone(),
+                entry_file: raw_ch.entry_file.clone(),
+                guidance: None,
+                change_explanations: Vec::new(),
+            });
+        }
         let title = chapter_translation
             .and_then(|tr| non_empty_trimmed(tr.title.as_deref()))
             .or(raw_ch.title);
@@ -574,15 +617,9 @@ fn build_course_with_checks(
             chapter_id,
             title,
             kind,
-            heading_prefix: raw_ch
-                .matcher
-                .as_ref()
-                .and_then(|m| m.heading_prefix.clone()),
-            heading_exact: raw_ch
-                .matcher
-                .as_ref()
-                .and_then(|m| m.heading_exact.clone()),
-            anchor: raw_ch.matcher.as_ref().and_then(|m| m.anchor.clone()),
+            heading_prefix,
+            heading_exact,
+            anchor,
             default_cwd: raw_ch.default_cwd,
             entry_file: raw_ch.entry_file,
             guidance,
@@ -618,7 +655,21 @@ fn build_course_with_checks(
         checks_by_chapter,
     };
 
-    let parsed = parse_markdown_course(markdown, &overlay);
+    let mut parsed = parse_markdown_course(markdown, &overlay);
+    if let (Some(base_md), Some(base_hints)) = (base_markdown, base_chapter_hints)
+        && base_md.len() <= MAX_MARKDOWN_BYTES
+    {
+        let base_overlay = ParseOverlay {
+            has_pack_metadata: true,
+            chapter_hints: base_hints,
+            checks_by_chapter: HashMap::new(),
+        };
+        let base_parsed = parse_markdown_course(base_md, &base_overlay);
+        crate::workspace::command_cwd::align_localized_command_keys(
+            &mut parsed.chapters,
+            &base_parsed.chapters,
+        );
+    }
     let language = match manifest.language.as_deref() {
         Some(raw_lang) => Some(CourseLanguage::from_token(raw_lang).ok_or_else(|| {
             DomainError::new(ErrorCode::CourseManifestInvalid)

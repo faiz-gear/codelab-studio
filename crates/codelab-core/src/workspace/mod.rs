@@ -344,6 +344,12 @@ impl Workspace {
         self.completed_exercises = self.progress.completed_for(&self.progress_course);
     }
 
+    pub fn sync_progress_course(&mut self, course: &LoadedCourse) {
+        let next_course = progress::ProgressCourse::from_course(course);
+        self.completed_exercises = self.progress.completed_for(&next_course);
+        self.progress_course = next_course;
+    }
+
     pub fn prepare_progress_for_course(
         &mut self,
         course: &LoadedCourse,
