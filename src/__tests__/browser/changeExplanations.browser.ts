@@ -534,3 +534,63 @@ test("replaces a pinned inline note when navigating via Focus inline note or Alt
 
   expect(pageErrors).toEqual([]);
 });
+
+test("clears a pinned inline note when Tab moves keyboard focus to a sibling marker", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+
+  await page.getByTestId("explain-changes-toggle").click();
+  const index = page.getByTestId("explain-changes-index");
+  await expect(index).toBeVisible();
+
+  await index.getByTestId("explain-change-item-pipeline-stage-order").click();
+  const pipelineEditorInput = page.getByRole("textbox", { name: "Edit src/pipeline.ts" });
+  await expect(pipelineEditorInput).toBeAttached();
+
+  const stageMarker = page.getByTestId("change-note-marker-pipeline-stage-order");
+  const tiebreakMarker = page.getByTestId("change-note-marker-pipeline-top-category-tiebreak");
+  const stagePopover = page.getByTestId("change-note-popover-pipeline-stage-order");
+  const tiebreakPopover = page.getByTestId("change-note-popover-pipeline-top-category-tiebreak");
+
+  // Focus inline note on pipeline-stage-order and pin it with Enter
+  await index.getByTestId("explain-changes-focus-inline").click();
+  await expect(stageMarker).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(stageMarker).toHaveAttribute("aria-pressed", "true");
+  await expect(stageMarker).toHaveAttribute("aria-expanded", "true");
+  await expect(stagePopover).toBeVisible();
+
+  // Tabbing inside the pinned popover and back to the same marker keeps it pinned
+  await page.keyboard.press("Tab");
+  await expect(stagePopover.getByRole("button", { name: "Dismiss note" })).toBeFocused();
+  await expect(stageMarker).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Shift+Tab");
+  await expect(stageMarker).toBeFocused();
+  await expect(stageMarker).toHaveAttribute("aria-pressed", "true");
+  await expect(stagePopover).toBeVisible();
+
+  // Tab forward through the pinned popover actions onto sibling marker pipeline-top-category-tiebreak
+  await page.keyboard.press("Tab");
+  await expect(stagePopover.getByRole("button", { name: "Dismiss note" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("change-note-open-index-pipeline-stage-order")).toBeFocused();
+  await page.keyboard.press("Tab");
+
+  await expect(tiebreakMarker).toBeFocused();
+  await expect(tiebreakMarker).toHaveAttribute("aria-expanded", "true");
+  await expect(tiebreakPopover).toBeVisible();
+  await expect(stageMarker).toHaveAttribute("aria-pressed", "false");
+  await expect(stageMarker).toHaveAttribute("aria-expanded", "false");
+  await expect(stagePopover).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(tiebreakPopover).toHaveCount(0);
+  await expect(pipelineEditorInput).toBeFocused();
+
+  expect(pageErrors).toEqual([]);
+});

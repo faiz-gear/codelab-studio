@@ -670,11 +670,17 @@ export function ChangeExplanationEditorLayer({
               active ? id : previous === id ? null : previous
             )
           }
-          onFocus={(id, active) =>
+          onFocus={(id, active) => {
+            if (active) {
+              setPinnedId((previous) =>
+                previous && previous !== id ? null : previous
+              );
+              setHoveredId(null);
+            }
             setFocusedId((previous) =>
               active ? id : previous === id ? null : previous
-            )
-          }
+            );
+          }}
           onTogglePin={(id) => {
             onSelectEntry(id);
             if (activePinnedId === id) dismiss(false);
