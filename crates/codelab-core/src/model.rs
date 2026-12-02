@@ -39,6 +39,15 @@ pub enum Locale {
     EnUs,
 }
 
+impl Locale {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-CN",
+            Self::EnUs => "en-US",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CourseLanguage {
     #[serde(rename = "Go")]

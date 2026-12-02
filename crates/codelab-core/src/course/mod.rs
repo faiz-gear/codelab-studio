@@ -26,6 +26,7 @@ pub use model::{
 pub(crate) use watcher::CourseWatcher;
 
 use crate::error::{DomainError, ErrorCode};
+use crate::model::Locale;
 
 pub(crate) type ChapterReferences = HashMap<String, Vec<(String, String)>>;
 
@@ -44,23 +45,24 @@ pub(crate) enum Starter {
     Local { root: PathBuf, directory: String },
 }
 
-pub(crate) fn list_builtin_courses() -> Result<Vec<CourseSummary>, DomainError> {
-    builtin::list_builtin_courses()
+pub(crate) fn list_builtin_courses(locale: Locale) -> Result<Vec<CourseSummary>, DomainError> {
+    builtin::list_builtin_courses(locale)
 }
 
 pub(crate) fn open_local_course(
     request: &OpenCourseRequest,
     data_dir: &Path,
+    locale: Locale,
 ) -> Result<OpenedCourse, DomainError> {
     match request {
-        OpenCourseRequest::Builtin { course_id } => builtin::load_builtin_course(course_id),
+        OpenCourseRequest::Builtin { course_id } => builtin::load_builtin_course(course_id, locale),
         OpenCourseRequest::LocalMarkdown { path } => {
             protect_git_cache(data_dir, path)?;
             pack::load_local_markdown_file(path)
         }
         OpenCourseRequest::LocalPack { path } => {
             protect_git_cache(data_dir, path)?;
-            pack::load_local_course_pack(path)
+            pack::load_local_course_pack(path, locale)
         }
         OpenCourseRequest::GitPack { .. } => unreachable!("Git courses are prepared separately"),
     }

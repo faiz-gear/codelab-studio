@@ -159,7 +159,7 @@ class BrowserCoreClient extends FakeCoreClient {
             {
               workspacePath: root,
               courseId: "ts-data-pipeline",
-              courseTitle: "TypeScript 数据流水线实战",
+              courseTitle: "TypeScript Data Pipeline Lab",
               language: "JS/TS",
               courseSource: { kind: "builtin", courseId: "ts-data-pipeline" },
               completedExercises: 1,

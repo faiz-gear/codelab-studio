@@ -4,7 +4,7 @@
 
 所有 JUnit 5 测试源码透明存放在 Workspace 的 `src/test/java/` 目录内；点击工作台「运行验收」将自动调用 `javac` 编译并由 JUnit 5 Console Launcher 产出结构化测试报告（12 秒超时熔断），也可直接在 IntelliJ IDEA 或终端运行同一套测试。
 
-## 工作目录与使用方式
+## 工作目录与使用方式 {#workspace-setup}
 
 绑定空目录作为 Workspace 后，工作台自动复制标准 Java 工程结构：
 
@@ -33,7 +33,7 @@
 java -version
 ```
 
-## 练习 1：线程安全的固定令牌桶
+## 练习 1：线程安全的固定令牌桶 {#ex-1}
 
 修复 `TokenBucket` 的容量校验与并发扣减缺陷，确保单线程边界准确且高并发下绝不超发。
 
@@ -51,7 +51,7 @@ java -version
 
 - `synchronized` 与 `AtomicInteger` CAS 循环在竞争激烈与轻竞争场景下各有什么权衡？
 
-## 练习 2：按时间均匀补充的令牌桶
+## 练习 2：按时间均匀补充的令牌桶 {#ex-2}
 
 补全 `RefillingTokenBucket`，基于可注入 `Clock` 按恒定速率补充令牌，并在拒绝时计算精确的 `retryAfterMillis`。
 
@@ -69,7 +69,7 @@ java -version
 
 - 为什么要推进 `lastRefillMillis += added * refillIntervalMillis` 而不是直接赋值为 `now`？
 
-## 练习 3：固定时间窗口计数器
+## 练习 3：固定时间窗口计数器 {#ex-3}
 
 补全 `FixedWindowLimiter`，在每个长度为 `windowMillis` 的固定时间窗口内限制最多通过 `maxRequests` 次请求。
 
@@ -87,7 +87,7 @@ java -version
 
 - 固定时间窗口在窗口切换瞬间为什么会出现最高 2 倍额度的“边界突刺”？
 
-## 练习 4：滑动时间窗口日志限流器
+## 练习 4：滑动时间窗口日志限流器 {#ex-4}
 
 补全 `SlidingWindowLogLimiter`，使用双端队列记录最近 `windowMillis` 内的请求时间戳，彻底消除固定窗口边界突刺。
 
@@ -105,7 +105,7 @@ java -version
 
 - 当单窗口允许 10 万次请求时，滑动窗口日志的内存占用会带来什么挑战？工程上如何用滑动窗口计数器近似替代？
 
-## 练习 5：按租户标识隔离的并发限流器
+## 练习 5：按租户标识隔离的并发限流器 {#ex-5}
 
 补全 `TenantRateLimiter`，使用 `ConcurrentHashMap.computeIfAbsent` 为不同租户分配独立限流器，避免全局锁串行化。
 
@@ -123,7 +123,7 @@ java -version
 
 - 在高基数 Key（如海量一次性 IP）场景下，如果 `ConcurrentHashMap` 只增不减会导致什么问题？
 
-## 练习 6：Java 21 虚拟线程并发压测器
+## 练习 6：Java 21 虚拟线程并发压测器 {#ex-6}
 
 补全 `VirtualThreadLoadRunner`，使用 Java 21 `Executors.newVirtualThreadPerTaskExecutor()` 并发发起大量请求并汇总通过与拒绝计数。
 
@@ -141,7 +141,7 @@ java -version
 
 - 虚拟线程在遇到 `synchronized` 块与 `ReentrantLock` 时在 JDK 21 调度器上的行为有何差异？
 
-## 练习 7：突发与持续双层组合限流器
+## 练习 7：突发与持续双层组合限流器 {#ex-7}
 
 补全 `CompositeRateLimiter`，同时施加短窗口突发限制与长窗口持续限制，且当任一层拒绝时绝不消耗另一层配额。
 

@@ -9,7 +9,7 @@ use url::Url;
 
 use super::{CourseSource, OpenedCourse, Starter, pack};
 use crate::filesystem::{open_canonical_dir, open_canonical_file};
-use crate::{DomainError, ErrorCode};
+use crate::{DomainError, ErrorCode, Locale};
 
 pub trait GitFetchAdapter: Send + Sync {
     /// Check out the upstream default branch into the supplied empty directory.
@@ -97,6 +97,7 @@ pub(crate) fn prepare(
     raw_url: &str,
     fetcher: &dyn GitFetchAdapter,
     refresh: bool,
+    locale: Locale,
 ) -> Result<PreparedCourse, DomainError> {
     let url = normalize_git_url(raw_url)
         .ok_or_else(|| DomainError::new(ErrorCode::InvalidTrustSource))?;
@@ -106,7 +107,7 @@ pub(crate) fn prepare(
     let cached = read_pointer(&pointer, &url).map_err(cache_error)?;
     if !refresh && let Some(cached) = &cached {
         return Ok(PreparedCourse {
-            opened: open_snapshot(&namespace.join(&cached.snapshot), url)?,
+            opened: open_snapshot(&namespace.join(&cached.snapshot), url, locale)?,
             snapshot: None,
         });
     }
@@ -124,7 +125,7 @@ pub(crate) fn prepare(
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(cache_error(error)),
     }
-    let opened = open_snapshot(staging.path(), url)?;
+    let opened = open_snapshot(staging.path(), url, locale)?;
     let permissions = snapshot_permissions(staging.path()).map_err(cache_error)?;
     let mut new_pointer = NamedTempFile::new_in(&namespace).map_err(cache_error)?;
     let snapshot = staging
@@ -275,9 +276,24 @@ fn namespace(data_dir: &Path, url: &str) -> PathBuf {
         .join(format!("{:x}", Sha256::digest(url.as_bytes())))
 }
 
-fn open_snapshot(path: &Path, url: String) -> Result<OpenedCourse, DomainError> {
+pub(crate) fn open_cached_snapshot(
+    data_dir: &Path,
+    raw_url: &str,
+    locale: Locale,
+) -> Result<OpenedCourse, DomainError> {
+    let url = normalize_git_url(raw_url)
+        .ok_or_else(|| DomainError::new(ErrorCode::InvalidTrustSource))?;
+    let namespace = namespace(data_dir, &url);
+    let pointer = namespace.join("current");
+    let cached = read_pointer(&pointer, &url)
+        .map_err(cache_error)?
+        .ok_or_else(|| DomainError::new(ErrorCode::CourseNotFound).with_detail("source", &url))?;
+    open_snapshot(&namespace.join(&cached.snapshot), url, locale)
+}
+
+fn open_snapshot(path: &Path, url: String, locale: Locale) -> Result<OpenedCourse, DomainError> {
     open_canonical_dir(path).map_err(cache_error)?;
-    let mut course = pack::load_local_course_pack(&path.to_string_lossy())?;
+    let mut course = pack::load_local_course_pack(&path.to_string_lossy(), locale)?;
     course.course.source = CourseSource::GitPack { url };
     course.watched_files.clear();
     Ok(course)

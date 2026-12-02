@@ -105,5 +105,29 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "chapters": {
+        "ex-1": {
+          "v1": "All pytest cases pass for order cleaning and category totals"
+        },
+        "ex-2": {
+          "v1": "All pytest cases pass for CSV order parsing and invalid line tracking"
+        },
+        "ex-3": {
+          "v1": "All pytest cases pass for order deduplication and deterministic sorting"
+        },
+        "ex-4": {
+          "v1": "All pytest cases pass for top-N category ranking"
+        },
+        "ex-5": {
+          "v1": "All pytest cases pass for anomalous order detection"
+        },
+        "ex-6": {
+          "v1": "All pytest cases pass for the end-to-end order analytics report"
+        }
+      }
+    }
+  }
 }

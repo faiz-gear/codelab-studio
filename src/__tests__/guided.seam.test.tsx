@@ -415,7 +415,7 @@ describe("Guided Exercise 1 Workspace seam", () => {
   });
 
   it("does not report Exercise complete when checks pass partially while completionState stays in_progress", async () => {
-    const courseWithSelfCheck = createBuiltinTsCourseFixture();
+    const courseWithSelfCheck = createBuiltinTsCourseFixture("en-US");
     courseWithSelfCheck.chapters[0].threeStep!.step3Checks.push({
       id: "self-1",
       title: "Confirm input array is not mutated",
@@ -439,7 +439,7 @@ describe("Guided Exercise 1 Workspace seam", () => {
     render(<App client={client} />);
 
     const courseGrid = await screen.findByTestId("course-grid");
-    await user.click(within(courseGrid).getByRole("button", { name: /TypeScript Data Pipeline Lab/ }));
+    await user.click(await within(courseGrid).findByRole("button", { name: /TypeScript Data Pipeline Lab/ }));
     await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
     const header = await screen.findByTestId("guided-exercise-header");
     const checkPanel = screen.getByTestId("guided-check-panel");

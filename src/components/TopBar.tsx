@@ -99,10 +99,7 @@ export function TopBar({
   }, [menuOpen]);
 
   const activeSourceKey = activeCourse && courseSourceKey(activeCourse.source);
-  const builtinTitle = activeCourse?.isBuiltin
-    ? messages.welcome.courseTexts[activeCourse.courseId]?.title
-    : undefined;
-  const activeTitle = builtinTitle ?? activeCourse?.title ?? messages.topbar.courseMenuEmpty;
+  const activeTitle = activeCourse?.title ?? messages.topbar.courseMenuEmpty;
 
   return (
     <header className="topbar">
@@ -151,9 +148,6 @@ export function TopBar({
                   {messages.topbar.builtinGroupLabel}
                 </div>
                 {builtinCourses.map((course) => {
-                  const displayTitle =
-                    messages.welcome.courseTexts[course.courseId]?.title ??
-                    course.title;
                   const isActive = activeSourceKey === courseSourceKey(course.source);
                   return (
                     <button
@@ -171,7 +165,7 @@ export function TopBar({
                           {course.language}
                         </span>
                       ) : null}
-                      <span className="dd-item-title">{displayTitle}</span>
+                      <span className="dd-item-title">{course.title}</span>
                       <span className="mono muted dd-item-meta">
                         {course.totalExercises}
                       </span>

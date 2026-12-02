@@ -1105,6 +1105,7 @@ export type AppEvent =
   | { type: "settingsUpdated"; payload: GlobalSettings }
   | { type: "recentsUpdated"; payload: RecentWorkspace[] }
   | { type: "trustUpdated"; payload: TrustEntry[] }
+  | { type: "builtinCoursesUpdated"; payload: CourseSummary[] }
   | { type: "courseLoaded"; payload: LoadedCourse }
   | { type: "courseSourceChanged"; payload: CourseSourceChangedEvent }
   | { type: "courseTrustChanged"; payload: { source: CourseSource; trusted: boolean } }

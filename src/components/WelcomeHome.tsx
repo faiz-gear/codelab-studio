@@ -7,7 +7,6 @@ import {
   type RecentWorkspace,
 } from "../core/contracts";
 import {
-  COURSE_PLACEHOLDER_META,
   formatRelativeTime,
   interpolate,
   type Messages,
@@ -25,7 +24,6 @@ export interface WelcomeHomeProps {
   onOpenRecentWorkspace: (workspacePath: string) => void;
   onOpenImportModal: () => void;
   onOpenAuthorModal: () => void;
-  onPlaceholderAction: (target: string) => void;
 }
 
 export function WelcomeHome({
@@ -37,7 +35,6 @@ export function WelcomeHome({
   onOpenRecentWorkspace,
   onOpenImportModal,
   onOpenAuthorModal,
-  onPlaceholderAction,
 }: WelcomeHomeProps) {
   const [languageFilter, setLanguageFilter] = useState<LanguageFilter>("all");
   const latestRecent = recents[0] ?? null;
@@ -52,38 +49,23 @@ export function WelcomeHome({
     }
   }
 
-  const catalogCourses =
-    builtinCourses.length > 0
-      ? builtinCourses.map((course) => ({
-          id: course.courseId,
-          language: course.language,
-          totalExercises: course.totalExercises,
-          title:
-            messages.welcome.courseTexts[course.courseId]?.title ?? course.title,
-          description:
-            messages.welcome.courseTexts[course.courseId]?.description ??
-            course.description,
-          builtin: course,
-        }))
-      : COURSE_PLACEHOLDER_META.map((course) => ({
-          id: course.id,
-          language: course.language,
-          totalExercises: course.totalExercises,
-          title: messages.welcome.courseTexts[course.id]?.title ?? course.id,
-          description:
-            messages.welcome.courseTexts[course.id]?.description ?? "",
-          builtin: undefined,
-        }));
+  const builtinById = new Map<string, CourseSummary>(
+    builtinCourses.map((course) => [course.courseId, course])
+  );
 
-  const visibleCourses = catalogCourses.filter(
+  const visibleCourses = builtinCourses.filter(
     (course) => languageFilter === "all" || course.language === languageFilter
   );
 
-  const resolveRecentTitle = (recent: RecentWorkspace): string =>
-    isBuiltinRecent(recent) &&
-    Object.hasOwn(messages.welcome.courseTexts, recent.courseId)
-      ? messages.welcome.courseTexts[recent.courseId].title
-      : recent.courseTitle;
+  const resolveRecentTitle = (recent: RecentWorkspace): string => {
+    if (isBuiltinRecent(recent)) {
+      const builtin = builtinById.get(recent.courseId);
+      if (builtin) {
+        return builtin.title;
+      }
+    }
+    return recent.courseTitle;
+  };
 
   const primaryCtaLabel = latestRecent
     ? interpolate(messages.welcome.primaryCtaContinue, {
@@ -99,9 +81,7 @@ export function WelcomeHome({
     const firstBuiltin = builtinCourses[0];
     if (firstBuiltin) {
       onOpenBuiltinCourse(firstBuiltin.courseId);
-      return;
     }
-    onPlaceholderAction(primaryCtaLabel);
   };
 
   return (
@@ -188,13 +168,10 @@ export function WelcomeHome({
 
           <div className="course-grid" data-testid="course-grid">
             {visibleCourses.map((course) => {
-              const builtin = course.builtin;
-              const matchedRecent = progressByCourse.get(course.id);
+              const matchedRecent = progressByCourse.get(course.courseId);
               const completed = matchedRecent?.completedExercises ?? 0;
               const total =
-                matchedRecent?.totalExercises ??
-                builtin?.totalExercises ??
-                course.totalExercises;
+                matchedRecent?.totalExercises ?? course.totalExercises;
               const pct =
                 total > 0
                   ? Math.min(100, Math.round((completed / total) * 100))
@@ -202,16 +179,10 @@ export function WelcomeHome({
 
               return (
                 <button
-                  key={course.id}
+                  key={course.courseId}
                   type="button"
                   className="course-card"
-                  onClick={() => {
-                    if (builtin) {
-                      onOpenBuiltinCourse(builtin.courseId);
-                    } else {
-                      onPlaceholderAction(course.title);
-                    }
-                  }}
+                  onClick={() => onOpenBuiltinCourse(course.courseId)}
                 >
                   <div className="course-card-top">
                     {course.language ? (

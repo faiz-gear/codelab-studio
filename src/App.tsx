@@ -204,6 +204,32 @@ export function App({ client }: AppProps) {
             setRecents(event.payload);
           } else if (event.type === "trustUpdated") {
             setTrustEntries(event.payload);
+          } else if (event.type === "builtinCoursesUpdated") {
+            setBuiltinCourses(event.payload);
+          } else if (event.type === "courseLoaded") {
+            const current = activeCourseRef.current;
+            if (
+              current &&
+              courseSourceKey(current.source) === courseSourceKey(event.payload.source)
+            ) {
+              const loaded = event.payload;
+              activeCourseRef.current = loaded;
+              setActiveCourse(loaded);
+              setActiveChapterId((currentId) =>
+                currentId && loaded.chapters.some((ch) => ch.chapterId === currentId)
+                  ? currentId
+                  : pickInitialChapterId(loaded)
+              );
+              if (!loaded.isBuiltin) {
+                const summary = toCourseSummary(loaded);
+                const key = courseSourceKey(summary.source);
+                setImportedCourses((prev) =>
+                  prev.map((item) =>
+                    courseSourceKey(item.source) === key ? summary : item
+                  )
+                );
+              }
+            }
           } else if (event.type === "preflightUpdated") {
             acceptPreflight(event.payload);
           } else if (event.type === "workspaceFilesChanged") {
@@ -539,10 +565,7 @@ export function App({ client }: AppProps) {
           ? expectResponse(await client.dispatch({ type: "refreshGitCourse" }), "loadedCourse").payload
           : await reloadActiveCourse(client);
         applyLoadedCourse(reloaded);
-        const reloadedTitle = reloaded.isBuiltin
-          ? (messages.welcome.courseTexts[reloaded.courseId]?.title ?? reloaded.title)
-          : reloaded.title;
-        pushToast(interpolate(messages.workbench.reloadedToast, { title: reloadedTitle }), "ok");
+        pushToast(interpolate(messages.workbench.reloadedToast, { title: reloaded.title }), "ok");
       } finally {
         setReloadingCourse(false);
       }
@@ -655,16 +678,6 @@ export function App({ client }: AppProps) {
     [client]
   );
 
-  const handlePlaceholderAction = useCallback(
-    (target: string) => {
-      pushToast(
-        interpolate(messages.welcome.placeholderNotice, { target }),
-        "info"
-      );
-    },
-    [messages.welcome.placeholderNotice, pushToast]
-  );
-
   return (
     <div className="app-shell">
       <a href="#mainView" className="skip-link">
@@ -749,7 +762,6 @@ export function App({ client }: AppProps) {
             }
             onOpenImportModal={() => showImport("localMarkdown")}
             onOpenAuthorModal={() => showImport("author")}
-            onPlaceholderAction={handlePlaceholderAction}
           />
         )}
       </main>

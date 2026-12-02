@@ -292,7 +292,7 @@ export function TutorDrawer({
     activeChapterProgress,
     client,
     contextInput,
-    course.trusted,
+    course,
     onError,
     open,
     pinnedQuote,

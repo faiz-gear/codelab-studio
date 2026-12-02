@@ -9,7 +9,7 @@ import {
   type StoreDetailKey,
 } from "../core/contracts";
 import { enUS } from "./en-US";
-import { COURSE_PLACEHOLDER_META, zhCN, type Messages } from "./zh-CN";
+import { zhCN, type Messages } from "./zh-CN";
 
 const DICTIONARIES: Record<Locale, Messages> = {
   "zh-CN": zhCN,
@@ -234,5 +234,4 @@ export function formatRelativeTime(
   return interpolate(t.daysAgo, { n: diffDays });
 }
 
-export { COURSE_PLACEHOLDER_META };
 export type { Messages };

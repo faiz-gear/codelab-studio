@@ -122,5 +122,32 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "chapters": {
+        "ex-1": {
+          "v1": "JUnit 5 tests pass for fixed token bucket boundaries and thread safety"
+        },
+        "ex-2": {
+          "v1": "JUnit 5 tests pass for the steady timed-refill token bucket"
+        },
+        "ex-3": {
+          "v1": "JUnit 5 tests pass for the fixed time-window counter"
+        },
+        "ex-4": {
+          "v1": "JUnit 5 tests pass for the sliding window log rate limiter"
+        },
+        "ex-5": {
+          "v1": "JUnit 5 tests pass for the per-tenant isolated concurrent rate limiter"
+        },
+        "ex-6": {
+          "v1": "JUnit 5 tests pass for the Java 21 virtual-thread concurrent load runner"
+        },
+        "ex-7": {
+          "v1": "JUnit 5 tests pass for the burst & sustained composite rate limiter"
+        }
+      }
+    }
+  }
 }

@@ -170,7 +170,7 @@ impl Draft {
         })
     }
 
-    pub fn summary(&self) -> Result<CourseDraft, DomainError> {
+    pub fn summary(&self, locale: Locale) -> Result<CourseDraft, DomainError> {
         let mut files = Vec::new();
         let mut directories = vec![String::new()];
         while let Some(directory) = directories.pop() {
@@ -186,12 +186,16 @@ impl Draft {
             id: self.id,
             root: self.paths.root.to_string_lossy().into_owned(),
             files,
-            preview: self.preview(&[])?,
+            preview: self.preview(&[], locale)?,
             requires_registry_trust: !self.scaffolded,
         })
     }
 
-    pub fn preview(&self, edits: &[DraftEdit]) -> Result<DraftPreview, DomainError> {
+    pub fn preview(
+        &self,
+        edits: &[DraftEdit],
+        locale: Locale,
+    ) -> Result<DraftPreview, DomainError> {
         // Check the draft root identity and resolve edits as existing text files.
         self.paths.input("").map_err(|_| invalid_draft_path())?;
         let mut overrides = HashMap::new();
@@ -210,6 +214,7 @@ impl Draft {
             &self.paths.root.to_string_lossy(),
             &overrides,
             Some(&mut errors),
+            locale,
         ) {
             Ok(opened) => Some(opened.course),
             Err(error) => {
@@ -234,13 +239,14 @@ impl Draft {
         })
     }
 
-    pub fn trial_course(&self) -> Result<OpenedCourse, DomainError> {
+    pub fn trial_course(&self, locale: Locale) -> Result<OpenedCourse, DomainError> {
         self.paths.input("").map_err(|_| invalid_draft_path())?;
         let mut diagnostics = Vec::new();
         let mut opened = pack::load_pack(
             &self.paths.root.to_string_lossy(),
             &HashMap::new(),
             Some(&mut diagnostics),
+            locale,
         )?;
         if let Some(error) = diagnostics.into_iter().next() {
             return Err(error);

@@ -25,7 +25,7 @@ async function openBuiltinWithWorkspace(client: FakeCoreClient, user: ReturnType
   render(<App client={client} />);
   await screen.findByTestId("course-grid");
   await user.click(
-    within(screen.getByTestId("course-grid")).getByRole("button", {
+    await within(screen.getByTestId("course-grid")).findByRole("button", {
       name: /Go/,
     })
   );
@@ -661,7 +661,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     await user.click(screen.getByRole("button", { name: "Previous Chapter" }));
     await user.click(within(drawer).getByRole("button", { name: "Direct Answer" }));
     await waitFor(() => {
-      expect(within(drawer).getByTestId("context-chip-chapter")).toHaveTextContent(/练习 0/);
+      expect(within(drawer).getByTestId("context-chip-chapter")).toHaveTextContent(/Exercise 0/);
     });
     const composer = within(drawer).getByLabelText("Ask the local ACP Tutor");
     await user.clear(composer);

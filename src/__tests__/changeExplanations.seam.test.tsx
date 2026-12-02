@@ -248,7 +248,7 @@ async function openTsWorkspace({
 
   const courseGrid = await screen.findByTestId("course-grid");
   await user.click(
-    within(courseGrid).getByRole("button", { name: /TypeScript Data Pipeline Lab/ })
+    await within(courseGrid).findByRole("button", { name: /TypeScript Data Pipeline Lab/ })
   );
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
   await screen.findByTestId("guided-exercise-header");
@@ -267,7 +267,7 @@ describe("Workspace Change Explanations seam", () => {
     );
     await user.click(
       within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
-        name: /练习 8：组装端到端异步数据流水线/,
+        name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );
 
@@ -296,7 +296,7 @@ describe("Workspace Change Explanations seam", () => {
     const dedupEditor = await screen.findByRole("textbox", { name: "Edit src/dedup.ts" });
     expect(dedupEditor).toHaveValue(BUILTIN_TS_EX8_DEDUP_STARTER);
     expect(screen.getByTestId("explain-changes-resulting-behavior")).toHaveTextContent(
-      "相同 id 仅保留时间戳最大"
+      "Retains only the event with the highest timestamp per id"
     );
 
     // Inline marker for src/dedup.ts appears with concise What / Why popover (hover, click-pin, focus, Escape focus return)
@@ -307,7 +307,7 @@ describe("Workspace Change Explanations seam", () => {
     expect(dedupPopover).toHaveTextContent("Why");
     expect(dedupPopover).toHaveTextContent("timestamp >=");
     // Resulting behavior prose stays in the index rather than cluttering the concise popover
-    expect(dedupPopover).not.toHaveTextContent("相同 id 仅保留时间戳最大");
+    expect(dedupPopover).not.toHaveTextContent("Retains only the event with the highest timestamp per id");
 
     await user.unhover(dedupMarker);
     expect(
@@ -381,7 +381,7 @@ describe("Workspace Change Explanations seam", () => {
     const index = await screen.findByTestId("explain-changes-index");
     expect(
       within(index).getByTestId("explain-changes-resulting-behavior")
-    ).toHaveTextContent("18 岁计为成年");
+    ).toHaveTextContent("age 18 counts as adult");
 
     // Focus inline note on guided target focuses guided-note-marker
     await user.click(screen.getByTestId("explain-changes-focus-inline"));
@@ -418,7 +418,7 @@ describe("Workspace Change Explanations seam", () => {
     );
     await user.click(
       within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
-        name: /练习 8：组装端到端异步数据流水线/,
+        name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );
 
@@ -442,7 +442,7 @@ describe("Workspace Change Explanations seam", () => {
     );
     await user.click(
       within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
-        name: /练习 8：组装端到端异步数据流水线/,
+        name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );
 

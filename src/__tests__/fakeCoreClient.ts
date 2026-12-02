@@ -17,6 +17,7 @@ import {
   type DomainError,
   type GlobalSettings,
   type LoadedCourse,
+  type Locale,
   type LocalMetricEvent,
   type LocalMetricRecord,
   type LocalPathPickKind,
@@ -40,12 +41,14 @@ import {
 } from "../core/contracts";
 import { computeComparisonRangeAssociations } from "../workspace/referenceRange";
 
-export function createBuiltinGoCourseFixture(): LoadedCourse {
+export function createBuiltinGoCourseFixture(locale: Locale = "zh-CN"): LoadedCourse {
+  const en = locale === "en-US";
   return {
     courseId: "go-goframe-practice",
-    title: "Go 与 GoFrame 开发实践手册：从第一性原理出发",
-    description:
-      "围绕同一个任务管理 API，先用 Go 标准库实现，再迁移到 GoFrame，覆盖练习 0 至 9。",
+    title: en ? "Go & GoFrame Engineering Practice" : "Go 与 GoFrame 开发实践",
+    description: en
+      ? "Build one Task API with Go stdlib first, then migrate to GoFrame across Exercises 0–9."
+      : "围绕同一个任务管理 API，先用 Go 标准库实现，再迁移到 GoFrame，覆盖练习 0 至 9。",
     language: "Go",
     version: "1.0.0",
     author: "CodeLab Studio",
@@ -54,27 +57,33 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
     entryMarkdownPath: null,
     isBuiltin: true,
     trusted: true,
-    introHtml: "<p>先用 Go 标准库实现，再迁移到 GoFrame。</p>",
+    introHtml: en
+      ? "<p>Build the Task API with the Go standard library first, then migrate to GoFrame.</p>"
+      : "<p>先用 Go 标准库实现，再迁移到 GoFrame。</p>",
     totalExercises: 10,
     chapters: [
       {
-        chapterId: "工作目录与使用方式",
-        title: "工作目录与使用方式",
+        chapterId: "workspace-setup",
+        title: en ? "Workspace Setup & Usage" : "工作目录与使用方式",
         kind: "guide",
         presentation: "linearFallback",
         defaultCwd: null,
         entryFile: null,
-        summaryHtml: "<p>选择一个本地空目录作为学习 Workspace。</p>",
+        summaryHtml: en
+          ? "<p>Choose an empty local directory as your learning Workspace.</p>"
+          : "<p>选择一个本地空目录作为学习 Workspace。</p>",
         blocks: [
           {
             kind: "prose",
-            html: "<p>选择一个本地空目录作为学习 Workspace。</p>",
+            html: en
+              ? "<p>Choose an empty local directory as your learning Workspace.</p>"
+              : "<p>选择一个本地空目录作为学习 Workspace。</p>",
           },
-          { kind: "command", commandId: "工作目录与使用方式:cmd-1" },
+          { kind: "command", commandId: "workspace-setup:cmd-1" },
         ],
         commands: [
           {
-            id: "工作目录与使用方式:cmd-1",
+            id: "workspace-setup:cmd-1",
             shell: "bash",
             command: "pwd",
             cwd: null,
@@ -91,24 +100,37 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
       },
       {
         chapterId: "ex-0",
-        title: "练习 0：写清楚系统的规则",
+        title: en ? "Exercise 0: Write Down the System Rules" : "练习 0：写清楚系统的规则",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: null,
-        summaryHtml: "<p>先写一页需求，再写代码。</p>",
-        blocks: [{ kind: "prose", html: "<p>定义 Task 结构与接口合同。</p>" }],
+        summaryHtml: en
+          ? "<p>Write a one-page specification before writing code.</p>"
+          : "<p>先写一页需求，再写代码。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Define the Task model and HTTP contract.</p>"
+              : "<p>定义 Task 结构与接口合同。</p>",
+          },
+        ],
         commands: [],
         threeStep: {
           step1IntroHtml: null,
           step1CommandIds: [],
           step2EntryFile: null,
-          step2Html: "<p>定义 Task 结构与接口合同。</p>",
+          step2Html: en
+            ? "<p>Define the Task model and HTTP contract.</p>"
+            : "<p>定义 Task 结构与接口合同。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "s1",
-              title: "POST /tasks 正常创建返回 201",
+              title: en
+                ? "POST /tasks returns 201 on valid creation and 400 on invalid input such as an empty title"
+                : "POST /tasks 正常创建返回 201，标题为空等非法输入返回 400",
               kind: "selfCheck",
               required: false,
               cwd: null,
@@ -119,22 +141,31 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
           ],
           requiresDaemon: null,
           secondaryCommandIds: [],
-          reflectionsHtml:
-            "<p>“任务不存在”和“数据库无法访问”，为什么不能都返回同一个错误？</p>",
+          reflectionsHtml: en
+            ? "<p>Why shouldn't “task not found” and “database unreachable” return the same error?</p>"
+            : "<p>“任务不存在”和“数据库无法访问”，为什么不能都返回同一个错误？</p>",
         },
-        reflectionsHtml:
-          "<p>“任务不存在”和“数据库无法访问”，为什么不能都返回同一个错误？</p>",
+        reflectionsHtml: en
+          ? "<p>Why shouldn't “task not found” and “database unreachable” return the same error?</p>"
+          : "<p>“任务不存在”和“数据库无法访问”，为什么不能都返回同一个错误？</p>",
       },
       {
         chapterId: "ex-1",
-        title: "练习 1：让一个请求完成往返",
+        title: en ? "Exercise 1: Complete a Single Request Round-Trip" : "练习 1：让一个请求完成往返",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "task-api/main.go",
-        summaryHtml: "<p>先理解 HTTP 服务最小需要什么。</p>",
+        summaryHtml: en
+          ? "<p>Understand the minimal pieces needed for an HTTP server.</p>"
+          : "<p>先理解 HTTP 服务最小需要什么。</p>",
         blocks: [
-          { kind: "prose", html: "<p>在学习工作区建立项目并启动服务。</p>" },
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Initialize the project in your Workspace and start the server.</p>"
+              : "<p>在学习工作区建立项目并启动服务。</p>",
+          },
           { kind: "command", commandId: "ex-1:cmd-1" },
           { kind: "command", commandId: "ex-1:cmd-2" },
         ],
@@ -165,16 +196,19 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
           },
         ],
         threeStep: {
-          step1IntroHtml: "<p>启动本地 HTTP 服务：</p>",
+          step1IntroHtml: en ? "<p>Start the local HTTP server:</p>" : "<p>启动本地 HTTP 服务：</p>",
           step1CommandIds: ["ex-1:cmd-1"],
           step2EntryFile: "task-api/main.go",
-          step2Html:
-            "<p>注册 <code>GET /healthz</code> 路由并返回 JSON 响应。</p>",
+          step2Html: en
+            ? "<p>Register the <code>GET /healthz</code> route and return a JSON response.</p>"
+            : "<p>注册 <code>GET /healthz</code> 路由并返回 JSON 响应。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: 'GET /healthz 返回 200 {"status":"ok"}',
+              title: en
+                ? 'GET /healthz returns 200 {"status":"ok"}'
+                : 'GET /healthz 返回 200 {"status":"ok"}',
               kind: "httpAssert",
               required: true,
               cwd: null,
@@ -184,7 +218,9 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
             },
             {
               id: "v2",
-              title: "POST /healthz 返回 405 Method Not Allowed",
+              title: en
+                ? "POST /healthz returns 405 Method Not Allowed"
+                : "POST /healthz 返回 405 Method Not Allowed",
               kind: "httpAssert",
               required: true,
               cwd: null,
@@ -199,11 +235,13 @@ export function createBuiltinGoCourseFixture(): LoadedCourse {
             serviceKey: "task-api",
           },
           secondaryCommandIds: ["ex-1:cmd-2"],
-          reflectionsHtml:
-            "<ul><li><code>http.Server</code> 和 <code>http.ServeMux</code> 各负责什么？</li></ul>",
+          reflectionsHtml: en
+            ? "<ul><li>What are <code>http.Server</code> and <code>http.ServeMux</code> each responsible for?</li></ul>"
+            : "<ul><li><code>http.Server</code> 和 <code>http.ServeMux</code> 各负责什么？</li></ul>",
         },
-        reflectionsHtml:
-          "<ul><li><code>http.Server</code> 和 <code>http.ServeMux</code> 各负责什么？</li></ul>",
+        reflectionsHtml: en
+          ? "<ul><li>What are <code>http.Server</code> and <code>http.ServeMux</code> each responsible for?</li></ul>"
+          : "<ul><li><code>http.Server</code> 和 <code>http.ServeMux</code> 各负责什么？</li></ul>",
       },
     ],
   };
@@ -371,11 +409,14 @@ export const BUILTIN_TS_EX8_DEDUP_SOLUTION = [
   "",
 ].join("\n");
 
-export function createBuiltinTsCourseFixture(): LoadedCourse {
+export function createBuiltinTsCourseFixture(locale: Locale = "zh-CN"): LoadedCourse {
+  const en = locale === "en-US";
   return {
     courseId: "ts-data-pipeline",
-    title: "TypeScript 数据流水线实战",
-    description: "多文件函数判题：筛选过滤、去重聚合与并发限流。",
+    title: en ? "TypeScript Data Pipeline Lab" : "TypeScript 数据流水线实战",
+    description: en
+      ? "Multi-file test grading: filtering, field normalization, deduplication, aggregation, cursor pagination, bounded concurrency, and an end-to-end pipeline across Exercises 1–8."
+      : "多文件函数判题：从记录过滤、字段归一化、去重聚合到游标分页、并发限流与端到端数据流水线，覆盖练习 1 至 8。",
     language: "JS/TS",
     version: "1.0.0",
     author: "CodeLab Studio",
@@ -384,18 +425,31 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
     entryMarkdownPath: null,
     isBuiltin: true,
     trusted: true,
-    introHtml: "<p>多文件 TypeScript 数据流水线练习。</p>",
+    introHtml: en
+      ? "<p>Multi-file TypeScript data processing pipeline exercises.</p>"
+      : "<p>多文件 TypeScript 数据流水线练习。</p>",
     totalExercises: 8,
     chapters: [
       {
         chapterId: "ex-1",
-        title: "练习 1：成年用户筛选与不可变映射",
+        title: en
+          ? "Exercise 1: Adult User Filtering & Immutable Mapping"
+          : "练习 1：成年用户筛选与不可变映射",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "src/filter.ts",
-        summaryHtml: "<p>补全 <code>getAdultNames</code>，筛出成年用户姓名。</p>",
-        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/filter.ts</code>。</p>" }],
+        summaryHtml: en
+          ? "<p>Complete <code>getAdultNames</code> to return adult user names only.</p>"
+          : "<p>补全 <code>getAdultNames</code>，筛出成年用户姓名。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Edit <code>src/filter.ts</code>.</p>"
+              : "<p>编辑 <code>src/filter.ts</code>。</p>",
+          },
+        ],
         commands: [
           {
             id: "ex-1:cmd-1",
@@ -414,12 +468,16 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
           step1IntroHtml: null,
           step1CommandIds: ["ex-1:cmd-1"],
           step2EntryFile: "src/filter.ts",
-          step2Html: "<p>仅保留 <code>age &gt;= 18</code> 的用户。</p>",
+          step2Html: en
+            ? "<p>Keep only users with <code>age &gt;= 18</code>.</p>"
+            : "<p>仅保留 <code>age &gt;= 18</code> 的用户。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: "用户筛选单测全部通过（边界 18 岁与不可变性）",
+              title: en
+                ? "All adult user filtering unit tests pass (age-18 boundary & immutability)"
+                : "用户筛选单测全部通过（边界 18 岁与不可变性）",
               kind: "testSuite",
               required: true,
               cwd: null,
@@ -435,43 +493,70 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
         },
         reflectionsHtml: null,
         guidance: {
-          objective: "补全 getAdultNames，仅返回成年用户姓名",
-          instruction: "先用 filter 保留 user.age >= 18，再 map 出 user.name，不修改传入数组。",
+          objective: en
+            ? "Complete getAdultNames to return only adult user names"
+            : "补全 getAdultNames，仅返回成年用户姓名",
+          instruction: en
+            ? "Chain filter to keep user.age >= 18 before mapping user.name, without mutating the input array."
+            : "先用 filter 保留 user.age >= 18，再 map 出 user.name，不修改传入数组。",
           target: {
             file: "src/filter.ts",
             startLine: 4,
             endLine: 4,
           },
-          what: "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
-          why: "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
-          resultingBehavior:
-            "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
+          what: en
+            ? "Chain users.filter((user) => user.age >= 18) before map so only users aged 18 or older are kept before extracting name."
+            : "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
+          why: en
+            ? "This explicitly includes the age-18 boundary, and both filter and map return new arrays without mutating the original users input."
+            : "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
+          resultingBehavior: en
+            ? "Returns a new array of names for users with age >= 18 in their original order; age 18 counts as adult, empty input returns [], and the input array stays untouched."
+            : "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
         },
         changeExplanations: [
           {
             id: "filter-adults-immutable",
-            title: "按 18 岁边界筛选并保持原数组不变",
+            title: en
+              ? "Filter at the age-18 boundary without mutating the input array"
+              : "按 18 岁边界筛选并保持原数组不变",
             target: {
               file: "src/filter.ts",
               startLine: 4,
               endLine: 4,
             },
-            what: "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
-            why: "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
-            resultingBehavior:
-              "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
+            what: en
+              ? "Chain users.filter((user) => user.age >= 18) before map so only users aged 18 or older are kept before extracting name."
+              : "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
+            why: en
+              ? "This explicitly includes the age-18 boundary, and both filter and map return new arrays without mutating the original users input."
+              : "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
+            resultingBehavior: en
+              ? "Returns a new array of names for users with age >= 18 in their original order; age 18 counts as adult, empty input returns [], and the input array stays untouched."
+              : "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
           },
         ],
       },
       {
         chapterId: "ex-2",
-        title: "练习 2：原始事件清洗与字段归一化",
+        title: en
+          ? "Exercise 2: Raw Event Cleaning & Field Normalization"
+          : "练习 2：原始事件清洗与字段归一化",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "src/normalize.ts",
-        summaryHtml: "<p>补全 <code>normalizeEvents</code>，清洗脏数据并规范化字段。</p>",
-        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/normalize.ts</code>。</p>" }],
+        summaryHtml: en
+          ? "<p>Complete <code>normalizeEvents</code> to clean invalid data and normalize fields.</p>"
+          : "<p>补全 <code>normalizeEvents</code>，清洗脏数据并规范化字段。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Edit <code>src/normalize.ts</code>.</p>"
+              : "<p>编辑 <code>src/normalize.ts</code>。</p>",
+          },
+        ],
         commands: [
           {
             id: "ex-2:cmd-1",
@@ -490,12 +575,16 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
           step1IntroHtml: null,
           step1CommandIds: ["ex-2:cmd-1"],
           step2EntryFile: "src/normalize.ts",
-          step2Html: "<p>对 <code>id</code> 与 <code>category</code> 执行 <code>trim()</code> 并归一化。</p>",
+          step2Html: en
+            ? "<p>Call <code>trim()</code> on <code>id</code> and <code>category</code> and normalize fields.</p>"
+            : "<p>对 <code>id</code> 与 <code>category</code> 执行 <code>trim()</code> 并归一化。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: "原始事件清洗与归一化单测全部通过",
+              title: en
+                ? "All raw event cleaning and normalization unit tests pass"
+                : "原始事件清洗与归一化单测全部通过",
               kind: "testSuite",
               required: true,
               cwd: null,
@@ -513,13 +602,24 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
       },
       {
         chapterId: "ex-8",
-        title: "练习 8：组装端到端异步数据流水线",
+        title: en
+          ? "Exercise 8: Assemble the End-to-End Async Data Pipeline"
+          : "练习 8：组装端到端异步数据流水线",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "src/pipeline.ts",
-        summaryHtml: "<p>串联清洗、去重、有界并发与按类目聚合。</p>",
-        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/pipeline.ts</code>。</p>" }],
+        summaryHtml: en
+          ? "<p>Chain normalization, deduplication, bounded concurrency, and category aggregation.</p>"
+          : "<p>串联清洗、去重、有界并发与按类目聚合。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Edit <code>src/pipeline.ts</code>.</p>"
+              : "<p>编辑 <code>src/pipeline.ts</code>。</p>",
+          },
+        ],
         commands: [
           {
             id: "ex-8:cmd-1",
@@ -538,12 +638,16 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
           step1IntroHtml: null,
           step1CommandIds: ["ex-8:cmd-1"],
           step2EntryFile: "src/pipeline.ts",
-          step2Html: "<p>在 <code>src/pipeline.ts</code> 中编排完整流水线。</p>",
+          step2Html: en
+            ? "<p>Orchestrate the full pipeline inside <code>src/pipeline.ts</code>.</p>"
+            : "<p>在 <code>src/pipeline.ts</code> 中编排完整流水线。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: "端到端异步数据流水线单测全部通过",
+              title: en
+                ? "All end-to-end async data pipeline unit tests pass"
+                : "端到端异步数据流水线单测全部通过",
               kind: "testSuite",
               required: true,
               cwd: null,
@@ -561,68 +665,103 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
         changeExplanations: [
           {
             id: "pipeline-imports",
-            title: "引入各阶段处理函数以组装端到端流水线",
+            title: en
+              ? "Import stage helpers to assemble the end-to-end pipeline"
+              : "引入各阶段处理函数以组装端到端流水线",
             target: {
               file: "src/pipeline.ts",
               startLine: 1,
               endLine: 4,
             },
-            what: "从 aggregate、concurrency、dedup 与 normalize 模块分别导入四个纯处理函数。",
-            why: "复用前序练习各自独立验证过的阶段实现，避免在流水线入口重复编写规则。",
-            resultingBehavior:
-              "runDataPipeline 直接编排各子模块，任一子模块的清洗、去重、限流与聚合行为保持单一事实来源。",
+            what: en
+              ? "Import the four pure stage functions from the aggregate, concurrency, dedup, and normalize modules."
+              : "从 aggregate、concurrency、dedup 与 normalize 模块分别导入四个纯处理函数。",
+            why: en
+              ? "Reuses the independently verified stage implementations from earlier exercises instead of duplicating logic at the pipeline entry point."
+              : "复用前序练习各自独立验证过的阶段实现，避免在流水线入口重复编写规则。",
+            resultingBehavior: en
+              ? "runDataPipeline orchestrates each submodule directly so normalization, deduplication, concurrency limiting, and aggregation each remain a single source of truth."
+              : "runDataPipeline 直接编排各子模块，任一子模块的清洗、去重、限流与聚合行为保持单一事实来源。",
           },
           {
             id: "pipeline-stage-order",
-            title: "按固定顺序串联清洗、去重、并发补全与聚合",
+            title: en
+              ? "Chain normalization, deduplication, concurrent enrichment, and aggregation in fixed order"
+              : "按固定顺序串联清洗、去重、并发补全与聚合",
             target: {
               file: "src/pipeline.ts",
               startLine: 12,
               endLine: 15,
             },
-            what: "依次调用 normalizeEvents、dedupKeepLatest、runWithConcurrency 与 summarizeByCategory。",
-            why: "先清洗和去重可以减少无效异步 enrich 调用，再按受限并发执行后汇总类目指标。",
-            resultingBehavior:
-              "脏记录与过期重复事件在进入 enrich 前即被过滤，仅有效最新事件按并发上限限流执行，并输出准确的类目统计与 processedCount。",
+            what: en
+              ? "Call normalizeEvents, dedupKeepLatest, runWithConcurrency, and summarizeByCategory in sequence."
+              : "依次调用 normalizeEvents、dedupKeepLatest、runWithConcurrency 与 summarizeByCategory。",
+            why: en
+              ? "Cleaning and deduplicating up front avoids wasted async enrich calls before applying bounded concurrency and summarizing category metrics."
+              : "先清洗和去重可以减少无效异步 enrich 调用，再按受限并发执行后汇总类目指标。",
+            resultingBehavior: en
+              ? "Dirty records and stale duplicates are filtered before enrich; only valid latest events run under the concurrency limit and produce accurate category summaries and processedCount."
+              : "脏记录与过期重复事件在进入 enrich 前即被过滤，仅有效最新事件按并发上限限流执行，并输出准确的类目统计与 processedCount。",
           },
           {
             id: "pipeline-top-category-tiebreak",
-            title: "按字典序稳定选出最高金额类目",
+            title: en
+              ? "Select the highest-amount category deterministically in lexicographical order"
+              : "按字典序稳定选出最高金额类目",
             target: {
               file: "src/pipeline.ts",
               startLine: 17,
               endLine: 25,
             },
-            what: "遍历 Object.keys(categories).sort()，仅在 totalAmount 严格更大时更新 topCategory。",
-            why: "先排序再使用严格大于比较，可在金额相同时保证按类目名称字典序返回确定性结果。",
-            resultingBehavior:
-              "当流水线无有效事件时 topCategory 为 null；存在多个类目且总金额并列第一时，稳定返回字典序最靠前的类目名。",
+            what: en
+              ? "Iterate through Object.keys(categories).sort() and update topCategory only when totalAmount is strictly greater."
+              : "遍历 Object.keys(categories).sort()，仅在 totalAmount 严格更大时更新 topCategory。",
+            why: en
+              ? "Sorting keys first and comparing with strict greater-than guarantees deterministic lexicographical tie-breaking when totals match."
+              : "先排序再使用严格大于比较，可在金额相同时保证按类目名称字典序返回确定性结果。",
+            resultingBehavior: en
+              ? "Returns null for topCategory when no valid events remain; when multiple categories tie for highest totalAmount, consistently selects the lexicographically first category."
+              : "当流水线无有效事件时 topCategory 为 null；存在多个类目且总金额并列第一时，稳定返回字典序最靠前的类目名。",
           },
           {
             id: "normalize-clean-fields",
-            title: "裁剪空白并丢弃无效 id 或类目",
+            title: en
+              ? "Trim whitespace and drop records with empty id or category"
+              : "裁剪空白并丢弃无效 id 或类目",
             target: {
               file: "src/normalize.ts",
               startLine: 6,
               endLine: 10,
             },
-            what: "对 id 和 category 去首尾空白并将 category 转为小写，任一为空则跳过该事件。",
-            why: "统一大小写并剔除空白脏记录，避免下游去重和按类目分组时把同一类目拆散。",
-            resultingBehavior:
-              "空白或缺失 id/category 的原始记录不会进入后续阶段，大小写不同的同类目会归并到同一个小写键下。",
+            what: en
+              ? "Trim leading and trailing whitespace on id and category, lowercase category, and skip the event if either is empty."
+              : "对 id 和 category 去首尾空白并将 category 转为小写，任一为空则跳过该事件。",
+            why: en
+              ? "Standardizing casing and removing blank records prevents downstream deduplication and grouping from splitting the same category."
+              : "统一大小写并剔除空白脏记录，避免下游去重和按类目分组时把同一类目拆散。",
+            resultingBehavior: en
+              ? "Raw records with blank or missing id/category never enter downstream stages, and differently cased variants of the same category merge under one lowercase key."
+              : "空白或缺失 id/category 的原始记录不会进入后续阶段，大小写不同的同类目会归并到同一个小写键下。",
           },
           {
             id: "dedup-latest-stable-sort",
-            title: "按 ID 保留最新事件并确定性排序",
+            title: en
+              ? "Keep the latest event per ID with deterministic sorting"
+              : "按 ID 保留最新事件并确定性排序",
             target: {
               file: "src/dedup.ts",
               startLine: 6,
               endLine: 18,
             },
-            what: "用 Map 按 id 覆盖保留 timestamp >= 已有值的事件，最后按 timestamp 升序、id 升序输出。",
-            why: "平手使用 >= 保留靠后的最新快照，双键排序保证下游并发处理顺序可复现。",
-            resultingBehavior:
-              "相同 id 仅保留时间戳最大（平手取最后出现）的事件，返回列表按时间和 id 稳定排序。",
+            what: en
+              ? "Use a Map keyed by id to keep events with timestamp >= existing, then sort ascending by timestamp and id."
+              : "用 Map 按 id 覆盖保留 timestamp >= 已有值的事件，最后按 timestamp 升序、id 升序输出。",
+            why: en
+              ? "Using >= breaks ties in favor of the later snapshot, and two-key sorting makes downstream concurrent processing order reproducible."
+              : "平手使用 >= 保留靠后的最新快照，双键排序保证下游并发处理顺序可复现。",
+            resultingBehavior: en
+              ? "Retains only the event with the highest timestamp per id (keeping the last occurrence on ties) and returns results stably sorted by timestamp then id."
+              : "相同 id 仅保留时间戳最大（平手取最后出现）的事件，返回列表按时间和 id 稳定排序。",
           },
         ],
       },
@@ -630,11 +769,14 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
   };
 }
 
-export function createBuiltinPythonCourseFixture(): LoadedCourse {
+export function createBuiltinPythonCourseFixture(locale: Locale = "zh-CN"): LoadedCourse {
+  const en = locale === "en-US";
   return {
     courseId: "python-data-clean",
-    title: "Python 数据清洗与订单统计",
-    description: "通过 uv 隔离环境运行多模块 pytest 自动化验收。",
+    title: en ? "Python Data Cleaning & Order Analytics" : "Python 数据清洗与订单统计",
+    description: en
+      ? "Multi-module pytest grading in an isolated Python environment: data filtering, CSV validation, order deduplication, top-N category ranking, anomaly detection, and reporting across Exercises 1–6."
+      : "通过隔离 Python 与 pytest 环境运行多模块函数判题：脏数据过滤、CSV 解析校验、订单去重、Top 类目排行、异常检测与完整报表生成，覆盖练习 1 至 6。",
     language: "Python",
     version: "1.0.0",
     author: "CodeLab Studio",
@@ -643,18 +785,31 @@ export function createBuiltinPythonCourseFixture(): LoadedCourse {
     entryMarkdownPath: null,
     isBuiltin: true,
     trusted: true,
-    introHtml: "<p>使用 pytest --json-report 验证数据清洗结果。</p>",
+    introHtml: en
+      ? "<p>Verify data-cleaning results with pytest --json-report.</p>"
+      : "<p>使用 pytest --json-report 验证数据清洗结果。</p>",
     totalExercises: 6,
     chapters: [
       {
         chapterId: "ex-1",
-        title: "练习 1：清洗无效订单并按类目汇总金额",
+        title: en
+          ? "Exercise 1: Filter Invalid Orders & Sum Totals by Category"
+          : "练习 1：清洗无效订单并按类目汇总金额",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "src/cleaner.py",
-        summaryHtml: "<p>过滤非正金额与取消订单并用 Decimal 汇总。</p>",
-        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/cleaner.py</code>。</p>" }],
+        summaryHtml: en
+          ? "<p>Filter non-positive and cancelled orders and sum totals with Decimal.</p>"
+          : "<p>过滤非正金额与取消订单并用 Decimal 汇总。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Edit <code>src/cleaner.py</code>.</p>"
+              : "<p>编辑 <code>src/cleaner.py</code>。</p>",
+          },
+        ],
         commands: [
           {
             id: "ex-1:cmd-1",
@@ -673,12 +828,16 @@ export function createBuiltinPythonCourseFixture(): LoadedCourse {
           step1IntroHtml: null,
           step1CommandIds: ["ex-1:cmd-1"],
           step2EntryFile: "src/cleaner.py",
-          step2Html: "<p>实现 <code>sum_valid_by_category</code>。</p>",
+          step2Html: en
+            ? "<p>Implement <code>sum_valid_by_category</code>.</p>"
+            : "<p>实现 <code>sum_valid_by_category</code>。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: "订单清洗与类目金额汇总 pytest 用例全部通过",
+              title: en
+                ? "All pytest cases pass for order cleaning and category totals"
+                : "订单清洗与类目金额汇总 pytest 用例全部通过",
               kind: "testSuite",
               required: true,
               cwd: null,
@@ -698,11 +857,14 @@ export function createBuiltinPythonCourseFixture(): LoadedCourse {
   };
 }
 
-export function createBuiltinJavaCourseFixture(): LoadedCourse {
+export function createBuiltinJavaCourseFixture(locale: Locale = "zh-CN"): LoadedCourse {
+  const en = locale === "en-US";
   return {
     courseId: "java-rate-limiter",
-    title: "Java 21 并发限流器实战",
-    description: "Temurin JDK 21 与 JUnit 5 多线程安全验收。",
+    title: en ? "Java 21 Concurrent Rate Limiter Lab" : "Java 21 并发限流器实战",
+    description: en
+      ? "Build thread-safe rate limiters with Temurin JDK 21 and JUnit 5: token bucket, timed refill, fixed window, sliding log, per-tenant isolation, virtual-thread load runner, and composite limiting across Exercises 1–7."
+      : "使用 Temurin JDK 21 与 JUnit 5 逐步实现线程安全的限流器组件：令牌桶、时间补充、固定窗口、滑动日志、按键隔离、虚拟线程压测与组合限流策略，覆盖练习 1 至 7。",
     language: "Java",
     version: "1.0.0",
     author: "CodeLab Studio",
@@ -711,29 +873,44 @@ export function createBuiltinJavaCourseFixture(): LoadedCourse {
     entryMarkdownPath: null,
     isBuiltin: true,
     trusted: true,
-    introHtml: "<p>使用 JDK 21 与 JUnit 5 验证并发限流器。</p>",
+    introHtml: en
+      ? "<p>Verify concurrent rate limiters with JDK 21 and JUnit 5.</p>"
+      : "<p>使用 JDK 21 与 JUnit 5 验证并发限流器。</p>",
     totalExercises: 7,
     chapters: [
       {
         chapterId: "ex-1",
-        title: "练习 1：线程安全的固定令牌桶",
+        title: en ? "Exercise 1: Thread-Safe Fixed Token Bucket" : "练习 1：线程安全的固定令牌桶",
         kind: "exercise",
         presentation: "threeStep",
         defaultCwd: null,
         entryFile: "src/main/java/com/codelab/ratelimiter/TokenBucket.java",
-        summaryHtml: "<p>修复 <code>TokenBucket.tryAcquire()</code> 并发竞态。</p>",
-        blocks: [{ kind: "prose", html: "<p>编辑 <code>TokenBucket.java</code>。</p>" }],
+        summaryHtml: en
+          ? "<p>Fix concurrency races in <code>TokenBucket.tryAcquire()</code>.</p>"
+          : "<p>修复 <code>TokenBucket.tryAcquire()</code> 并发竞态。</p>",
+        blocks: [
+          {
+            kind: "prose",
+            html: en
+              ? "<p>Edit <code>TokenBucket.java</code>.</p>"
+              : "<p>编辑 <code>TokenBucket.java</code>。</p>",
+          },
+        ],
         commands: [],
         threeStep: {
           step1IntroHtml: null,
           step1CommandIds: [],
           step2EntryFile: "src/main/java/com/codelab/ratelimiter/TokenBucket.java",
-          step2Html: "<p>添加同步控制并修正边界条件。</p>",
+          step2Html: en
+            ? "<p>Add synchronization and enforce boundary checks.</p>"
+            : "<p>添加同步控制并修正边界条件。</p>",
           step3IntroHtml: null,
           step3Checks: [
             {
               id: "v1",
-              title: "固定令牌桶边界与多线程安全 JUnit 5 测试通过",
+              title: en
+                ? "JUnit 5 tests pass for fixed token bucket boundaries and thread safety"
+                : "固定令牌桶边界与多线程安全 JUnit 5 测试通过",
               kind: "testSuite",
               required: true,
               cwd: null,
@@ -753,12 +930,12 @@ export function createBuiltinJavaCourseFixture(): LoadedCourse {
   };
 }
 
-export function createBuiltinCourseFixtures(): LoadedCourse[] {
+export function createBuiltinCourseFixtures(locale: Locale = "zh-CN"): LoadedCourse[] {
   return [
-    createBuiltinGoCourseFixture(),
-    createBuiltinTsCourseFixture(),
-    createBuiltinPythonCourseFixture(),
-    createBuiltinJavaCourseFixture(),
+    createBuiltinGoCourseFixture(locale),
+    createBuiltinTsCourseFixture(locale),
+    createBuiltinPythonCourseFixture(locale),
+    createBuiltinJavaCourseFixture(locale),
   ];
 }
 
@@ -795,6 +972,7 @@ export class FakeCoreClient implements CoreClient {
   private trustEntries: TrustEntry[];
   private recoveryNotices: StorageRecoveryNotice[];
   private builtinCourses = new Map<string, LoadedCourse>();
+  private readonly hasCustomBuiltins: boolean;
   private localCourses = new Map<string, LoadedCourse>();
   private pickedPaths: Partial<Record<LocalPathPickKind, string | null>>;
   private activeCourseKey: { kind: "builtin" | "local"; key: string } | null =
@@ -828,7 +1006,9 @@ export class FakeCoreClient implements CoreClient {
     this.recoveryNotices = options.recoveryNotices
       ? [...options.recoveryNotices]
       : [];
-    const builtins = options.builtinCourses ?? createBuiltinCourseFixtures();
+    this.hasCustomBuiltins = Boolean(options.builtinCourses);
+    const builtins =
+      options.builtinCourses ?? createBuiltinCourseFixtures(this.settings.locale);
     for (const course of builtins) {
       this.builtinCourses.set(course.courseId, course);
     }
@@ -1537,6 +1717,7 @@ export class FakeCoreClient implements CoreClient {
             }
           : this.settings.tutor;
         const previousTeachingStyle = this.settings.tutor.teachingStyle;
+        const previousLocale = this.settings.locale;
         const agentChanged =
           nextTutor.preset !== this.settings.tutor.preset ||
           nextTutor.command !== this.settings.tutor.command;
@@ -1553,6 +1734,13 @@ export class FakeCoreClient implements CoreClient {
             : {}),
           tutor: nextTutor,
         };
+        const localeChanged = this.settings.locale !== previousLocale;
+        if (localeChanged && !this.hasCustomBuiltins) {
+          this.builtinCourses.clear();
+          for (const course of createBuiltinCourseFixtures(this.settings.locale)) {
+            this.builtinCourses.set(course.courseId, course);
+          }
+        }
         if (nextTutor.teachingStyle !== previousTeachingStyle) {
           this.recordMetric({
             detailKind: "aiModeSwitched",
@@ -1576,6 +1764,21 @@ export class FakeCoreClient implements CoreClient {
           type: "settingsUpdated",
           payload: { ...this.settings, tutor: { ...this.settings.tutor } },
         });
+        if (localeChanged) {
+          this.emitEvent({
+            type: "builtinCoursesUpdated",
+            payload: Array.from(this.builtinCourses.values()).map(summarizeCourse),
+          });
+          if (this.activeCourseKey?.kind === "builtin") {
+            const active = this.builtinCourses.get(this.activeCourseKey.key);
+            if (active) {
+              this.emitEvent({
+                type: "courseLoaded",
+                payload: this.withTrust(active),
+              });
+            }
+          }
+        }
         return {
           type: "settings",
           payload: { ...this.settings, tutor: { ...this.settings.tutor } },
