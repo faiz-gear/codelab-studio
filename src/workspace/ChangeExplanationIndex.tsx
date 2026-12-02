@@ -20,10 +20,25 @@ import type {
 } from "./changeExplanations";
 import { formatLineRange } from "./referenceRange";
 
+function focusIndexPanel(
+  panel: HTMLElement | null,
+  closeButton: HTMLButtonElement | null
+) {
+  if (!panel) return;
+  const focusTarget =
+    panel.querySelector<HTMLElement>(
+      '.change-explanation-item[aria-current="true"]'
+    ) ??
+    panel.querySelector<HTMLElement>(".change-explanation-item") ??
+    closeButton;
+  focusTarget?.focus({ preventScroll: true });
+}
+
 export interface ChangeExplanationIndexProps {
   open: boolean;
   groups: readonly ChangeExplanationFileGroup[];
   selectedId: string | null;
+  focusRequestSeq?: number;
   messages: Messages;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   onSelectEntry: (entry: ResolvedChangeExplanation) => void;
@@ -36,6 +51,7 @@ export function ChangeExplanationIndex({
   open,
   groups,
   selectedId,
+  focusRequestSeq = 0,
   messages,
   triggerRef,
   onSelectEntry,
@@ -46,6 +62,7 @@ export function ChangeExplanationIndex({
   const panelRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const lastFocusRequestSeqRef = useRef(focusRequestSeq);
   const titleId = useId();
   const detailTitleId = useId();
   const t = messages.changeExplanations;
@@ -75,14 +92,21 @@ export function ChangeExplanationIndex({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const focusTarget =
-      panel.querySelector<HTMLElement>('.change-explanation-item[aria-current="true"]') ??
-      panel.querySelector<HTMLElement>(".change-explanation-item") ??
-      closeButtonRef.current;
-    focusTarget?.focus({ preventScroll: true });
+    focusIndexPanel(panelRef.current, closeButtonRef.current);
   }, [open]);
+
+  // Refocus the panel when explicitly requested while already open (e.g. inline popover "Resulting behavior")
+  useEffect(() => {
+    if (
+      !open ||
+      focusRequestSeq === 0 ||
+      focusRequestSeq === lastFocusRequestSeqRef.current
+    ) {
+      return;
+    }
+    lastFocusRequestSeqRef.current = focusRequestSeq;
+    focusIndexPanel(panelRef.current, closeButtonRef.current);
+  }, [focusRequestSeq, open]);
 
   // Escape inside the index dismisses the index and restores focus to the trigger
   useEffect(() => {
@@ -285,10 +309,21 @@ export function ChangeExplanationFallbackBar({
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [lastSyncedFocusSeq, setLastSyncedFocusSeq] = useState(0);
   const markerRefs = useRef(new Map<string, HTMLButtonElement>());
   const lastFocusSeqRef = useRef(0);
   const idPrefix = useId();
   const t = messages.changeExplanations;
+
+  if (focusMarkerId && focusMarkerId.seq !== lastSyncedFocusSeq) {
+    setLastSyncedFocusSeq(focusMarkerId.seq);
+    if (pinnedId !== null && pinnedId !== focusMarkerId.entryId) {
+      setPinnedId(null);
+    }
+    if (hoveredId !== null) {
+      setHoveredId(null);
+    }
+  }
 
   const entryIds = useMemo(
     () => new Set(entries.map((entry) => entry.explanation.id)),
@@ -306,7 +341,7 @@ export function ChangeExplanationFallbackBar({
     lastFocusSeqRef.current = focusMarkerId.seq;
     button.focus();
     onFocusMarkerHandled?.(focusMarkerId.seq);
-  }, [focusMarkerId, onFocusMarkerHandled]);
+  }, [entries, focusMarkerId, onFocusMarkerHandled]);
 
   function dismiss(returnFocus: boolean) {
     setPinnedId(null);
@@ -336,7 +371,11 @@ export function ChangeExplanationFallbackBar({
             onMouseLeave={() =>
               setHoveredId((prev) => (prev === id ? null : prev))
             }
-            onFocus={() => setFocusedId(id)}
+            onFocus={() => {
+              setPinnedId((prev) => (prev === id ? prev : null));
+              setHoveredId(null);
+              setFocusedId(id);
+            }}
             onBlur={(event) => {
               if (
                 !event.currentTarget.contains(

@@ -242,6 +242,7 @@ export function CourseWorkbench({
   }>({ key: "", comparisons: [] });
   const [rememberedSaved, setRememberedSaved] = useState<Map<string, string>>(() => new Map());
   const [explanationsOpen, setExplanationsOpen] = useState(false);
+  const [explanationsFocusSeq, setExplanationsFocusSeq] = useState(0);
   const [selectedExplanationId, setSelectedExplanationId] = useState<string | null>(null);
   const [changeNavRequest, setChangeNavRequest] = useState<ChangeExplanationNavRequest | null>(null);
   const [fallbackFocusMarker, setFallbackFocusMarker] = useState<{ seq: number; entryId: string } | null>(null);
@@ -661,6 +662,7 @@ export function CourseWorkbench({
   const handleOpenIndexForEntry = useCallback((entryId: string) => {
     setSelectedExplanationId(entryId);
     setExplanationsOpen(true);
+    setExplanationsFocusSeq((seq) => seq + 1);
   }, []);
 
   const handleChangeNavHandled = useCallback((seq: number) => {
@@ -1682,6 +1684,7 @@ export function CourseWorkbench({
                     open={explanationsOpen}
                     groups={changeExplanationGroups}
                     selectedId={effectiveSelectedExplanationId}
+                    focusRequestSeq={explanationsFocusSeq}
                     messages={messages}
                     triggerRef={explainChangesTriggerRef}
                     onSelectEntry={(entry) =>

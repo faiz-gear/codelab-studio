@@ -431,4 +431,82 @@ describe("Workspace Change Explanations seam", () => {
     expect(screen.queryByTestId("change-note-fallback-bar")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run checks" })).toBeEnabled();
   });
+
+  it("replaces a pinned fallback marker on Focus inline note or focus transfer, and refocuses an already-open Explain changes panel on Resulting behavior", async () => {
+    const { user } = await openTsWorkspace({ withSolutions: true });
+
+    await user.click(
+      within(screen.getByTestId("guided-exercise-header")).getByRole("button", {
+        name: "Chapter outline",
+      })
+    );
+    await user.click(
+      within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
+        name: /练习 8：组装端到端异步数据流水线/,
+      })
+    );
+
+    const toggle = await screen.findByTestId("explain-changes-toggle");
+    await waitFor(() =>
+      expect(screen.getByTestId("explain-changes-count")).toHaveTextContent("5")
+    );
+    await user.click(toggle);
+    const index = await screen.findByTestId("explain-changes-index");
+
+    await user.click(within(index).getByTestId("explain-change-item-pipeline-imports"));
+    await screen.findByRole("textbox", { name: "Edit src/pipeline.ts" });
+
+    const importsMarker = screen.getByTestId("change-note-marker-pipeline-imports");
+    const stageMarker = screen.getByTestId("change-note-marker-pipeline-stage-order");
+
+    // Pin pipeline-imports, then Focus inline note on pipeline-stage-order -> clears stale pin and opens stage popover
+    await user.click(importsMarker);
+    expect(importsMarker).toHaveAttribute("aria-pressed", "true");
+    expect(importsMarker).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("change-note-popover-pipeline-imports")).toBeInTheDocument();
+
+    await user.click(within(index).getByTestId("explain-change-item-pipeline-stage-order"));
+    await user.click(within(index).getByTestId("explain-changes-focus-inline"));
+
+    expect(stageMarker).toHaveFocus();
+    expect(stageMarker).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("change-note-popover-pipeline-stage-order")).toBeInTheDocument();
+    expect(importsMarker).toHaveAttribute("aria-pressed", "false");
+    expect(importsMarker).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("change-note-popover-pipeline-imports")
+    ).not.toBeInTheDocument();
+
+    // Direct focus transfer onto another marker in the fallback bar also clears the stale pin
+    await user.click(importsMarker);
+    expect(importsMarker).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("change-note-popover-pipeline-imports")).toBeInTheDocument();
+
+    act(() => stageMarker.focus());
+    expect(stageMarker).toHaveFocus();
+    expect(stageMarker).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("change-note-popover-pipeline-stage-order")).toBeInTheDocument();
+    expect(importsMarker).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.queryByTestId("change-note-popover-pipeline-imports")
+    ).not.toBeInTheDocument();
+
+    // With Explain changes already open, clicking Resulting behavior moves focus inside the index so Escape closes it
+    await user.click(importsMarker);
+    expect(screen.getByTestId("change-note-popover-pipeline-imports")).toBeInTheDocument();
+    await user.click(screen.getByTestId("change-note-open-index-pipeline-imports"));
+
+    expect(
+      screen.queryByTestId("change-note-popover-pipeline-imports")
+    ).not.toBeInTheDocument();
+    expect(index).toBeInTheDocument();
+    const importsItem = within(index).getByTestId("explain-change-item-pipeline-imports");
+    expect(importsItem).toHaveAttribute("aria-current", "true");
+    expect(importsItem).toHaveFocus();
+    expect(index.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("explain-changes-index")).not.toBeInTheDocument();
+    await waitFor(() => expect(toggle).toHaveFocus());
+  });
 });
