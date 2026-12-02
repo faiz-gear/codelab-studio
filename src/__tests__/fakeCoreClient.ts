@@ -38,6 +38,7 @@ import {
   type WorkspaceSummary,
   type TerminalSummary,
 } from "../core/contracts";
+import { computeComparisonRangeAssociations } from "../workspace/referenceRange";
 
 export function createBuiltinGoCourseFixture(): LoadedCourse {
   return {
@@ -228,6 +229,148 @@ export const BUILTIN_TS_EX1_SOLUTION = [
   "",
 ].join("\n");
 
+export const BUILTIN_TS_EX8_PIPELINE_STARTER = [
+  'import type { NormalizedEvent, PipelineSummary, RawEvent } from "./types.ts";',
+  "",
+  "// 练习 8：组合 normalizeEvents -> dedupKeepLatest -> runWithConcurrency -> summarizeByCategory",
+  "export async function runDataPipeline(",
+  "  raw: readonly RawEvent[],",
+  "  limit: number,",
+  "  enrich: (event: NormalizedEvent) => Promise<NormalizedEvent>",
+  "): Promise<PipelineSummary> {",
+  "  // TODO: 串联各阶段并计算 topCategory",
+  "  void raw;",
+  "  void limit;",
+  "  void enrich;",
+  "  return {",
+  "    processedCount: 0,",
+  "    categories: {},",
+  "    topCategory: null,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX8_PIPELINE_SOLUTION = [
+  'import { summarizeByCategory } from "./aggregate.ts";',
+  'import { runWithConcurrency } from "./concurrency.ts";',
+  'import { dedupKeepLatest } from "./dedup.ts";',
+  'import { normalizeEvents } from "./normalize.ts";',
+  'import type { NormalizedEvent, PipelineSummary, RawEvent } from "./types.ts";',
+  "",
+  "export async function runDataPipeline(",
+  "  raw: readonly RawEvent[],",
+  "  limit: number,",
+  "  enrich: (event: NormalizedEvent) => Promise<NormalizedEvent>",
+  "): Promise<PipelineSummary> {",
+  "  const normalized = normalizeEvents(raw);",
+  "  const deduped = dedupKeepLatest(normalized);",
+  "  const enriched = await runWithConcurrency(deduped, limit, enrich);",
+  "  const categories = summarizeByCategory(enriched);",
+  "",
+  "  let topCategory: string | null = null;",
+  "  let topAmount = -Infinity;",
+  "  for (const category of Object.keys(categories).sort()) {",
+  "    const summary = categories[category]!;",
+  "    if (summary.totalAmount > topAmount) {",
+  "      topAmount = summary.totalAmount;",
+  "      topCategory = category;",
+  "    }",
+  "  }",
+  "",
+  "  return {",
+  "    processedCount: enriched.length,",
+  "    categories,",
+  "    topCategory,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX8_NORMALIZE_STARTER = [
+  'import type { NormalizedEvent, RawEvent } from "./types.ts";',
+  "",
+  "// 练习 2：清洗原始事件：trim、category/tags 转小写、丢弃空 id/category、负延迟钳制为 0、去重标签",
+  "export function normalizeEvents(events: readonly RawEvent[]): NormalizedEvent[] {",
+  "  // TODO: 按规则清洗并归一化事件列表",
+  "  return events.map((event) => ({",
+  "    ...event,",
+  "    tags: [...event.tags],",
+  "  }));",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX8_NORMALIZE_SOLUTION = [
+  'import type { NormalizedEvent, RawEvent } from "./types.ts";',
+  "",
+  "export function normalizeEvents(events: readonly RawEvent[]): NormalizedEvent[] {",
+  "  const result: NormalizedEvent[] = [];",
+  "  for (const event of events) {",
+  "    const id = event.id.trim();",
+  "    const category = event.category.trim().toLowerCase();",
+  "    if (!id || !category) {",
+  "      continue;",
+  "    }",
+  "    const seenTags = new Set<string>();",
+  "    const tags: string[] = [];",
+  "    for (const rawTag of event.tags) {",
+  "      const tag = rawTag.trim().toLowerCase();",
+  "      if (tag && !seenTags.has(tag)) {",
+  "        seenTags.add(tag);",
+  "        tags.push(tag);",
+  "      }",
+  "    }",
+  "    result.push({",
+  "      id,",
+  "      category,",
+  "      amount: event.amount,",
+  "      latencyMs: Math.max(0, event.latencyMs),",
+  "      timestamp: event.timestamp,",
+  "      tags,",
+  "    });",
+  "  }",
+  "  return result;",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX8_DEDUP_STARTER = [
+  'import type { NormalizedEvent } from "./types.ts";',
+  "",
+  "// 练习 3：按 id 去重保留 timestamp 最大的事件（平手保留靠后者），最终按 timestamp 升序、id 升序返回",
+  "export function dedupKeepLatest(",
+  "  events: readonly NormalizedEvent[]",
+  "): NormalizedEvent[] {",
+  "  // TODO: 实现去重与稳定排序",
+  "  return [...events];",
+  "}",
+  "",
+].join("\n");
+
+export const BUILTIN_TS_EX8_DEDUP_SOLUTION = [
+  'import type { NormalizedEvent } from "./types.ts";',
+  "",
+  "export function dedupKeepLatest(",
+  "  events: readonly NormalizedEvent[]",
+  "): NormalizedEvent[] {",
+  "  const latestById = new Map<string, NormalizedEvent>();",
+  "  for (const event of events) {",
+  "    const existing = latestById.get(event.id);",
+  "    if (!existing || event.timestamp >= existing.timestamp) {",
+  "      latestById.set(event.id, event);",
+  "    }",
+  "  }",
+  "  return Array.from(latestById.values()).sort((left, right) => {",
+  "    if (left.timestamp !== right.timestamp) {",
+  "      return left.timestamp - right.timestamp;",
+  "    }",
+  "    return left.id.localeCompare(right.id);",
+  "  });",
+  "}",
+  "",
+].join("\n");
+
 export function createBuiltinTsCourseFixture(): LoadedCourse {
   return {
     courseId: "ts-data-pipeline",
@@ -304,6 +447,21 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
           resultingBehavior:
             "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
         },
+        changeExplanations: [
+          {
+            id: "filter-adults-immutable",
+            title: "按 18 岁边界筛选并保持原数组不变",
+            target: {
+              file: "src/filter.ts",
+              startLine: 4,
+              endLine: 4,
+            },
+            what: "在 map 前链式调用 users.filter((user) => user.age >= 18)，只保留满 18 岁的用户后再提取 name。",
+            why: "这样把 18 岁边界显式纳入筛选，且 filter 与 map 都返回新数组，不会修改原始 users 数组。",
+            resultingBehavior:
+              "返回仅包含 age >= 18 用户 name 的新数组并保持原顺序；18 岁计为成年，空输入返回 []，原数组保持不变。",
+          },
+        ],
       },
       {
         chapterId: "ex-2",
@@ -352,6 +510,121 @@ export function createBuiltinTsCourseFixture(): LoadedCourse {
           reflectionsHtml: null,
         },
         reflectionsHtml: null,
+      },
+      {
+        chapterId: "ex-8",
+        title: "练习 8：组装端到端异步数据流水线",
+        kind: "exercise",
+        presentation: "threeStep",
+        defaultCwd: null,
+        entryFile: "src/pipeline.ts",
+        summaryHtml: "<p>串联清洗、去重、有界并发与按类目聚合。</p>",
+        blocks: [{ kind: "prose", html: "<p>编辑 <code>src/pipeline.ts</code>。</p>" }],
+        commands: [
+          {
+            id: "ex-8:cmd-1",
+            shell: "bash",
+            command: "bun test tests/ex8-pipeline.test.ts",
+            cwd: null,
+            cwdOrigin: "workspaceRoot",
+            mode: "oneshot",
+            modeOrigin: "explicit",
+            label: null,
+            port: null,
+            isSecondary: false,
+          },
+        ],
+        threeStep: {
+          step1IntroHtml: null,
+          step1CommandIds: ["ex-8:cmd-1"],
+          step2EntryFile: "src/pipeline.ts",
+          step2Html: "<p>在 <code>src/pipeline.ts</code> 中编排完整流水线。</p>",
+          step3IntroHtml: null,
+          step3Checks: [
+            {
+              id: "v1",
+              title: "端到端异步数据流水线单测全部通过",
+              kind: "testSuite",
+              required: true,
+              cwd: null,
+              command: "bun test tests/ex8-pipeline.test.ts",
+              method: null,
+              url: null,
+              timeoutSec: 5,
+            },
+          ],
+          requiresDaemon: null,
+          secondaryCommandIds: [],
+          reflectionsHtml: null,
+        },
+        reflectionsHtml: null,
+        changeExplanations: [
+          {
+            id: "pipeline-imports",
+            title: "引入各阶段处理函数以组装端到端流水线",
+            target: {
+              file: "src/pipeline.ts",
+              startLine: 1,
+              endLine: 4,
+            },
+            what: "从 aggregate、concurrency、dedup 与 normalize 模块分别导入四个纯处理函数。",
+            why: "复用前序练习各自独立验证过的阶段实现，避免在流水线入口重复编写规则。",
+            resultingBehavior:
+              "runDataPipeline 直接编排各子模块，任一子模块的清洗、去重、限流与聚合行为保持单一事实来源。",
+          },
+          {
+            id: "pipeline-stage-order",
+            title: "按固定顺序串联清洗、去重、并发补全与聚合",
+            target: {
+              file: "src/pipeline.ts",
+              startLine: 12,
+              endLine: 15,
+            },
+            what: "依次调用 normalizeEvents、dedupKeepLatest、runWithConcurrency 与 summarizeByCategory。",
+            why: "先清洗和去重可以减少无效异步 enrich 调用，再按受限并发执行后汇总类目指标。",
+            resultingBehavior:
+              "脏记录与过期重复事件在进入 enrich 前即被过滤，仅有效最新事件按并发上限限流执行，并输出准确的类目统计与 processedCount。",
+          },
+          {
+            id: "pipeline-top-category-tiebreak",
+            title: "按字典序稳定选出最高金额类目",
+            target: {
+              file: "src/pipeline.ts",
+              startLine: 17,
+              endLine: 25,
+            },
+            what: "遍历 Object.keys(categories).sort()，仅在 totalAmount 严格更大时更新 topCategory。",
+            why: "先排序再使用严格大于比较，可在金额相同时保证按类目名称字典序返回确定性结果。",
+            resultingBehavior:
+              "当流水线无有效事件时 topCategory 为 null；存在多个类目且总金额并列第一时，稳定返回字典序最靠前的类目名。",
+          },
+          {
+            id: "normalize-clean-fields",
+            title: "裁剪空白并丢弃无效 id 或类目",
+            target: {
+              file: "src/normalize.ts",
+              startLine: 6,
+              endLine: 10,
+            },
+            what: "对 id 和 category 去首尾空白并将 category 转为小写，任一为空则跳过该事件。",
+            why: "统一大小写并剔除空白脏记录，避免下游去重和按类目分组时把同一类目拆散。",
+            resultingBehavior:
+              "空白或缺失 id/category 的原始记录不会进入后续阶段，大小写不同的同类目会归并到同一个小写键下。",
+          },
+          {
+            id: "dedup-latest-stable-sort",
+            title: "按 ID 保留最新事件并确定性排序",
+            target: {
+              file: "src/dedup.ts",
+              startLine: 6,
+              endLine: 18,
+            },
+            what: "用 Map 按 id 覆盖保留 timestamp >= 已有值的事件，最后按 timestamp 升序、id 升序输出。",
+            why: "平手使用 >= 保留靠后的最新快照，双键排序保证下游并发处理顺序可复现。",
+            resultingBehavior:
+              "相同 id 仅保留时间戳最大（平手取最后出现）的事件，返回列表按时间和 id 稳定排序。",
+          },
+        ],
       },
     ],
   };
@@ -1401,11 +1674,20 @@ export class FakeCoreClient implements CoreClient {
         const { workspaceId, chapterId } = command.payload;
         const root = this.workspaceRoot(workspaceId);
         const files = this.options.chapterSolutions?.[chapterId] ?? {};
+        const chapter = this.activeCourse()?.chapters.find(
+          (item) => item.chapterId === chapterId
+        );
         return {
           type: "workspaceComparisons",
-          payload: Object.entries(files).map(([path, proposed]) => ({
-            current: this.fileSnapshot(root, path), proposed,
-          })),
+          payload: Object.entries(files).map(([path, proposed]) => {
+            const current = this.fileSnapshot(root, path);
+            const rangeAssociations = chapter
+              ? computeComparisonRangeAssociations(chapter, current, proposed)
+              : [];
+            return rangeAssociations.length > 0
+              ? { current, proposed, rangeAssociations }
+              : { current, proposed };
+          }),
         };
       }
       case "listStarterFiles": {

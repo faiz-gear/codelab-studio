@@ -391,6 +391,7 @@ fn build_course_with_checks(
         let change_explanations = validate_change_explanations(
             raw_ch.change_explanations,
             &format!("chapters[{chapter_index}].changeExplanations"),
+            guidance.is_some(),
         )?;
         chapter_hints.push(ManifestChapterHint {
             chapter_id,
@@ -667,8 +668,12 @@ fn validate_guidance(
 fn validate_change_explanations(
     raw_items: Vec<RawChangeExplanation>,
     prefix: &str,
+    has_guidance: bool,
 ) -> Result<Vec<ChangeExplanation>, DomainError> {
     let mut ids = HashSet::new();
+    if has_guidance {
+        ids.insert("guidance".to_string());
+    }
     let mut out = Vec::with_capacity(raw_items.len());
     for (index, raw) in raw_items.into_iter().enumerate() {
         let item_prefix = format!("{prefix}[{index}]");

@@ -14,6 +14,12 @@ import {
 import {
   BUILTIN_TS_EX1_SOLUTION,
   BUILTIN_TS_EX1_STARTER,
+  BUILTIN_TS_EX8_DEDUP_SOLUTION,
+  BUILTIN_TS_EX8_DEDUP_STARTER,
+  BUILTIN_TS_EX8_NORMALIZE_SOLUTION,
+  BUILTIN_TS_EX8_NORMALIZE_STARTER,
+  BUILTIN_TS_EX8_PIPELINE_SOLUTION,
+  BUILTIN_TS_EX8_PIPELINE_STARTER,
   FakeCoreClient,
 } from "../fakeCoreClient";
 
@@ -191,12 +197,19 @@ const client = new BrowserCoreClient({
   chapterSolutions: {
     "ex-0": { "main.go": "package main\n// reference implementation\n" },
     "ex-1": { "src/filter.ts": BUILTIN_TS_EX1_SOLUTION },
+    "ex-8": {
+      "src/pipeline.ts": BUILTIN_TS_EX8_PIPELINE_SOLUTION,
+      "src/normalize.ts": BUILTIN_TS_EX8_NORMALIZE_SOLUTION,
+      "src/dedup.ts": BUILTIN_TS_EX8_DEDUP_SOLUTION,
+    },
   },
 });
 client.writeDiskFile(root, "main.go", "package main\n");
 client.writeDiskFile(root, "other.go", "package second\n");
 client.writeDiskFile(root, "src/filter.ts", BUILTIN_TS_EX1_STARTER);
-client.writeDiskFile(root, "src/normalize.ts", "export function normalizeEvents() { return []; }\n");
+client.writeDiskFile(root, "src/normalize.ts", BUILTIN_TS_EX8_NORMALIZE_STARTER);
+client.writeDiskFile(root, "src/dedup.ts", BUILTIN_TS_EX8_DEDUP_STARTER);
+client.writeDiskFile(root, "src/pipeline.ts", BUILTIN_TS_EX8_PIPELINE_STARTER);
 
 window.workspaceSmoke = {
   setCheckProgress(progress) { client.emitEvent({type:"progressUpdated",payload:progress}); },

@@ -57,6 +57,7 @@ export function WorkspaceEditor({
   hideChrome = false,
   extraControls,
   editorOverlay,
+  sidePanel,
   fallbackTextareaRef,
   onEditorReady,
   onSelectionChange,
@@ -77,6 +78,7 @@ export function WorkspaceEditor({
   hideChrome?: boolean;
   extraControls?: ReactNode;
   editorOverlay?: ReactNode;
+  sidePanel?: ReactNode;
   fallbackTextareaRef?: RefObject<HTMLTextAreaElement | null>;
   onEditorReady?: (editor: MonacoApi.editor.IStandaloneCodeEditor | null) => void;
   onSelectionChange?: (selection: ActiveSelection | null) => void;
@@ -488,6 +490,7 @@ export function WorkspaceEditor({
             )}
           </div>}
         </div>
+        {sidePanel}
       </div>
 
       {closingFile && (

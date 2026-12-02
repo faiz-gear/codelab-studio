@@ -125,14 +125,24 @@ fn builtin_ts_exercise_1_opts_into_guidance_and_associates_reference_solution_ra
         .expect("src/filter.ts comparison");
     assert_eq!(
         filter_cmp.range_associations,
-        vec![ReferenceRangeAssociation {
-            id: "guidance".into(),
-            reference_start_line: 4,
-            reference_end_line: 4,
-            workspace_start_line: 5,
-            workspace_end_line: 6,
-            overlaps_diff: true,
-        }]
+        vec![
+            ReferenceRangeAssociation {
+                id: "guidance".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 5,
+                workspace_end_line: 6,
+                overlaps_diff: true,
+            },
+            ReferenceRangeAssociation {
+                id: "filter-adults-immutable".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 5,
+                workspace_end_line: 6,
+                overlaps_diff: true,
+            },
+        ]
     );
 
     // Learner writes the passing filter while keeping Starter comments: line 4 of Reference Solution now matches Workspace line 6 without diff overlap
@@ -160,14 +170,24 @@ fn builtin_ts_exercise_1_opts_into_guidance_and_associates_reference_solution_ra
     let matched_comparisons = preview_solution(&app, workspace_id, "ex-1");
     assert_eq!(
         matched_comparisons[0].range_associations,
-        vec![ReferenceRangeAssociation {
-            id: "guidance".into(),
-            reference_start_line: 4,
-            reference_end_line: 4,
-            workspace_start_line: 6,
-            workspace_end_line: 6,
-            overlaps_diff: false,
-        }]
+        vec![
+            ReferenceRangeAssociation {
+                id: "guidance".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 6,
+                workspace_end_line: 6,
+                overlaps_diff: false,
+            },
+            ReferenceRangeAssociation {
+                id: "filter-adults-immutable".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 6,
+                workspace_end_line: 6,
+                overlaps_diff: false,
+            },
+        ]
     );
 
     // Applying Reference Solution aligns line 4 directly to line 4 with overlaps_diff = false
@@ -184,14 +204,24 @@ fn builtin_ts_exercise_1_opts_into_guidance_and_associates_reference_solution_ra
     let applied_comparisons = preview_solution(&app, workspace_id, "ex-1");
     assert_eq!(
         applied_comparisons[0].range_associations,
-        vec![ReferenceRangeAssociation {
-            id: "guidance".into(),
-            reference_start_line: 4,
-            reference_end_line: 4,
-            workspace_start_line: 4,
-            workspace_end_line: 4,
-            overlaps_diff: false,
-        }]
+        vec![
+            ReferenceRangeAssociation {
+                id: "guidance".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 4,
+                workspace_end_line: 4,
+                overlaps_diff: false,
+            },
+            ReferenceRangeAssociation {
+                id: "filter-adults-immutable".into(),
+                reference_start_line: 4,
+                reference_end_line: 4,
+                workspace_start_line: 4,
+                workspace_end_line: 4,
+                overlaps_diff: false,
+            },
+        ]
     );
 
     // Unguided Exercise 2 has no range associations
@@ -441,6 +471,11 @@ fn rejects_invalid_guidance_paths_line_ranges_empty_fields_and_duplicate_explana
         (
             "duplicate change explanation id",
             r#""changeExplanations":[{"id":"dup","title":"One","target":{"file":"src/a.ts","startLine":1,"endLine":1},"what":"W","why":"Y","resultingBehavior":"R"},{"id":"dup","title":"Two","target":{"file":"src/a.ts","startLine":2,"endLine":2},"what":"W2","why":"Y2","resultingBehavior":"R2"}]"#,
+            "DUPLICATE_ID",
+        ),
+        (
+            "change explanation id colliding with guidance",
+            r#""guidance":{"objective":"Obj","instruction":"Do it","target":{"file":"src/a.ts","startLine":1,"endLine":1},"what":"W","why":"Y"},"changeExplanations":[{"id":"guidance","title":"Reserved","target":{"file":"src/a.ts","startLine":1,"endLine":1},"what":"W","why":"Y","resultingBehavior":"R"}]"#,
             "DUPLICATE_ID",
         ),
     ];
@@ -726,4 +761,225 @@ fn multiline_reference_range_unions_overlapping_hunks_with_unchanged_target_line
             overlaps_diff: true,
         }]
     );
+}
+
+#[test]
+fn builtin_ts_exercise_8_exposes_multifile_change_explanations_and_tracks_partial_resolution() {
+    let temp = TempDir::new().unwrap();
+    let app = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .unwrap();
+
+    let course = open_course(
+        &app,
+        OpenCourseRequest::Builtin {
+            course_id: "ts-data-pipeline".into(),
+        },
+    );
+
+    // Intermediate unguided exercises ex-2..=ex-7 carry neither guidance nor change explanations
+    for index in 2..=7 {
+        let id = format!("ex-{index}");
+        let chapter = course
+            .chapters
+            .iter()
+            .find(|chapter| chapter.chapter_id == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert!(chapter.guidance.is_none(), "{id} should remain unguided");
+        assert!(
+            chapter.change_explanations.is_empty(),
+            "{id} should have no change explanations"
+        );
+    }
+
+    let ex8 = course
+        .chapters
+        .iter()
+        .find(|chapter| chapter.chapter_id == "ex-8")
+        .expect("ts ex-8");
+    assert!(ex8.guidance.is_none(), "ex-8 remains an unguided Exercise");
+    assert_eq!(ex8.change_explanations.len(), 5);
+    assert!(
+        ex8.change_explanations
+            .iter()
+            .all(|item| !item.title.is_empty()
+                && !item.what.is_empty()
+                && !item.why.is_empty()
+                && !item.resulting_behavior.is_empty())
+    );
+
+    let ws = temp.path().join("workspace");
+    fs::create_dir(&ws).unwrap();
+    let ws_id = bind_workspace(&app, &ws);
+
+    let starter_comparisons = preview_solution(&app, ws_id, "ex-8");
+    let pipeline = starter_comparisons
+        .iter()
+        .find(|cmp| cmp.current.path == "src/pipeline.ts")
+        .expect("src/pipeline.ts comparison");
+    let normalize = starter_comparisons
+        .iter()
+        .find(|cmp| cmp.current.path == "src/normalize.ts")
+        .expect("src/normalize.ts comparison");
+    let dedup = starter_comparisons
+        .iter()
+        .find(|cmp| cmp.current.path == "src/dedup.ts")
+        .expect("src/dedup.ts comparison");
+
+    assert_eq!(pipeline.range_associations.len(), 3);
+    assert!(
+        pipeline
+            .range_associations
+            .iter()
+            .all(|assoc| assoc.overlaps_diff),
+        "all starter pipeline notes should overlap diff: {:?}",
+        pipeline.range_associations
+    );
+    assert_eq!(pipeline.range_associations[0].id, "pipeline-imports");
+    assert_eq!(pipeline.range_associations[0].workspace_start_line, 1);
+    assert_eq!(normalize.range_associations.len(), 1);
+    assert!(normalize.range_associations[0].overlaps_diff);
+    assert_eq!(dedup.range_associations.len(), 1);
+    assert!(dedup.range_associations[0].overlaps_diff);
+
+    // Apply Reference Solution only to src/dedup.ts -> dedup association stops overlapping while pipeline & normalize remain active
+    app.execute(AppCommand::ApplyWorkspaceComparison(WorkspaceFileWrite {
+        target: WorkspacePath {
+            workspace_id: ws_id,
+            path: "src/dedup.ts".into(),
+        },
+        text: dedup.proposed.clone(),
+        expected_revision: dedup.current.revision.clone(),
+    }))
+    .unwrap();
+
+    let after_dedup = preview_solution(&app, ws_id, "ex-8");
+    let dedup_after = after_dedup
+        .iter()
+        .find(|cmp| cmp.current.path == "src/dedup.ts")
+        .unwrap();
+    assert!(!dedup_after.range_associations[0].overlaps_diff);
+    let pipeline_after = after_dedup
+        .iter()
+        .find(|cmp| cmp.current.path == "src/pipeline.ts")
+        .unwrap();
+    assert!(
+        pipeline_after
+            .range_associations
+            .iter()
+            .all(|a| a.overlaps_diff)
+    );
+}
+
+#[test]
+fn missing_reference_solution_or_missing_solution_file_leaves_exercise_unimpaired() {
+    let pack = TempDir::new().unwrap();
+    let root = pack.path();
+    fs::write(
+        root.join("codelab.json"),
+        r#"{
+  "schemaVersion": "1.0",
+  "courseId": "partial-explanations",
+  "title": "Partial Explanations Pack",
+  "language": "ts",
+  "chapters": [
+    {
+      "chapterId": "ex-1",
+      "kind": "exercise",
+      "match": { "anchor": "ex-1" },
+      "entryFile": "src/a.ts",
+      "changeExplanations": [
+        {
+          "id": "existing-solution-note",
+          "title": "Present solution file note",
+          "target": { "file": "src/a.ts", "startLine": 1, "endLine": 1 },
+          "what": "Export value 2.",
+          "why": "Matches test expectation.",
+          "resultingBehavior": "Exports 2."
+        },
+        {
+          "id": "missing-solution-file-note",
+          "title": "Absent from solution snapshot",
+          "target": { "file": "src/unreferenced.ts", "startLine": 1, "endLine": 1 },
+          "what": "Ignored because no Reference Solution file exists.",
+          "why": "Graceful tolerance.",
+          "resultingBehavior": "Not shown as a current change."
+        }
+      ]
+    },
+    {
+      "chapterId": "ex-2",
+      "kind": "exercise",
+      "match": { "anchor": "ex-2" },
+      "entryFile": "src/a.ts",
+      "changeExplanations": [
+        {
+          "id": "no-solution-dir-note",
+          "title": "Chapter has no Reference Solution",
+          "target": { "file": "src/a.ts", "startLine": 1, "endLine": 1 },
+          "what": "No snapshot exists.",
+          "why": "Should not fail loading or previewing.",
+          "resultingBehavior": "No current change shown."
+        }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("README.md"),
+        "# Partial Explanations\n\n## Ex 1 {#ex-1}\n\nEdit `src/a.ts`.\n\n## Ex 2 {#ex-2}\n\nNo reference solution.\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("starter/src")).unwrap();
+    fs::write(root.join("starter/src/a.ts"), "export const value = 1;\n").unwrap();
+    fs::write(
+        root.join("starter/src/unreferenced.ts"),
+        "export const extra = 1;\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("solutions/ex-1/src")).unwrap();
+    fs::write(
+        root.join("solutions/ex-1/src/a.ts"),
+        "export const value = 2;\n",
+    )
+    .unwrap();
+
+    let temp = TempDir::new().unwrap();
+    let app = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .unwrap();
+    app.execute(AppCommand::GrantTrust(TrustSource {
+        source_kind: TrustSourceKind::LocalPath,
+        source: root.to_str().unwrap().into(),
+    }))
+    .unwrap();
+    open_course(
+        &app,
+        OpenCourseRequest::LocalPack {
+            path: root.to_str().unwrap().into(),
+        },
+    );
+
+    let ws = temp.path().join("workspace");
+    fs::create_dir(&ws).unwrap();
+    let ws_id = bind_workspace(&app, &ws);
+
+    // ex-1 only associates src/a.ts; src/unreferenced.ts has no Reference Solution file and is silently omitted
+    let ex1_cmp = preview_solution(&app, ws_id, "ex-1");
+    assert_eq!(ex1_cmp.len(), 1);
+    assert_eq!(ex1_cmp[0].current.path, "src/a.ts");
+    assert_eq!(ex1_cmp[0].range_associations.len(), 1);
+    assert_eq!(
+        ex1_cmp[0].range_associations[0].id,
+        "existing-solution-note"
+    );
+    assert!(ex1_cmp[0].range_associations[0].overlaps_diff);
+
+    // ex-2 has no Reference Solution snapshot at all; preview returns empty vec cleanly without error
+    let ex2_cmp = preview_solution(&app, ws_id, "ex-2");
+    assert!(ex2_cmp.is_empty());
 }
