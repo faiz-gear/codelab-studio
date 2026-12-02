@@ -310,3 +310,227 @@ test("honors prefers-reduced-motion and adapts cleanly on narrow desktop viewpor
   }
   expect(pageErrors).toEqual([]);
 });
+
+async function measurePinnedLine10Geometry(page: Page, popoverTestId: string) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  return page.evaluate((testId) => {
+    const popover = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    if (!popover) return null;
+    const popoverRect = popover.getBoundingClientRect();
+    const lines = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".workspace-text-editor .monaco-editor .view-lines .view-line"
+      )
+    ).map((el) => ({
+      text: (el.textContent ?? "").replace(/\u00a0/g, " ").trim(),
+      rect: el.getBoundingClientRect(),
+    }));
+    const anchorLine = lines.find((line) => line.text.includes("void raw;"));
+    const nextLine = lines.find((line) => line.text.includes("void limit;"));
+    const viewZones = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".workspace-text-editor .monaco-editor .view-zones > div"
+      )
+    );
+    const maxViewZoneHeight = viewZones.reduce(
+      (max, zone) => Math.max(max, zone.getBoundingClientRect().height),
+      0
+    );
+    const linesBelow = anchorLine
+      ? lines.filter((line) => line.rect.top > anchorLine.rect.top + 4)
+      : [];
+    const firstLineBelowTop =
+      linesBelow.length > 0 ? Math.min(...linesBelow.map((line) => line.rect.top)) : null;
+    const overlapPx =
+      firstLineBelowTop !== null ? popoverRect.bottom - firstLineBelowTop : null;
+    return {
+      popoverHeight: popoverRect.height,
+      popoverLeft: popoverRect.left,
+      popoverRight: popoverRect.right,
+      popoverTop: popoverRect.top,
+      popoverBottom: popoverRect.bottom,
+      maxViewZoneHeight,
+      nextLineTop: nextLine?.rect.top ?? null,
+      firstLineBelowTop,
+      overlapPx,
+    };
+  }, popoverTestId);
+}
+
+test("preserves Monaco ViewZone height with zero overlap when switching directly between pinned markers on shared line 10", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  const cases = [
+    {
+      width: 1440,
+      height: 900,
+      sequence: [
+        "pipeline-stage-order",
+        "pipeline-top-category-tiebreak",
+        "pipeline-stage-order",
+      ] as const,
+    },
+    {
+      width: 1024,
+      height: 720,
+      sequence: [
+        "pipeline-top-category-tiebreak",
+        "pipeline-stage-order",
+        "pipeline-top-category-tiebreak",
+      ] as const,
+    },
+  ];
+
+  for (const { width, height, sequence } of cases) {
+    await page.setViewportSize({ width, height });
+    await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+
+    // Open src/pipeline.ts via Explain changes index, then close index so shared line 10 is unobstructed
+    await page.getByTestId("explain-changes-toggle").click();
+    const index = page.getByTestId("explain-changes-index");
+    await expect(index).toBeVisible();
+    await index.getByTestId("explain-change-item-pipeline-stage-order").click();
+    await expect(page.getByRole("textbox", { name: "Edit src/pipeline.ts" })).toBeAttached();
+    await index.getByTestId("explain-changes-close").click();
+    await expect(index).toHaveCount(0);
+
+    for (let i = 0; i < sequence.length; i += 1) {
+      const currentId = sequence[i];
+      const siblingId =
+        currentId === "pipeline-stage-order"
+          ? "pipeline-top-category-tiebreak"
+          : "pipeline-stage-order";
+
+      const currentMarker = page.getByTestId(`change-note-marker-${currentId}`);
+      const siblingMarker = page.getByTestId(`change-note-marker-${siblingId}`);
+      await currentMarker.click();
+
+      await expect(currentMarker).toHaveAttribute("aria-pressed", "true");
+      await expect(currentMarker).toHaveAttribute("aria-expanded", "true");
+      await expect(siblingMarker).toHaveAttribute("aria-pressed", "false");
+      await expect(siblingMarker).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByTestId(`change-note-popover-${currentId}`)).toBeVisible();
+      await expect(page.getByTestId(`change-note-popover-${siblingId}`)).toHaveCount(0);
+
+      const geometry = await measurePinnedLine10Geometry(
+        page,
+        `change-note-popover-${currentId}`
+      );
+      expect(geometry).not.toBeNull();
+      expect(geometry!.popoverHeight).toBeGreaterThan(100);
+      expect(geometry!.maxViewZoneHeight).toBeGreaterThanOrEqual(geometry!.popoverHeight);
+      expect(geometry!.firstLineBelowTop).not.toBeNull();
+      expect(geometry!.overlapPx!).toBeLessThanOrEqual(0);
+      expect(geometry!.popoverLeft).toBeGreaterThanOrEqual(0);
+      expect(geometry!.popoverRight).toBeLessThanOrEqual(width);
+      expect(geometry!.popoverTop).toBeGreaterThanOrEqual(0);
+      expect(geometry!.popoverBottom).toBeLessThanOrEqual(height);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-change-note-popover="true"]')).toHaveCount(0);
+  }
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("replaces a pinned inline note when navigating via Focus inline note or Alt+Shift+N, and moves focus into already-open Explain changes on Resulting behavior", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+
+  const toggle = page.getByTestId("explain-changes-toggle");
+  await toggle.click();
+  const index = page.getByTestId("explain-changes-index");
+  await expect(index).toBeVisible();
+
+  await index.getByTestId("explain-change-item-pipeline-imports").click();
+  const pipelineEditorInput = page.getByRole("textbox", { name: "Edit src/pipeline.ts" });
+  await expect(pipelineEditorInput).toBeAttached();
+
+  const importsMarker = page.getByTestId("change-note-marker-pipeline-imports");
+  const stageMarker = page.getByTestId("change-note-marker-pipeline-stage-order");
+  const importsPopover = page.getByTestId("change-note-popover-pipeline-imports");
+  const stagePopover = page.getByTestId("change-note-popover-pipeline-stage-order");
+
+  // 1. With pipeline-imports pinned, Focus inline note from Explain changes opens pipeline-stage-order
+  await importsMarker.click();
+  await expect(importsMarker).toHaveAttribute("aria-pressed", "true");
+  await expect(importsMarker).toHaveAttribute("aria-expanded", "true");
+  await expect(importsPopover).toBeVisible();
+
+  await index.getByTestId("explain-change-item-pipeline-stage-order").click();
+  await index.getByTestId("explain-changes-focus-inline").click();
+  await expect(stageMarker).toBeFocused();
+  await expect(stageMarker).toHaveAttribute("aria-expanded", "true");
+  await expect(stagePopover).toBeVisible();
+  await expect(importsMarker).toHaveAttribute("aria-expanded", "false");
+  await expect(importsMarker).toHaveAttribute("aria-pressed", "false");
+  await expect(importsPopover).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(stagePopover).toHaveCount(0);
+  await expect(pipelineEditorInput).toBeFocused();
+
+  // 2. With pipeline-imports pinned, moving cursor to line 10 and pressing Alt+Shift+N opens pipeline-stage-order
+  await importsMarker.click();
+  await expect(importsMarker).toHaveAttribute("aria-pressed", "true");
+  await expect(importsPopover).toBeVisible();
+
+  const line10 = page
+    .locator(".workspace-text-editor .monaco-editor .view-lines .view-line")
+    .filter({ hasText: "void raw;" })
+    .first();
+  await line10.click({ position: { x: 16, y: 8 } });
+  await expect(pipelineEditorInput).toBeFocused();
+  await expect(importsPopover).toBeVisible();
+
+  await page.keyboard.press("Alt+Shift+KeyN");
+  await expect(stageMarker).toBeFocused();
+  await expect(stageMarker).toHaveAttribute("aria-expanded", "true");
+  await expect(stagePopover).toBeVisible();
+  await expect(importsMarker).toHaveAttribute("aria-expanded", "false");
+  await expect(importsMarker).toHaveAttribute("aria-pressed", "false");
+  await expect(importsPopover).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(stagePopover).toHaveCount(0);
+  await expect(pipelineEditorInput).toBeFocused();
+
+  // 3. With Explain changes already open, clicking Resulting behavior moves focus into the index and Escape closes it
+  await expect(index).toBeVisible();
+  await importsMarker.click();
+  await expect(importsPopover).toBeVisible();
+  await page.getByTestId("change-note-open-index-pipeline-imports").click();
+  await expect(importsPopover).toHaveCount(0);
+  await expect(index).toBeVisible();
+  await expect(index.getByTestId("explain-change-item-pipeline-imports")).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await expect(index.getByTestId("explain-change-item-pipeline-imports")).toBeFocused();
+
+  const focusInsideIndex = await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>(".change-explanation-index");
+    return Boolean(panel && panel.contains(document.activeElement));
+  });
+  expect(focusInsideIndex).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(index).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+
+  expect(pageErrors).toEqual([]);
+});

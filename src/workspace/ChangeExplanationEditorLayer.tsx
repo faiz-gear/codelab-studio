@@ -56,6 +56,14 @@ function findVerticalClipBounds(node: HTMLElement): {
   return { top, bottom };
 }
 
+function measurePinnedCardZoneHeight(card: HTMLElement): number {
+  const cardHeight = Math.max(
+    card.offsetHeight,
+    Math.ceil(card.getBoundingClientRect().height)
+  );
+  return cardHeight > 0 ? cardHeight + 16 : 0;
+}
+
 interface LineWidgetGroupProps {
   editor: monaco.editor.ICodeEditor;
   path: string;
@@ -95,12 +103,17 @@ function ChangeExplanationLineWidget({
     return node;
   });
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const viewZoneRef = useRef<{
+    id: string;
+    zone: monaco.editor.IViewZone;
+  } | null>(null);
   const idPrefix = useId();
   const t = messages.changeExplanations;
 
   const activeEntry = entries.find((item) => item.explanation.id === shownId) ?? null;
   const isPinnedOnLine =
     activeEntry !== null && pinnedId === activeEntry.explanation.id;
+  const pinnedEntryId = isPinnedOnLine ? activeEntry.explanation.id : null;
 
   useEffect(() => {
     registerHost(anchorLine, host);
@@ -244,13 +257,36 @@ function ChangeExplanationLineWidget({
     const zone: monaco.editor.IViewZone = {
       afterLineNumber: line,
       domNode: spacer,
-      heightInPx: card.offsetHeight + 16,
+      heightInPx: measurePinnedCardZoneHeight(card) || card.offsetHeight + 16,
       suppressMouseDown: true,
     };
     let zoneId = "";
     editor.changeViewZones((accessor) => {
       zoneId = accessor.addZone(zone);
     });
+    viewZoneRef.current = { id: zoneId, zone };
+    return () => {
+      viewZoneRef.current = null;
+      editor.changeViewZones((accessor) => accessor.removeZone(zoneId));
+    };
+  }, [anchorLine, editor, isPinnedOnLine]);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    const activeZone = viewZoneRef.current;
+    if (!pinnedEntryId || !card || !activeZone) return;
+
+    const syncZoneHeight = () => {
+      if (!card.isConnected || viewZoneRef.current !== activeZone) return;
+      const nextHeight = measurePinnedCardZoneHeight(card);
+      if (nextHeight > 0 && activeZone.zone.heightInPx !== nextHeight) {
+        activeZone.zone.heightInPx = nextHeight;
+        editor.changeViewZones((accessor) => accessor.layoutZone(activeZone.id));
+      }
+    };
+
+    syncZoneHeight();
+
     const viewport = editor.getDomNode()?.getBoundingClientRect();
     if (viewport) {
       const overflow = card.getBoundingClientRect().bottom + 12 - viewport.bottom;
@@ -258,16 +294,16 @@ function ChangeExplanationLineWidget({
         editor.setScrollTop(editor.getScrollTop() + overflow);
       }
     }
-    const observer = new ResizeObserver(() => {
-      zone.heightInPx = card.offsetHeight + 16;
-      editor.changeViewZones((accessor) => accessor.layoutZone(zoneId));
-    });
-    observer.observe(card);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(syncZoneHeight);
+      observer.observe(card);
+    }
     return () => {
-      observer.disconnect();
-      editor.changeViewZones((accessor) => accessor.removeZone(zoneId));
+      observer?.disconnect();
     };
-  }, [anchorLine, editor, isPinnedOnLine]);
+  }, [anchorLine, editor, pinnedEntryId]);
 
   const showMultiple = entries.length > 1;
 
@@ -522,15 +558,23 @@ export function ChangeExplanationEditorLayer({
         editor.setPosition({ lineNumber: anchor, column });
         editor.focus();
       } else if (navRequest.mode === "focusInline") {
+        setHoveredId(null);
         if (navRequest.coveredByGuided) {
+          setPinnedId(null);
+          setFocusedId(null);
           document
             .querySelector<HTMLButtonElement>('[data-testid="guided-note-marker"]')
             ?.focus({ preventScroll: true });
         } else {
+          setPinnedId((previous) =>
+            previous === navRequest.entryId ? previous : null
+          );
           const button = markerRefs.current.get(navRequest.entryId);
           if (button) {
+            setFocusedId(navRequest.entryId);
             button.focus({ preventScroll: true });
           } else {
+            setFocusedId(null);
             editor.focus();
           }
         }
@@ -592,6 +636,11 @@ export function ChangeExplanationEditorLayer({
         if (!button) return;
         event.preventDefault();
         event.stopPropagation();
+        setPinnedId((previous) =>
+          previous === target.explanation.id ? previous : null
+        );
+        setHoveredId(null);
+        setFocusedId(target.explanation.id);
         onSelectEntry(target.explanation.id);
         editor.revealLinesInCenterIfOutsideViewport(
           target.startLine,
