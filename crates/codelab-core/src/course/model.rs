@@ -93,6 +93,8 @@ pub struct CommandBlock {
     pub label: Option<String>,
     pub port: Option<u16>,
     pub is_secondary: bool,
+    #[serde(skip)]
+    pub(crate) canonical_cwd_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

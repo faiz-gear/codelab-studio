@@ -15,6 +15,7 @@ import {
   courseSourceLocation,
   type CourseDraft,
   type CourseLanguage,
+  type DraftPreview,
   type TrustSource,
   openRequestFromSource,
   type CourseSourceChangedEvent,
@@ -120,10 +121,24 @@ export function App({ client }: AppProps) {
   const nextToastId = useRef(1);
   const localeRef = useRef(settings.locale);
   const activeCourseRef = useRef<LoadedCourse | null>(null);
+  const trialRef = useRef(false);
+  const setTrialMode = useCallback((next: boolean) => {
+    trialRef.current = next;
+    setTrial(next);
+  }, []);
 
   useEffect(() => {
     localeRef.current = settings.locale;
   }, [settings.locale]);
+
+  const handleDraftPreviewChange = useCallback(
+    (draftId: number, preview: DraftPreview) => {
+      setDraft((current) =>
+        current?.id === draftId ? { ...current, preview } : current
+      );
+    },
+    []
+  );
 
   const pushToast = useCallback((text: string, tone: ToastTone = "info") => {
     const id = nextToastId.current++;
@@ -220,6 +235,16 @@ export function App({ client }: AppProps) {
                   ? currentId
                   : pickInitialChapterId(loaded)
               );
+              if (trialRef.current) {
+                setDraft((currentDraft) =>
+                  currentDraft
+                    ? {
+                        ...currentDraft,
+                        preview: { course: { ...loaded, trusted: false }, diagnostics: [] },
+                      }
+                    : currentDraft
+                );
+              }
               if (!loaded.isBuiltin) {
                 const summary = toCourseSummary(loaded);
                 const key = courseSourceKey(summary.source);
@@ -472,7 +497,7 @@ export function App({ client }: AppProps) {
         applyLoadedCourse(loaded);
         if (trial) applyBoundWorkspace(null);
         setDraft(null);
-        setTrial(false);
+        setTrialMode(false);
         setFocusMode(false);
         if (fromImportModal) setImportMode(null);
       } catch (error) {
@@ -513,7 +538,7 @@ export function App({ client }: AppProps) {
       applyLoadedCourse(opened.course);
       applyBoundWorkspace(opened.workspace);
       setDraft(null);
-      setTrial(false);
+      setTrialMode(false);
       setResumePath(opened.workspace ? null : path);
       setFocusMode(false);
     });
@@ -546,7 +571,7 @@ export function App({ client }: AppProps) {
       activeCourseRef.current = null;
       applyBoundWorkspace(null);
       setActiveCourse(null);
-      setTrial(false);
+      setTrialMode(false);
       setDraft(null);
       setResumePath(null);
       setActiveChapterId("");
@@ -579,7 +604,7 @@ export function App({ client }: AppProps) {
       try {
         const response = await client.dispatch(command);
         setDraft(expectResponse(response, "courseDraft").payload);
-        setTrial(false);
+        setTrialMode(false);
         activeCourseRef.current = null;
         setActiveCourse(null);
         applyBoundWorkspace(null);
@@ -603,7 +628,7 @@ export function App({ client }: AppProps) {
     const opened = expectResponse(response, "trialWorkspaceOpened").payload;
     applyLoadedCourse(opened.course, false);
     applyBoundWorkspace(opened.workspace);
-    setTrial(true);
+    setTrialMode(true);
     setFocusMode(false);
     setDraft((current) => current?.id === id ? {
       ...current, preview: { course: { ...opened.course, trusted: false }, diagnostics: [] },
@@ -623,11 +648,22 @@ export function App({ client }: AppProps) {
 
   function handleReturnToDraft() {
     return navigation.navigate(async () => {
+      const trialCourse = activeCourseRef.current;
       await closeActiveCourse(client);
+      if (trialCourse) {
+        setDraft((current) =>
+          current
+            ? {
+                ...current,
+                preview: { course: { ...trialCourse, trusted: false }, diagnostics: [] },
+              }
+            : current
+        );
+      }
       activeCourseRef.current = null;
       setActiveCourse(null);
       applyBoundWorkspace(null);
-      setTrial(false);
+      setTrialMode(false);
       setFocusMode(false);
     });
   }
@@ -711,6 +747,7 @@ export function App({ client }: AppProps) {
           <DraftWorkbench key={draft.id} draft={draft} client={client} settings={settings}
             messages={messages} switching={navigation.switching} focusMode={focusMode}
             onToggleFocusMode={() => setFocusMode((prev) => !prev)} onGuard={setDraftGuard}
+            onPreviewChange={handleDraftPreviewChange}
             onTrial={() => navigation.navigate(() => startTrial(draft.id), false)} onCopyCommand={(text) => void handleCopyCommand(text)} />
         ) : activeCourse ? (
           <CourseWorkbench

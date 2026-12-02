@@ -1,11 +1,13 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
+use crate::course::leading_command_token;
 use crate::execution::{CommandLaunch, Directory, model::CommandCwdOverrides};
 use crate::filesystem::open_dir_at;
 use crate::storage::JsonStore;
-use crate::{CommandBlock, DomainError, ErrorCode, LoadedCourse};
+use crate::{Chapter, CommandBlock, DomainError, ErrorCode, LoadedCourse};
 
 use super::paths::{WorkspacePaths, relative_path, wire_path};
 
@@ -127,6 +129,9 @@ fn invalid_cwd(raw: &str) -> DomainError {
 }
 
 fn key(course: &LoadedCourse, block: &CommandBlock) -> String {
+    if let Some(canonical) = &block.canonical_cwd_key {
+        return canonical.clone();
+    }
     // Command ids are positional. Use content and the occurrence within its
     // Chapter so inserting an unrelated block cannot redirect an override.
     let (chapter_id, _) = block.id.rsplit_once(":cmd-").unwrap_or((&block.id, ""));
@@ -142,9 +147,106 @@ fn key(course: &LoadedCourse, block: &CommandBlock) -> String {
                 .filter(|item| item.command == block.command && item.shell == block.shell)
                 .count()
         });
+    hash_key(chapter_id, block, ordinal)
+}
+
+fn hash_key(chapter_id: &str, block: &CommandBlock, ordinal: usize) -> String {
     let mut hash = Sha256::new();
     hash.update(block.shell.as_bytes());
     hash.update([0]);
     hash.update(block.command.as_bytes());
     format!("{chapter_id}:{:x}:{ordinal}", hash.finalize())
+}
+
+fn chapter_content_keys(chapter: &Chapter) -> Vec<String> {
+    chapter
+        .commands
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
+            let ordinal = chapter.commands[..index]
+                .iter()
+                .filter(|item| item.command == block.command && item.shell == block.shell)
+                .count();
+            hash_key(&chapter.chapter_id, block, ordinal)
+        })
+        .collect()
+}
+
+/// Align localized command blocks with their base-locale counterparts so
+/// workspace `CommandCwdOverride` entries persist across locale switches even
+/// when command payloads or comments are localized.
+pub(crate) fn align_localized_command_keys(
+    localized_chapters: &mut [Chapter],
+    base_chapters: &[Chapter],
+) {
+    let base_by_id: HashMap<&str, &Chapter> = base_chapters
+        .iter()
+        .map(|chapter| (chapter.chapter_id.as_str(), chapter))
+        .collect();
+
+    for loc_chapter in localized_chapters {
+        let Some(base_chapter) = base_by_id.get(loc_chapter.chapter_id.as_str()).copied() else {
+            continue;
+        };
+        let base_cmds = &base_chapter.commands;
+        let loc_cmds = &mut loc_chapter.commands;
+        if base_cmds.is_empty() || loc_cmds.is_empty() {
+            continue;
+        }
+        let base_keys = chapter_content_keys(base_chapter);
+        let mut base_used = vec![false; base_cmds.len()];
+        let mut loc_matched = vec![false; loc_cmds.len()];
+
+        // Pass 1: exact (shell, command) matches in order.
+        for (loc_idx, loc_cmd) in loc_cmds.iter_mut().enumerate() {
+            if let Some(base_idx) = base_cmds.iter().enumerate().position(|(idx, base_cmd)| {
+                !base_used[idx]
+                    && base_cmd.shell == loc_cmd.shell
+                    && base_cmd.command == loc_cmd.command
+            }) {
+                loc_cmd.canonical_cwd_key = Some(base_keys[base_idx].clone());
+                base_used[base_idx] = true;
+                loc_matched[loc_idx] = true;
+            }
+        }
+
+        // Pass 2: same-position matches for chapters with matching command counts.
+        if base_cmds.len() == loc_cmds.len() {
+            for idx in 0..loc_cmds.len() {
+                if !loc_matched[idx]
+                    && !base_used[idx]
+                    && base_cmds[idx].mode == loc_cmds[idx].mode
+                    && base_cmds[idx].is_secondary == loc_cmds[idx].is_secondary
+                    && leading_command_token(&base_cmds[idx].command)
+                        == leading_command_token(&loc_cmds[idx].command)
+                {
+                    loc_cmds[idx].canonical_cwd_key = Some(base_keys[idx].clone());
+                    base_used[idx] = true;
+                    loc_matched[idx] = true;
+                }
+            }
+        }
+
+        // Pass 3: asymmetric chapters — pair remaining commands that share the same
+        // mode, secondary role, and leading executable token (e.g. localized curl payloads).
+        for (loc_idx, loc_cmd) in loc_cmds.iter_mut().enumerate() {
+            if loc_matched[loc_idx] {
+                continue;
+            }
+            let Some(loc_token) = leading_command_token(&loc_cmd.command) else {
+                continue;
+            };
+            if let Some(base_idx) = base_cmds.iter().enumerate().position(|(idx, base_cmd)| {
+                !base_used[idx]
+                    && base_cmd.mode == loc_cmd.mode
+                    && base_cmd.is_secondary == loc_cmd.is_secondary
+                    && leading_command_token(&base_cmd.command) == Some(loc_token)
+            }) {
+                loc_cmd.canonical_cwd_key = Some(base_keys[base_idx].clone());
+                base_used[base_idx] = true;
+                loc_matched[loc_idx] = true;
+            }
+        }
+    }
 }

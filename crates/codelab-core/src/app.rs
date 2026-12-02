@@ -253,6 +253,13 @@ struct ActiveCourseState {
     _watcher: Option<CourseWatcher>,
 }
 
+struct RelocalizedCourse {
+    course: LoadedCourse,
+    recents: Option<Vec<RecentWorkspace>>,
+    progress: Option<LearningProgress>,
+    retired_watcher: Option<CourseWatcher>,
+}
+
 struct AppState {
     settings: GlobalSettings,
     recents: Vec<RecentWorkspace>,
@@ -963,7 +970,7 @@ impl App {
                 .with_detail("max", MAX_CODE_FONT_SIZE.to_string()));
         }
 
-        let (updated, updated_builtins, relocalized_course, retired_watcher) = {
+        let (updated, updated_builtins, relocalized) = {
             let mut state = self.lock_state();
             let mut next = state.settings.clone();
             if let Some(theme) = patch.theme {
@@ -1014,10 +1021,10 @@ impl App {
             if let Some(builtins) = &next_builtins {
                 state.builtin_courses = builtins.clone();
             }
-            let (relocalized_course, retired_watcher) = if locale_changed {
+            let relocalized = if locale_changed {
                 self.relocalize_active_course_locked(&mut state, next.locale)
             } else {
-                (None, None)
+                None
             };
             if next.tutor.teaching_style != prev_style {
                 state.record_metric(MetricEventDetail::AiModeSwitched {
@@ -1025,10 +1032,21 @@ impl App {
                     to: next.tutor.teaching_style,
                 });
             }
-            (next, next_builtins, relocalized_course, retired_watcher)
+            (next, next_builtins, relocalized)
         };
 
-        drop(retired_watcher);
+        let (relocalized_course, updated_recents, updated_progress) = match relocalized {
+            Some(RelocalizedCourse {
+                course,
+                recents,
+                progress,
+                retired_watcher,
+            }) => {
+                drop(retired_watcher);
+                (Some(course), recents, progress)
+            }
+            None => (None, None, None),
+        };
         self.tutor.sync_settings(updated.tutor.clone());
         self.emit(AppEvent::SettingsUpdated(updated.clone()));
         if let Some(builtins) = updated_builtins {
@@ -1037,6 +1055,12 @@ impl App {
         if let Some(course) = relocalized_course {
             self.emit(AppEvent::CourseLoaded(course));
         }
+        if let Some(recents) = updated_recents {
+            self.emit(AppEvent::RecentsUpdated(recents));
+        }
+        if let Some(progress) = updated_progress {
+            self.emit(AppEvent::ProgressUpdated(progress));
+        }
         Ok(AppResponse::Settings(updated))
     }
 
@@ -1044,14 +1068,15 @@ impl App {
         &self,
         state: &mut AppState,
         locale: Locale,
-    ) -> (Option<LoadedCourse>, Option<CourseWatcher>) {
-        let Some((active_source, prev_trusted)) = state
-            .active_course
-            .as_ref()
-            .map(|active| (active.course.source.clone(), active.course.trusted))
-        else {
-            return (None, None);
-        };
+    ) -> Option<RelocalizedCourse> {
+        let (active_source, prev_trusted, prev_total) =
+            state.active_course.as_ref().map(|active| {
+                (
+                    active.course.source.clone(),
+                    active.course.trusted,
+                    active.course.total_exercises,
+                )
+            })?;
         let is_trial = state.trial_workspace.is_some();
 
         let opened = match &active_source {
@@ -1082,11 +1107,7 @@ impl App {
                 git_pack::open_cached_snapshot(&self.data_dir, url, locale).ok()
             }
             CourseSource::LocalMarkdown { .. } => None,
-        };
-
-        let Some(opened) = opened else {
-            return (None, None);
-        };
+        }?;
 
         let mut course = opened.course;
         course.trusted = prev_trusted;
@@ -1107,7 +1128,48 @@ impl App {
             active.references = opened.references;
             std::mem::replace(&mut active._watcher, watcher)
         });
-        (Some(course), retired_watcher)
+
+        let mut updated_recents = None;
+        let mut updated_progress = None;
+        if let Some((workspace_root, prev_completed, new_completed)) =
+            state.active_workspace.as_mut().map(|workspace| {
+                let prev_completed = workspace.completed_exercises();
+                workspace.sync_progress_course(&course);
+                (
+                    workspace.summary.root.clone(),
+                    prev_completed,
+                    workspace.completed_exercises(),
+                )
+            })
+        {
+            let new_total = course.total_exercises;
+            let mut next_recents = state.recents.clone();
+            let mut recents_changed = false;
+            for recent in &mut next_recents {
+                if recent.workspace_path == workspace_root
+                    && (recent.completed_exercises != new_completed
+                        || recent.total_exercises != new_total)
+                {
+                    recent.completed_exercises = new_completed;
+                    recent.total_exercises = new_total;
+                    recents_changed = true;
+                }
+            }
+            if recents_changed && self.recents_store.save_atomic(&next_recents).is_ok() {
+                state.recents = next_recents;
+                updated_recents = Some(state.recents.clone());
+            }
+            if new_completed != prev_completed || new_total != prev_total {
+                updated_progress = Some(verification::progress_snapshot(state));
+            }
+        }
+
+        Some(RelocalizedCourse {
+            course,
+            recents: updated_recents,
+            progress: updated_progress,
+            retired_watcher,
+        })
     }
 
     fn test_tutor_handshake(
