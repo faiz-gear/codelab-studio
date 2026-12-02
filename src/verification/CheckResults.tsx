@@ -1,6 +1,6 @@
 import { SparklesIcon } from "../components/Icons";
 import type { CheckResult, CourseCheckSpec, Locale } from "../core/contracts";
-import { formatDomainError, interpolate, type Messages } from "../i18n";
+import { formatCheckDiff, formatDomainError, interpolate, type Messages } from "../i18n";
 
 export function CheckResults({
   checks,
@@ -67,19 +67,22 @@ export function CheckResults({
                 {formatDomainError(result.error, locale)}
               </p>
             )}
-            {result.diffs.map((diff, index) => (
-              <div className="check-diff" key={index}>
-                <span className="check-diff-label mono">{diff.label}</span>
-                <div>
-                  <span>{t.expected}</span>
-                  <pre className="mono">{diff.expected}</pre>
+            {result.diffs.map((diff, index) => {
+              const localized = formatCheckDiff(diff, messages);
+              return (
+                <div className="check-diff" key={index}>
+                  <span className="check-diff-label mono">{localized.label}</span>
+                  <div>
+                    <span>{t.expected}</span>
+                    <pre className="mono">{localized.expected}</pre>
+                  </div>
+                  <div>
+                    <span>{t.actual}</span>
+                    <pre className="mono">{localized.actual}</pre>
+                  </div>
                 </div>
-                <div>
-                  <span>{t.actual}</span>
-                  <pre className="mono">{diff.actual}</pre>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {result.testCases.map((test) => (
               <details className="check-test" key={test.name}>
                 <summary>

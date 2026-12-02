@@ -203,7 +203,7 @@ it("rechecks Preflight and offers a localized retry after installation fails", a
     client.commandLog.filter((command) => command.type === "refreshPreflight"),
   ).toHaveLength(2);
   await user.click(
-    settings.getByRole("button", { name: "为 Go 安装 Managed Runtime" }),
+    settings.getByRole("button", { name: "为 Go 安装托管运行时" }),
   );
   act(() =>
     client.emitEvent({
@@ -228,7 +228,7 @@ it("rechecks Preflight and offers a localized retry after installation fails", a
   );
   expect(settings.getByRole("alert")).toHaveTextContent("运行时下载失败");
   await user.click(
-    settings.getByRole("button", { name: "重试安装 Go Managed Runtime" }),
+    settings.getByRole("button", { name: "重试安装 Go 托管运行时" }),
   );
   expect(settings.getByText("正在准备安装")).toBeInTheDocument();
 });

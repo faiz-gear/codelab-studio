@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use crate::course::ChapterKind;
 use crate::error::DomainError;
+use crate::execution::verification::model::{CheckDiff, CheckStatus, CompletionState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,12 +244,83 @@ pub struct ContextSnapshotInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ContextVerificationFailedTest {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextVerificationPreviewItem {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<CheckStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diffs: Vec<CheckDiff>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_tests: Vec<ContextVerificationFailedTest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextVerificationRawOutput {
+    pub title: String,
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "dimension", rename_all = "camelCase")]
+pub enum ContextChipPreview {
+    Chapter {
+        chapter_id: String,
+        title: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        has_fallback_title: bool,
+        kind: ChapterKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry_file: Option<String>,
+        body: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        checks: Vec<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dropped: bool,
+    },
+    ActiveFile {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_range: Option<String>,
+        lines: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dropped: bool,
+    },
+    TerminalErrors {
+        line_count: usize,
+        lines: String,
+    },
+    Verification {
+        chapter_id: String,
+        completion_state: CompletionState,
+        items: Vec<ContextVerificationPreviewItem>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        raw_outputs: Vec<ContextVerificationRawOutput>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dropped: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ContextChip {
     pub dimension: ContextDimension,
     pub label: String,
     #[serde(default)]
     pub detail: Option<String>,
     pub preview: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_data: Option<ContextChipPreview>,
     pub estimated_tokens: u32,
     pub truncated: bool,
 }

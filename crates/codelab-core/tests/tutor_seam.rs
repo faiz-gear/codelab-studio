@@ -1708,6 +1708,51 @@ fn context_snapshot_builds_four_dimensions_and_chip_removal_omits_dimension_from
     );
     assert!(full_ctx.rendered_preamble.contains("Health endpoint check"));
 
+    // Verify every chip carries structured preview_data for frontend localization
+    // without changing the English LLM wire preamble.
+    assert_eq!(full_ctx.chips.len(), 4);
+    for chip in &full_ctx.chips {
+        match (&chip.dimension, chip.preview_data.as_ref()) {
+            (
+                ContextDimension::Chapter,
+                Some(codelab_core::ContextChipPreview::Chapter {
+                    chapter_id, body, ..
+                }),
+            ) => {
+                assert_eq!(chapter_id, "ex-1");
+                assert!(body.contains("CHAPTER_MARKER_HEALTH"));
+            }
+            (
+                ContextDimension::ActiveFile,
+                Some(codelab_core::ContextChipPreview::ActiveFile { path, lines, .. }),
+            ) => {
+                assert_eq!(path, "main.go");
+                assert!(lines.contains("func healthHandler()"));
+            }
+            (
+                ContextDimension::TerminalErrors,
+                Some(codelab_core::ContextChipPreview::TerminalErrors { line_count, lines }),
+            ) => {
+                assert!(*line_count >= 1);
+                assert!(lines.contains("address already in use"));
+            }
+            (
+                ContextDimension::Verification,
+                Some(codelab_core::ContextChipPreview::Verification {
+                    chapter_id, items, ..
+                }),
+            ) => {
+                assert_eq!(chapter_id, "ex-1");
+                assert!(
+                    items
+                        .iter()
+                        .any(|item| item.title == "Health endpoint check")
+                );
+            }
+            other => panic!("unexpected chip preview_data: {other:?}"),
+        }
+    }
+
     // 2. Remove Chapter & TerminalErrors chips and send prompt -> verify ACP prompt excludes both!
     let excluded = vec![ContextDimension::Chapter, ContextDimension::TerminalErrors];
     let ctx_without_two = ContextSnapshotInput {

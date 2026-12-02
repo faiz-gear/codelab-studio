@@ -16,7 +16,8 @@ function readText(relPath) {
 }
 
 function parseTypeScript(relPath) {
-  return ts.createSourceFile(relPath, readText(relPath), ts.ScriptTarget.Latest);
+  const scriptKind = relPath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(relPath, readText(relPath), ts.ScriptTarget.Latest, true, scriptKind);
 }
 
 function walkFiles(dirPath) {
@@ -183,83 +184,129 @@ assertSameSet(
   extractTsUnionTags(tsContractsSrc, "AppEvent")
 );
 
-// 3b. Compare placeholders in the actual locale dictionaries.
+// 3b. Full-tree i18n dictionary key & placeholder parity (plus errors.* coverage).
 function propertyName(name) {
   return ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined;
 }
 
-function readErrorTemplates(relPath, dictionaryName) {
+function readDictionaryObject(relPath, dictionaryName) {
   const source = parseTypeScript(relPath);
   const dictionary = source.statements
     .filter(ts.isVariableStatement)
     .flatMap((statement) => statement.declarationList.declarations)
     .find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === dictionaryName)
     ?.initializer;
-  const templates = new Map();
-  if (!dictionary || !ts.isObjectLiteralExpression(dictionary)) return templates;
-
-  const errors = dictionary.properties
-    .filter(ts.isPropertyAssignment)
-    .find((property) => propertyName(property.name) === "errors")?.initializer;
-  if (!errors || !ts.isObjectLiteralExpression(errors)) return templates;
-
-  for (const property of errors.properties) {
-    if (!ts.isPropertyAssignment(property) || !ts.isStringLiteralLike(property.initializer)) continue;
-    const code = propertyName(property.name);
-    if (code !== undefined) templates.set(code, property.initializer.text);
-  }
-  return templates;
-}
-
-function errorPlaceholders(templates, code, relPath) {
-  const template = templates.get(code);
-  if (template === undefined) {
-    fail("i18n-error-coverage", `${relPath} is missing a string template for ${code}.`);
+  if (!dictionary || !ts.isObjectLiteralExpression(dictionary)) {
+    fail("i18n-parse", `Could not locate object literal ${dictionaryName} in ${relPath}.`);
     return null;
   }
+  return dictionary;
+}
 
-  // Match the keys accepted by src/i18n/index.ts#interpolate.
-  const keys = Array.from(template.matchAll(/\{(\w+)\}/g), (match) => match[1]);
-  if (keys.includes("reason")) {
-    fail("i18n-no-raw-reason", `${relPath} ${code} renders {reason}. Use localized text for error reasons.`);
+function collectDictionaryLeaves(objectNode, relPath, prefix = "", out = new Map()) {
+  for (const property of objectNode.properties) {
+    if (!ts.isPropertyAssignment(property)) {
+      fail("i18n-parse", `${relPath} contains a non-property-assignment entry under "${prefix || "<root>"}".`);
+      continue;
+    }
+    const key = propertyName(property.name);
+    if (key === undefined) {
+      fail("i18n-parse", `${relPath} contains a dynamic property name under "${prefix || "<root>"}".`);
+      continue;
+    }
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    const init = property.initializer;
+    if (ts.isObjectLiteralExpression(init)) {
+      collectDictionaryLeaves(init, relPath, fullKey, out);
+    } else if (ts.isStringLiteralLike(init)) {
+      out.set(fullKey, init.text);
+    } else if (init.kind === ts.SyntaxKind.NullKeyword) {
+      out.set(fullKey, null);
+    } else {
+      fail("i18n-parse", `${relPath} leaf "${fullKey}" must be a string literal or null.`);
+    }
+  }
+  return out;
+}
+
+function getSubMapKeys(leaves, sectionPrefix) {
+  const prefix = `${sectionPrefix}.`;
+  const keys = [];
+  for (const key of leaves.keys()) {
+    if (key.startsWith(prefix)) {
+      const rest = key.slice(prefix.length);
+      if (!rest.includes(".")) keys.push(rest);
+    }
   }
   return keys;
 }
 
+function extractPlaceholders(template) {
+  // Match the keys accepted by src/i18n/index.ts#interpolate.
+  return Array.from(template.matchAll(/\{(\w+)\}/g), (match) => match[1]);
+}
+
 const zhPath = "src/i18n/zh-CN.ts";
 const enPath = "src/i18n/en-US.ts";
-const zhTemplates = readErrorTemplates(zhPath, "zhCN");
-const enTemplates = readErrorTemplates(enPath, "enUS");
+const zhDict = readDictionaryObject(zhPath, "zhCN");
+const enDict = readDictionaryObject(enPath, "enUS");
+const zhLeaves = zhDict ? collectDictionaryLeaves(zhDict, zhPath) : new Map();
+const enLeaves = enDict ? collectDictionaryLeaves(enDict, enPath) : new Map();
+
+assertSameSet(
+  "i18n-key-parity",
+  "i18n key",
+  zhPath,
+  [...zhLeaves.keys()],
+  enPath,
+  [...enLeaves.keys()]
+);
+
+for (const [key, zhValue] of zhLeaves) {
+  if (!enLeaves.has(key)) continue;
+  const enValue = enLeaves.get(key);
+  if ((zhValue === null) !== (enValue === null)) {
+    fail(
+      "i18n-nullability-parity",
+      `i18n leaf "${key}" nullability differs between ${zhPath} and ${enPath}.`
+    );
+    continue;
+  }
+  if (typeof zhValue === "string" && typeof enValue === "string") {
+    const zhKeys = extractPlaceholders(zhValue);
+    const enKeys = extractPlaceholders(enValue);
+    assertSameSet("i18n-placeholder-parity", `${key} placeholder`, zhPath, zhKeys, enPath, enKeys);
+  }
+}
+
 for (const code of tsErrorCodes) {
-  const zhKeys = errorPlaceholders(zhTemplates, code, zhPath);
-  const enKeys = errorPlaceholders(enTemplates, code, enPath);
-  if (zhKeys && enKeys) {
-    assertSameSet("i18n-placeholder-parity", `${code} placeholder`, zhPath, zhKeys, enPath, enKeys);
+  const fullKey = `errors.${code}`;
+  for (const [relPath, leaves] of [
+    [zhPath, zhLeaves],
+    [enPath, enLeaves],
+  ]) {
+    const template = leaves.get(fullKey);
+    if (typeof template !== "string") {
+      fail("i18n-error-coverage", `${relPath} is missing a string template for ${code}.`);
+      continue;
+    }
+    if (extractPlaceholders(template).includes("reason")) {
+      fail(
+        "i18n-no-raw-reason",
+        `${relPath} ${code} renders {reason}. Use localized text for error reasons.`
+      );
+    }
   }
 }
 
 // 3b2. Rust <-> TypeScript <-> i18n ACP preset default command parity
-function readTutorPresetLabels(relPath, dictionaryName) {
-  const source = parseTypeScript(relPath);
-  const dictionary = source.statements
-    .filter(ts.isVariableStatement)
-    .flatMap((statement) => statement.declarationList.declarations)
-    .find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === dictionaryName)
-    ?.initializer;
+function readTutorPresetLabels(leaves) {
   const labels = new Map();
-  if (!dictionary || !ts.isObjectLiteralExpression(dictionary)) return labels;
-  const tutor = dictionary.properties
-    .filter(ts.isPropertyAssignment)
-    .find((property) => propertyName(property.name) === "tutor")?.initializer;
-  if (!tutor || !ts.isObjectLiteralExpression(tutor)) return labels;
-  const presets = tutor.properties
-    .filter(ts.isPropertyAssignment)
-    .find((property) => propertyName(property.name) === "presets")?.initializer;
-  if (!presets || !ts.isObjectLiteralExpression(presets)) return labels;
-  for (const property of presets.properties) {
-    if (!ts.isPropertyAssignment(property) || !ts.isStringLiteralLike(property.initializer)) continue;
-    const id = propertyName(property.name);
-    if (id !== undefined) labels.set(id, property.initializer.text);
+  const prefix = "tutor.presets.";
+  for (const [key, value] of leaves) {
+    if (key.startsWith(prefix) && typeof value === "string") {
+      labels.set(key.slice(prefix.length), value);
+    }
   }
   return labels;
 }
@@ -282,8 +329,8 @@ if (!rustDefaultCmdBlock) {
     }
   }
   assertSameSet("acp-preset-parity", "AcpAgentPreset", "Rust", [...rustPresets.keys()], "TypeScript", [...tsPresets.keys()]);
-  const zhPresetLabels = readTutorPresetLabels(zhPath, "zhCN");
-  const enPresetLabels = readTutorPresetLabels(enPath, "enUS");
+  const zhPresetLabels = readTutorPresetLabels(zhLeaves);
+  const enPresetLabels = readTutorPresetLabels(enLeaves);
   for (const [id, rustCmd] of rustPresets) {
     const tsCmd = tsPresets.get(id);
     if (tsCmd !== rustCmd) {
@@ -621,6 +668,457 @@ for (const rel of rustCoreSrcFiles) {
       fail(
         "rust-no-debug-error-code",
         `${rel}:${line} Debug-formats an ErrorCode into a string; pass typed DomainError to UI or serialize via serde.`
+      );
+    }
+  }
+}
+
+// 3f. Cross-seam Rust <-> i18n wire-token parity (stores, pack.rs reasonCodes, CheckDiff tokens, managed LSP).
+const rustModelSrc = stripCfgTestBlocksPreserveLines(
+  stripRustCommentsPreserveLines(readText("crates/codelab-core/src/model.rs"))
+);
+const rustStoreTokens = new Set(
+  extractRustEnumVariants(rustModelSrc, "StoreKind").map(pascalToCamel)
+);
+for (const rel of rustCoreSrcFiles) {
+  if (!rel.endsWith(".rs")) continue;
+  const cleaned = stripCfgTestBlocksPreserveLines(
+    stripRustCommentsPreserveLines(readText(rel))
+  );
+  for (const match of cleaned.matchAll(/\.with_detail\(\s*"store"\s*,\s*"([^"]+)"\s*\)/g)) {
+    rustStoreTokens.add(match[1]);
+  }
+}
+assertSameSet(
+  "i18n-store-token-parity",
+  "store detail token",
+  "Rust",
+  [...rustStoreTokens],
+  `${zhPath} stores`,
+  getSubMapKeys(zhLeaves, "stores")
+);
+
+const rustPackSrc = stripCfgTestBlocksPreserveLines(
+  stripRustCommentsPreserveLines(readText("crates/codelab-core/src/course/pack.rs"))
+);
+const rustPackReasonCodes = new Set();
+for (const pattern of [
+  /\.with_detail\(\s*"reasonCode"\s*,\s*"([A-Z][A-Z0-9_]+)"\s*\)/g,
+  /\b(?:manifest_field_error|check_field_error)\(\s*"([A-Z][A-Z0-9_]+)"/g,
+  /\bread_pack_bytes\([\s\S]*?"([A-Z][A-Z0-9_]+)"\s*,?\s*\)/g,
+]) {
+  for (const match of rustPackSrc.matchAll(pattern)) {
+    rustPackReasonCodes.add(match[1]);
+  }
+}
+const jsonDiagnosticBlock = /fn\s+json_diagnostic\b[\s\S]*?\n\}/.exec(rustPackSrc);
+if (jsonDiagnosticBlock) {
+  for (const match of jsonDiagnosticBlock[0].matchAll(/"([A-Z][A-Z0-9_]+)"/g)) {
+    rustPackReasonCodes.add(match[1]);
+  }
+}
+if (rustPackReasonCodes.size === 0) {
+  fail("i18n-diagnostic-reason-parity", "Failed to extract any pack.rs reasonCode tokens.");
+}
+assertSameSet(
+  "i18n-diagnostic-reason-parity",
+  "pack.rs reasonCode",
+  "crates/codelab-core/src/course/pack.rs",
+  [...rustPackReasonCodes],
+  `${zhPath} coursePack.diagnosticReasons`,
+  getSubMapKeys(zhLeaves, "coursePack.diagnosticReasons")
+);
+
+const rustDiffLabels = new Set();
+const rustDiffValues = new Set();
+for (const rel of rustCoreSrcFiles) {
+  if (!rel.startsWith("crates/codelab-core/src/execution/verification/") || !rel.endsWith(".rs")) {
+    continue;
+  }
+  const cleaned = stripCfgTestBlocksPreserveLines(
+    stripRustCommentsPreserveLines(readText(rel))
+  );
+  for (const match of cleaned.matchAll(
+    /CheckDiff\s*\{[\s\S]*?\blabel:\s*"([A-Za-z][A-Za-z0-9_]*)"\s*\.into\(\)/g
+  )) {
+    rustDiffLabels.add(match[1]);
+  }
+  for (const match of cleaned.matchAll(/\bcompare\(\s*"([A-Za-z][A-Za-z0-9_]*)"\s*,/g)) {
+    rustDiffLabels.add(match[1]);
+  }
+  for (const match of cleaned.matchAll(/\bconst\s+REPORT_LABEL\s*:\s*&str\s*=\s*"([A-Za-z][A-Za-z0-9_]*)"/g)) {
+    rustDiffLabels.add(match[1]);
+  }
+  for (const match of cleaned.matchAll(
+    /\bapply_suite_report\(\s*[^,]+,\s*[^,]+,\s*"([A-Za-z][A-Za-z0-9_]*)"/g
+  )) {
+    rustDiffLabels.add(match[1]);
+  }
+  for (const match of cleaned.matchAll(
+    /CheckDiff\s*\{[\s\S]*?\bexpected:\s*"([A-Za-z][A-Za-z0-9_]*)"\s*\.into\(\)/g
+  )) {
+    rustDiffValues.add(match[1]);
+  }
+  const reqProblemBlock = /fn\s+required_case_problem\b[\s\S]*?\n {4}\}/.exec(cleaned);
+  if (reqProblemBlock) {
+    for (const match of reqProblemBlock[0].matchAll(/(?:Some|then_some)\(\s*"([A-Za-z][A-Za-z0-9_]*)"\s*\)/g)) {
+      rustDiffValues.add(match[1]);
+    }
+  }
+}
+if (rustDiffLabels.size === 0) {
+  fail("i18n-check-diff-label-parity", "Failed to extract any CheckDiff wire label tokens.");
+}
+assertSameSet(
+  "i18n-check-diff-label-parity",
+  "CheckDiff wire label",
+  "Rust verification",
+  [...rustDiffLabels],
+  `${zhPath} verification.diffLabels`,
+  getSubMapKeys(zhLeaves, "verification.diffLabels")
+);
+if (rustDiffValues.size === 0) {
+  fail("i18n-check-diff-value-parity", "Failed to extract any CheckDiff wire status tokens.");
+}
+assertSameSet(
+  "i18n-check-diff-value-parity",
+  "CheckDiff wire status token",
+  "Rust verification",
+  [...rustDiffValues],
+  `${zhPath} verification.diffValues`,
+  getSubMapKeys(zhLeaves, "verification.diffValues")
+);
+
+const rustRuntimeSrc = stripCfgTestBlocksPreserveLines(
+  stripRustCommentsPreserveLines(readText("crates/codelab-core/src/runtime/mod.rs"))
+);
+if (/value:\s*Some\(\s*"managed"\.into\(\)\s*\)/.test(rustRuntimeSrc)) {
+  if (!zhLeaves.get("runtime.managedTag") || !enLeaves.get("runtime.managedTag")) {
+    fail(
+      "i18n-managed-lsp-parity",
+      'Rust runtime emits ToolCheck.value = "managed", so runtime.managedTag must exist in both locales.'
+    );
+  }
+}
+
+// 3g. Zero CJK in en-US.ts and all production src/ outside zh-CN.ts (allowlisting only the "简体中文" autonym).
+const CJK_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3001-\u303f\uff01-\uff5e]/;
+const LOCALE_AUTONYM_ALLOWLIST = new Set([
+  "src/components/AppearanceDrawer.tsx",
+  "src/components/EditorSettingsPanel.tsx",
+]);
+
+for (const rel of sourceFiles) {
+  if (!rel.endsWith(".ts") && !rel.endsWith(".tsx")) continue;
+  if (rel.startsWith("src/__tests__/") || rel === zhPath) continue;
+  const sf = parseTypeScript(rel);
+  function checkCjk(node) {
+    let text = null;
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      text = node.text;
+    } else if (ts.isJsxText(node)) {
+      text = node.getText(sf);
+    }
+    if (text !== null && CJK_PATTERN.test(text)) {
+      const allowedAutonym = text.trim() === "简体中文" && LOCALE_AUTONYM_ALLOWLIST.has(rel);
+      if (!allowedAutonym) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        fail(
+          "i18n-no-cjk-outside-zh",
+          `${rel}:${line + 1} contains CJK text ${JSON.stringify(text.trim())} outside ${zhPath}.`
+        );
+      }
+    }
+    ts.forEachChild(node, checkCjk);
+  }
+  checkCjk(sf);
+}
+
+// 3h. AST guard against hardcoded natural-language JSX text and UI attributes in production src/.
+const UI_TEXT_ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt"]);
+const JSX_TEXT_ALLOWLIST = new Set([
+  "ms",
+  "tok",
+  "ACP ·",
+  "Esc",
+  "⌘/Ctrl + B",
+  "⌘/Ctrl + S",
+  "Alt",
+  "Shift",
+  "N",
+]);
+
+function isInsideCodePreviewElement(node, sf) {
+  let current = node.parent;
+  while (current) {
+    if (ts.isJsxElement(current)) {
+      const tag = current.openingElement.tagName.getText(sf);
+      if (tag === "pre") {
+        const hasPreviewClass = current.openingElement.attributes.properties.some(
+          (attr) =>
+            ts.isJsxAttribute(attr) &&
+            attr.name.getText(sf) === "className" &&
+            attr.initializer &&
+            ts.isStringLiteral(attr.initializer) &&
+            attr.initializer.text.split(/\s+/).includes("code-preview")
+        );
+        if (hasPreviewClass) return true;
+      }
+    }
+    current = current.parent;
+  }
+  return false;
+}
+
+function collectHardcodedStringLiterals(expr, out = []) {
+  if (!expr) return out;
+  if (ts.isStringLiteralLike(expr)) {
+    out.push(expr);
+  } else if (ts.isTemplateExpression(expr)) {
+    out.push(expr.head);
+    for (const span of expr.templateSpans) {
+      out.push(span.literal);
+    }
+  } else if (ts.isParenthesizedExpression(expr)) {
+    collectHardcodedStringLiterals(expr.expression, out);
+  } else if (ts.isConditionalExpression(expr)) {
+    collectHardcodedStringLiterals(expr.whenTrue, out);
+    collectHardcodedStringLiterals(expr.whenFalse, out);
+  } else if (ts.isBinaryExpression(expr) && (
+    expr.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+    expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+    expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+  )) {
+    collectHardcodedStringLiterals(expr.left, out);
+    collectHardcodedStringLiterals(expr.right, out);
+  }
+  return out;
+}
+
+for (const rel of sourceFiles) {
+  if (!rel.endsWith(".tsx") || rel.startsWith("src/__tests__/")) continue;
+  const sf = parseTypeScript(rel);
+  function checkJsx(node) {
+    if (ts.isJsxText(node)) {
+      const trimmed = node.getText(sf).replace(/\s+/g, " ").trim();
+      if (
+        trimmed &&
+        /[A-Za-z\u3400-\u9fff]/.test(trimmed) &&
+        !JSX_TEXT_ALLOWLIST.has(trimmed)
+      ) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        fail(
+          "i18n-no-hardcoded-jsx-text",
+          `${rel}:${line + 1} renders hardcoded JSX text ${JSON.stringify(trimmed)}; route UI prose through src/i18n/.`
+        );
+      }
+    } else if (
+      ts.isJsxExpression(node) &&
+      node.expression &&
+      node.parent &&
+      (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent)) &&
+      !isInsideCodePreviewElement(node, sf)
+    ) {
+      for (const lit of collectHardcodedStringLiterals(node.expression)) {
+        const trimmed = lit.text.replace(/\s+/g, " ").trim();
+        if (
+          trimmed &&
+          /[A-Za-z\u3400-\u9fff]{2,}/.test(trimmed) &&
+          !JSX_TEXT_ALLOWLIST.has(trimmed)
+        ) {
+          const { line } = sf.getLineAndCharacterOfPosition(lit.getStart(sf));
+          fail(
+            "i18n-no-hardcoded-jsx-text",
+            `${rel}:${line + 1} renders hardcoded JSX string expression ${JSON.stringify(trimmed)}; route UI prose through src/i18n/.`
+          );
+        }
+      }
+    } else if (ts.isJsxAttribute(node)) {
+      const attrName = node.name.getText(sf);
+      if (UI_TEXT_ATTRIBUTES.has(attrName) && node.initializer) {
+        const literals = ts.isStringLiteral(node.initializer)
+          ? [node.initializer]
+          : ts.isJsxExpression(node.initializer)
+            ? collectHardcodedStringLiterals(node.initializer.expression)
+            : [];
+        for (const lit of literals) {
+          const trimmed = lit.text.replace(/\s+/g, " ").trim();
+          if (
+            trimmed &&
+            /[A-Za-z\u3400-\u9fff]/.test(trimmed) &&
+            !JSX_TEXT_ALLOWLIST.has(trimmed)
+          ) {
+            const { line } = sf.getLineAndCharacterOfPosition(lit.getStart(sf));
+            fail(
+              "i18n-no-hardcoded-jsx-attr",
+              `${rel}:${line + 1} sets hardcoded ${attrName}=${JSON.stringify(trimmed)}; route UI attributes through src/i18n/.`
+            );
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, checkJsx);
+  }
+  checkJsx(sf);
+}
+
+// 3i. zh-CN mixed-English regression guard: reject banned bilingual suffixes, English glossary nouns,
+// and unallowlisted Latin prose tokens in src/i18n/zh-CN.ts.
+const ZH_MIXED_SKIP_KEYS = new Set([
+  "importModal.pathPlaceholderMarkdown",
+  "importModal.pathPlaceholderPack",
+  "coursePack.gitUrlPlaceholder",
+  "tutor.commandPlaceholder",
+  "settings.privacy.metricsPathLabel",
+]);
+const ZH_MIXED_SKIP_PREFIXES = [
+  "runtime.toolNames.",
+];
+const ZH_MIXED_SKIP_SUFFIXES = [
+  ".installCommand",
+  ".loginCommand",
+];
+
+const ZH_BANNED_TERMS = [
+  /\bWorkspace\b/,
+  /\bTrial\s+Workspace\b/,
+  /\bCourse(?:\s+Pack)?\b/,
+  /\bExercise\b/,
+  /\bChapter\b/,
+  /\bStarter\b/,
+  /\bReference\s+Solution\b/,
+  /\bCommand\s+Block\b/,
+  /\bManaged\s+(?:Runtime|Daemon)\b/,
+  /\bTest\s+Suite\b/,
+  /\bSelf-Check\b/,
+  /\bTrust\s+State\b/,
+  /\bTutor\s+Session\b/,
+  /\bContext\s+Snapshot\b/,
+  /\bPermission\s+Policy\b/,
+  /\b(?:Light|Dark|Neutral|Violet|Blue|Green|Amber|Orange|Coral|Rose)\b/,
+  /\b(?:daemon|oneshot|Custom|Overview)\b/,
+  /\blanguage\s+server\b/i,
+  /\binput\s+tokens?\b/i,
+  /\btokens?\b/i,
+  /[（(](?:settings|recents|trust)[)）]/,
+];
+
+const ZH_ALLOWED_LATIN_PHRASES = [
+  "Git for Windows",
+  "JUnit 5 Console Launcher JAR",
+  "Claude Agent ACP",
+  "Claude Code",
+  "Gemini CLI",
+  "Codex ACP",
+  "Codex CLI",
+  "Eclipse JDT",
+  "CodeLab Studio",
+  "claude auth login",
+  "codex login",
+  "gemini --acp",
+  "opencode acp",
+  "@agentclientprotocol/claude-agent-acp",
+  "@agentclientprotocol/codex-acp",
+  "claude-agent-acp",
+  "codex-acp",
+  "bash/sh/zsh",
+  "net/http",
+  "JS/TS",
+  "JS·TS",
+  "JSON-RPC",
+  "UTF-8",
+  "Shift+Enter",
+  "⌘/Ctrl + B",
+  "codelab.json",
+  ".codelab-checks.json",
+  ".codelab/",
+  ".env",
+  "*secret*",
+  "*key*",
+  ".md",
+  ".java",
+];
+
+const ZH_ALLOWED_LATIN_TOKENS = new Set([
+  "Go",
+  "GoFrame",
+  "TypeScript",
+  "JS",
+  "TS",
+  "Python",
+  "Java",
+  "Temurin",
+  "JDK",
+  "JUnit",
+  "uv",
+  "pytest",
+  "Git",
+  "Windows",
+  "OpenCode",
+  "Pyright",
+  "gopls",
+  "Agent",
+  "ACP",
+  "LSP",
+  "IDE",
+  "AI",
+  "CLI",
+  "PATH",
+  "URL",
+  "HTTP",
+  "HTML",
+  "JSON",
+  "Markdown",
+  "Diff",
+  "Schema",
+  "ID",
+  "stdio",
+  "initialize",
+  "H2",
+  "bash",
+  "sh",
+  "javac",
+  "java",
+  "gemini",
+  "opencode",
+  "CODELAB_JUNIT_JAR",
+  "Enter",
+  "ms",
+  "tok",
+  "MB",
+  "px",
+  "k",
+]);
+
+function isSkippedZhKey(key) {
+  return (
+    ZH_MIXED_SKIP_KEYS.has(key) ||
+    ZH_MIXED_SKIP_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+    ZH_MIXED_SKIP_SUFFIXES.some((suffix) => key.endsWith(suffix))
+  );
+}
+
+for (const [key, value] of zhLeaves) {
+  if (typeof value !== "string" || isSkippedZhKey(key)) continue;
+  const withoutPlaceholders = value.replace(/\{\w+\}/g, "");
+  for (const banned of ZH_BANNED_TERMS) {
+    if (banned.test(withoutPlaceholders)) {
+      fail(
+        "i18n-zh-no-mixed-english",
+        `${zhPath} "${key}" contains banned English term matching ${banned}: ${JSON.stringify(value)}`
+      );
+    }
+  }
+  let stripped = withoutPlaceholders;
+  for (const phrase of ZH_ALLOWED_LATIN_PHRASES) {
+    stripped = stripped.replaceAll(phrase, " ");
+  }
+  for (const match of stripped.matchAll(/[A-Za-z][A-Za-z0-9_-]*/g)) {
+    const token = match[0];
+    if (!ZH_ALLOWED_LATIN_TOKENS.has(token)) {
+      fail(
+        "i18n-zh-no-mixed-english",
+        `${zhPath} "${key}" contains unallowlisted English word "${token}" in ${JSON.stringify(value)}. Use natural Chinese or add a justified technical proper noun to ZH_ALLOWED_LATIN_TOKENS.`
       );
     }
   }

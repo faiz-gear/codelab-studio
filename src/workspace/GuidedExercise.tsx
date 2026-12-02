@@ -17,7 +17,7 @@ import type {
   ExerciseGuidance,
   Locale,
 } from "../core/contracts";
-import { formatDomainError, interpolate, type Messages } from "../i18n";
+import { formatCheckDiff, formatDomainError, interpolate, type Messages } from "../i18n";
 import { formatLineRange, selectGuidedDiffs } from "./referenceRange";
 
 export type GuidedStage = "find" | "edit" | "verify" | "checking" | "retry" | "complete";
@@ -534,21 +534,24 @@ export function GuidedCheckPanel({
           )}
           {visibleDiffs.length > 0 && (
             <div className="guided-diffs">
-              {visibleDiffs.map((diff, index) => (
-                <div className="guided-diff-card" key={`${diff.label}-${index}`}>
-                  <div className="guided-diff-label mono">{diff.label}</div>
-                  <div className="guided-diff-grid">
-                    <div className="guided-diff-col">
-                      <span className="guided-diff-heading">{tv.expected}</span>
-                      <pre className="mono">{diff.expected}</pre>
-                    </div>
-                    <div className="guided-diff-col">
-                      <span className="guided-diff-heading">{tv.actual}</span>
-                      <pre className="mono">{diff.actual}</pre>
+              {visibleDiffs.map((diff, index) => {
+                const localized = formatCheckDiff(diff, messages);
+                return (
+                  <div className="guided-diff-card" key={`${diff.label}-${index}`}>
+                    <div className="guided-diff-label mono">{localized.label}</div>
+                    <div className="guided-diff-grid">
+                      <div className="guided-diff-col">
+                        <span className="guided-diff-heading">{tv.expected}</span>
+                        <pre className="mono">{localized.expected}</pre>
+                      </div>
+                      <div className="guided-diff-col">
+                        <span className="guided-diff-heading">{tv.actual}</span>
+                        <pre className="mono">{localized.actual}</pre>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           {primaryResult.testCases.length > 0 && (

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Chapter } from "../core/contracts";
-import { interpolate, type Messages } from "../i18n";
+import { formatChapterTitle, interpolate, type Messages } from "../i18n";
 import { CloseIcon } from "./Icons";
 import { moveVerticalListFocus, trapFocusOnTab } from "./focusTrap";
 
@@ -114,7 +114,7 @@ export function ChapterOutlineDrawer({
                 <span className="ch-index mono">
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <span className="ch-name">{chapter.title}</span>
+                <span className="ch-name">{formatChapterTitle(chapter, messages)}</span>
                 <span
                   className={`badge ch-kind ${
                     isGuide ? "badge--neutral" : "badge--accent"

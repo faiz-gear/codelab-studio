@@ -198,6 +198,8 @@ pub struct ExerciseGuidance {
 pub struct Chapter {
     pub chapter_id: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_fallback_title: bool,
     pub kind: ChapterKind,
     pub presentation: ChapterPresentation,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

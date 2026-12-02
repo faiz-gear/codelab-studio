@@ -848,3 +848,62 @@ fn opening_an_existing_draft_requires_registered_trust_for_trial_and_honors_revo
         AppResponse::TrialTrustRequired(trust)
     );
 }
+
+#[test]
+fn creating_a_course_draft_scaffolds_manual_and_check_in_active_locale() {
+    use codelab_core::{CourseDraftRequest, CourseLanguage, Locale, UpdateSettingsPatch};
+
+    let temp = TempDir::new().unwrap();
+    let app = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .unwrap();
+
+    // Default locale is zh-CN -> Chinese README.md and check title
+    let zh_dir = temp.path().join("zh-pack");
+    let AppResponse::CourseDraft(zh_draft) = app
+        .execute(AppCommand::CreateCourseDraft(CourseDraftRequest {
+            path: zh_dir.to_string_lossy().into(),
+            title: "Go 实战课".into(),
+            language: CourseLanguage::Go,
+            reference_solution: false,
+        }))
+        .unwrap()
+    else {
+        panic!("expected zh draft");
+    };
+    let zh_readme = fs::read_to_string(zh_dir.join("README.md")).unwrap();
+    assert!(zh_readme.contains("## 练习 1 {#ex-1}"));
+    assert!(zh_readme.contains("### 验收"));
+    let zh_course = zh_draft.preview.course.expect("zh preview course");
+    let zh_steps = zh_course.chapters[0].three_step.as_ref().unwrap();
+    assert_eq!(zh_steps.step3_checks[0].title, "程序输出 Hello, CodeLab!");
+
+    // Switch settings to en-US -> English README.md and check title
+    app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+        locale: Some(Locale::EnUs),
+        ..Default::default()
+    }))
+    .unwrap();
+    let en_dir = temp.path().join("en-pack");
+    let AppResponse::CourseDraft(en_draft) = app
+        .execute(AppCommand::CreateCourseDraft(CourseDraftRequest {
+            path: en_dir.to_string_lossy().into(),
+            title: "Go Practice".into(),
+            language: CourseLanguage::Go,
+            reference_solution: false,
+        }))
+        .unwrap()
+    else {
+        panic!("expected en draft");
+    };
+    let en_readme = fs::read_to_string(en_dir.join("README.md")).unwrap();
+    assert!(en_readme.contains("## Exercise 1 {#ex-1}"));
+    assert!(en_readme.contains("### Verification"));
+    let en_course = en_draft.preview.course.expect("en preview course");
+    let en_steps = en_course.chapters[0].three_step.as_ref().unwrap();
+    assert_eq!(
+        en_steps.step3_checks[0].title,
+        "The program prints Hello, CodeLab!"
+    );
+}

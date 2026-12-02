@@ -62,6 +62,7 @@ enum SectionItem<'a> {
 struct RawSection<'a> {
     heading_text: String,
     parsed_id: Option<String>,
+    is_fallback_title: bool,
     items: Vec<SectionItem<'a>>,
     references: Vec<(String, String)>,
 }
@@ -119,6 +120,7 @@ pub(crate) fn parse_markdown_course(
                 current_section = Some(RawSection {
                     heading_text,
                     parsed_id,
+                    is_fallback_title: false,
                     items: Vec::new(),
                     references: Vec::new(),
                 });
@@ -160,11 +162,13 @@ pub(crate) fn parse_markdown_course(
             }
             cursor = next_cursor;
         }
+        let is_fallback_title = doc_title.is_none();
         raw_sections.insert(
             0,
             RawSection {
                 heading_text: doc_title.clone().unwrap_or_else(|| "Overview".to_string()),
                 parsed_id: None,
+                is_fallback_title,
                 items,
                 references: intro_references,
             },
@@ -418,12 +422,13 @@ fn build_chapter(
         used_ids,
     );
 
-    let title = manifest_hint
+    let manifest_title = manifest_hint
         .and_then(|h| h.title.as_deref())
         .map(str::trim)
         .filter(|t| !t.is_empty())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| resolved_heading.clean_title.clone());
+        .map(ToString::to_string);
+    let has_fallback_title = raw.is_fallback_title && manifest_title.is_none();
+    let title = manifest_title.unwrap_or_else(|| resolved_heading.clean_title.clone());
 
     let default_cwd = manifest_hint.and_then(|h| h.default_cwd.clone());
     let entry_file = manifest_hint.and_then(|h| h.entry_file.clone());
@@ -606,6 +611,7 @@ fn build_chapter(
     Chapter {
         chapter_id,
         title,
+        has_fallback_title,
         kind,
         presentation,
         has_reference_hint: false,

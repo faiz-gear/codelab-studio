@@ -200,7 +200,7 @@ export function ImportCourseModal({
               <div className="field-row">
                 <input ref={inputRef} id={inputId} type="text" className="text-input mono"
                   value={pathValue} disabled={submitting}
-                  placeholder={git ? "https://example.org/team/course.git" : markdown ? t.pathPlaceholderMarkdown : t.pathPlaceholderPack}
+                  placeholder={git ? p.gitUrlPlaceholder : markdown ? t.pathPlaceholderMarkdown : t.pathPlaceholderPack}
                   onChange={(event) => {
                     setPathValue(event.target.value);
                     if (localError) setLocalError(null);

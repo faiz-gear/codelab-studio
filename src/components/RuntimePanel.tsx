@@ -45,7 +45,12 @@ function ToolStatus({
   return (
     <span className="runtime-tool">
       <code>{copy.toolNames[check.tool]}</code>
-      {check.value && <code className="mono runtime-value">{check.value}</code>}
+      {check.value &&
+        (check.value === "managed" ? (
+          <span className="runtime-value">{copy.managedTag}</span>
+        ) : (
+          <code className="mono runtime-value">{check.value}</code>
+        ))}
       <Status status={check.status} copy={copy} />
       {check.problem && <span>{copy.problems[check.problem]}</span>}
     </span>

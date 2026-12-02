@@ -48,13 +48,14 @@ pub use runtime::{
 };
 pub use tutor::{
     AcpAgentPreset, AcpStdioBackend, BackendEvent, BackendEventSink, BackendPermissionPrompt,
-    ContextChip, ContextDimension, ContextQuote, ContextQuoteSource, ContextSnapshot,
-    ContextSnapshotInput, MAX_CONTEXT_INPUT_TOKENS, PermissionPolicy, RespondTutorPermission,
-    SendTutorPrompt, TeachingStyle, TutorBackend, TutorBackendSession, TutorFileChange,
-    TutorHandshakeRequest, TutorHandshakeResult, TutorHistory, TutorLaunchSpec, TutorMessage,
-    TutorMessageStatus, TutorPermissionKind, TutorPermissionRequest, TutorPermissionStatus,
-    TutorRole, TutorSessionSnapshot, TutorSessionStatus, TutorSettings, TutorSettingsPatch,
-    TutorTurnInput, WorkspaceTutorRequest,
+    ContextChip, ContextChipPreview, ContextDimension, ContextQuote, ContextQuoteSource,
+    ContextSnapshot, ContextSnapshotInput, ContextVerificationFailedTest,
+    ContextVerificationPreviewItem, ContextVerificationRawOutput, MAX_CONTEXT_INPUT_TOKENS,
+    PermissionPolicy, RespondTutorPermission, SendTutorPrompt, TeachingStyle, TutorBackend,
+    TutorBackendSession, TutorFileChange, TutorHandshakeRequest, TutorHandshakeResult,
+    TutorHistory, TutorLaunchSpec, TutorMessage, TutorMessageStatus, TutorPermissionKind,
+    TutorPermissionRequest, TutorPermissionStatus, TutorRole, TutorSessionSnapshot,
+    TutorSessionStatus, TutorSettings, TutorSettingsPatch, TutorTurnInput, WorkspaceTutorRequest,
 };
 pub use workspace::{
     ExternalIde, LocalMetricEvent, LocalMetricRecord, MAX_RETAINED_METRIC_EVENTS,

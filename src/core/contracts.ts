@@ -302,6 +302,8 @@ export type StoreKind =
   | "metrics"
   | "tutorHistory";
 
+export type StoreDetailKey = StoreKind | "dataDir";
+
 export interface StorageRecoveryNotice {
   store: StoreKind;
   errorCode: ErrorCode;
@@ -467,6 +469,7 @@ export interface ExerciseGuidance {
 export interface Chapter {
   chapterId: string;
   title: string;
+  hasFallbackTitle?: boolean;
   kind: ChapterKind;
   presentation: ChapterPresentation;
   hasReferenceHint?: boolean;
@@ -716,15 +719,21 @@ export type CommandCwdOverrides = Record<string, string>;
 export interface ExerciseTarget extends WorkspaceTerminalRequest { chapterId: string }
 export interface RunChecks extends ExerciseTarget { drafts: CommandDraft[]; confirmation?: number }
 export type CheckStatus = "running" | "passed" | "failed" | "timedOut" | "skipped";
+export type CompletionState = "not_started" | "in_progress" | "completed";
+export interface CheckDiff {
+  label: string;
+  expected: string;
+  actual: string;
+}
 export interface CheckResult {
   checkId: string; status: CheckStatus; durationMs: number;
-  diffs: { label: string; expected: string; actual: string }[];
+  diffs: CheckDiff[];
   rawOutput: string;
   testCases: { name: string; status: CheckStatus; durationMs: number; output: string }[];
   error: DomainError | null;
 }
 export interface ChapterProgress {
-  completionState: "not_started" | "in_progress" | "completed";
+  completionState: CompletionState;
   lastCheckResults: CheckResult[];
   selfChecks: Record<string, boolean>;
 }
@@ -805,11 +814,63 @@ export interface ContextSnapshotInput {
   teachingStyle?: TeachingStyle | null;
 }
 
+export interface ContextVerificationFailedTest {
+  name: string;
+  lines?: string[];
+}
+
+export interface ContextVerificationPreviewItem {
+  title: string;
+  status?: CheckStatus | null;
+  durationMs?: number | null;
+  diffs?: CheckDiff[];
+  failedTests?: ContextVerificationFailedTest[];
+}
+
+export interface ContextVerificationRawOutput {
+  title: string;
+  lines: string[];
+}
+
+export type ContextChipPreview =
+  | {
+      dimension: "chapter";
+      chapterId: string;
+      title: string;
+      hasFallbackTitle?: boolean;
+      kind: ChapterKind;
+      entryFile?: string | null;
+      body: string;
+      checks?: string[];
+      dropped?: boolean;
+    }
+  | {
+      dimension: "activeFile";
+      path: string;
+      lineRange?: string | null;
+      lines: string;
+      dropped?: boolean;
+    }
+  | {
+      dimension: "terminalErrors";
+      lineCount: number;
+      lines: string;
+    }
+  | {
+      dimension: "verification";
+      chapterId: string;
+      completionState: CompletionState;
+      items: ContextVerificationPreviewItem[];
+      rawOutputs?: ContextVerificationRawOutput[];
+      dropped?: boolean;
+    };
+
 export interface ContextChip {
   dimension: ContextDimension;
   label: string;
   detail?: string | null;
   preview: string;
+  previewData?: ContextChipPreview | null;
   estimatedTokens: number;
   truncated: boolean;
 }

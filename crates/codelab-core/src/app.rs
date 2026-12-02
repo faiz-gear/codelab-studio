@@ -564,13 +564,15 @@ impl App {
             AppCommand::ReloadActiveCourse => self.session.reload_active_course(),
             AppCommand::RefreshGitCourse => self.session.refresh_git_course(),
             AppCommand::CreateCourseDraft(request) => {
-                self.session.open_draft(|id, data_dir, workspace| {
-                    Draft::create(id, request, data_dir, workspace)
+                self.session.open_draft(|id, data_dir, workspace, locale| {
+                    Draft::create(id, request, data_dir, workspace, locale)
                 })
             }
-            AppCommand::OpenCourseDraft { path } => self
-                .session
-                .open_draft(|id, data_dir, workspace| Draft::open(id, &path, data_dir, workspace)),
+            AppCommand::OpenCourseDraft { path } => {
+                self.session.open_draft(|id, data_dir, workspace, _| {
+                    Draft::open(id, &path, data_dir, workspace)
+                })
+            }
             AppCommand::ReadCourseDraftFile(target) => self
                 .lock_state()
                 .draft(target.draft_id)?
