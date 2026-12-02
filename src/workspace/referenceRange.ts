@@ -1,4 +1,10 @@
-import type { CheckResult, ReferenceCodeRange } from "../core/contracts";
+import type {
+  Chapter,
+  CheckResult,
+  ReferenceCodeRange,
+  ReferenceRangeAssociation,
+  WorkspaceFile,
+} from "../core/contracts";
 
 export interface MappedWorkspaceRange {
   startLine: number;
@@ -56,11 +62,11 @@ export function mapReferenceRangeToWorkspace(
 ): MappedWorkspaceRange {
   const wsLines = splitLogicalLines(workspaceText);
   const wsLen = wsLines.length;
-  if (wsLen === 0) {
-    return { startLine: 1, endLine: 1, anchorLine: 1, overlapsDiff: true };
-  }
 
   const fallback = (): MappedWorkspaceRange => {
+    if (wsLen === 0) {
+      return { startLine: 1, endLine: 1, anchorLine: 1, overlapsDiff: false };
+    }
     const startLine = clampLine(target.startLine, wsLen);
     const endLine = clampLine(Math.max(startLine, target.endLine), wsLen);
     return {
@@ -81,6 +87,10 @@ export function mapReferenceRangeToWorkspace(
     target.endLine > refLen
   ) {
     return fallback();
+  }
+
+  if (wsLen === 0) {
+    return { startLine: 1, endLine: 1, anchorLine: 1, overlapsDiff: true };
   }
 
   if (wsLen * refLen > MAX_LCS_CELLS) {
@@ -181,6 +191,70 @@ export function mapReferenceRangeToWorkspace(
 
 export function formatLineRange(startLine: number, endLine: number): string {
   return startLine === endLine ? `L${startLine}` : `L${startLine}–L${endLine}`;
+}
+
+export function computeComparisonRangeAssociations(
+  chapter: Chapter,
+  current: WorkspaceFile,
+  proposed: string
+): ReferenceRangeAssociation[] {
+  const targets: { id: string; target: ReferenceCodeRange }[] = [];
+  if (chapter.guidance && chapter.guidance.target.file === current.path) {
+    targets.push({ id: "guidance", target: chapter.guidance.target });
+  }
+  for (const explanation of chapter.changeExplanations ?? []) {
+    if (explanation.target.file === current.path) {
+      targets.push({ id: explanation.id, target: explanation.target });
+    }
+  }
+  if (targets.length === 0) return [];
+
+  const refLines = splitLogicalLines(proposed);
+  const refLen = refLines.length;
+  if (refLen === 0) return [];
+
+  if (current.kind === "binary" || current.kind === "tooLarge") {
+    return [];
+  }
+
+  if (current.kind === "missing") {
+    return targets.flatMap(({ id, target }) =>
+      target.startLine >= 1 && target.endLine >= target.startLine && target.endLine <= refLen
+        ? [
+            {
+              id,
+              referenceStartLine: target.startLine,
+              referenceEndLine: target.endLine,
+              workspaceStartLine: target.startLine,
+              workspaceEndLine: target.endLine,
+              overlapsDiff: true,
+            },
+          ]
+        : []
+    );
+  }
+
+  if (current.kind !== "text") {
+    return [];
+  }
+
+  const currentText = current.text;
+  return targets.flatMap(({ id, target }) => {
+    if (target.startLine < 1 || target.endLine < target.startLine || target.endLine > refLen) {
+      return [];
+    }
+    const mapped = mapReferenceRangeToWorkspace(currentText, proposed, target);
+    return [
+      {
+        id,
+        referenceStartLine: target.startLine,
+        referenceEndLine: target.endLine,
+        workspaceStartLine: mapped.startLine,
+        workspaceEndLine: mapped.endLine,
+        overlapsDiff: mapped.overlapsDiff,
+      },
+    ];
+  });
 }
 
 export function selectGuidedDiffs(result: CheckResult): CheckResult["diffs"] {

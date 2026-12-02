@@ -300,11 +300,14 @@ test("keeps guided Chapter Outline Drawer visible and Tab-navigable when Focus M
 
   const ex1Item = drawer.getByRole("button", { name: /练习 1/ });
   const ex2Item = drawer.getByRole("button", { name: /练习 2/ });
+  const ex8Item = drawer.getByRole("button", { name: /练习 8/ });
   const closeBtn = drawer.getByRole("button", { name: "Close chapter outline" });
 
   await expect(ex1Item).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(ex2Item).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(ex8Item).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(closeBtn).toBeFocused();
   await page.keyboard.press("Tab");

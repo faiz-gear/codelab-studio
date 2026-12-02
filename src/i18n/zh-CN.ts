@@ -81,6 +81,30 @@ export interface Messages {
     failedCasesCount: string;
     checkRegionLabel: string;
   };
+  changeExplanations: {
+    trigger: string;
+    triggerAria: string;
+    indexTitle: string;
+    indexSubtitle: string;
+    closeIndex: string;
+    summaryCount: string;
+    summaryChangeOne: string;
+    summaryChangeOther: string;
+    summaryFileOne: string;
+    summaryFileOther: string;
+    groupedByFileAria: string;
+    emptyOverlapping: string;
+    resultingBehaviorLabel: string;
+    referenceRangeLabel: string;
+    goToCode: string;
+    focusInlineNote: string;
+    inlineMarkerLabel: string;
+    inlineMarkerAria: string;
+    viewResultingBehavior: string;
+    shortcutHint: string;
+    fileMissingBadge: string;
+    fileMissingHint: string;
+  };
   skipToMain: string;
   brandTitle: string;
   topbar: {
@@ -591,6 +615,30 @@ export const zhCN: Messages = {
     passedCasesCount: "{passed}/{total} 条测试通过",
     failedCasesCount: "{failed}/{total} 条测试未通过",
     checkRegionLabel: "练习验收与反馈",
+  },
+  changeExplanations: {
+    trigger: "变更说明",
+    triggerAria: "展开或收起按文件分组的变更说明索引",
+    indexTitle: "变更说明",
+    indexSubtitle: "按文件浏览与当前工作区差异重叠的作者说明。",
+    closeIndex: "关闭变更说明索引",
+    summaryCount: "{changes} · {files}",
+    summaryChangeOne: "{count} 处变更",
+    summaryChangeOther: "{count} 处变更",
+    summaryFileOne: "{count} 个文件",
+    summaryFileOther: "{count} 个文件",
+    groupedByFileAria: "按文件分组的变更说明",
+    emptyOverlapping: "当前工作区改动与课程作者说明没有重叠范围。",
+    resultingBehaviorLabel: "改动后的行为",
+    referenceRangeLabel: "Reference Solution {range}",
+    goToCode: "跳转到代码",
+    focusInlineNote: "聚焦行内说明",
+    inlineMarkerLabel: "改动 / 原因",
+    inlineMarkerAria: "变更说明：{title}",
+    viewResultingBehavior: "查看改动后行为",
+    shortcutHint: "在编辑器中聚焦行内说明。",
+    fileMissingBadge: "缺失",
+    fileMissingHint: "工作区中尚无此文件；可先创建文件或对比 Reference Solution。",
   },
   skipToMain: "跳到主内容",
   brandTitle: "CodeLab Studio",

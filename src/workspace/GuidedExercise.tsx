@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   BookOpenIcon,
   CheckIcon,
@@ -47,6 +47,7 @@ export function GuidedExerciseHeader({
   prevChapter,
   nextChapter,
   messages,
+  explainChangesControl,
   onToggleOutline,
   onSelectChapter,
   onFocusTarget,
@@ -68,6 +69,7 @@ export function GuidedExerciseHeader({
   prevChapter: Chapter | null;
   nextChapter: Chapter | null;
   messages: Messages;
+  explainChangesControl?: ReactNode;
   onToggleOutline: () => void;
   onSelectChapter: (chapterId: string) => void;
   onFocusTarget: () => void;
@@ -177,6 +179,8 @@ export function GuidedExerciseHeader({
             </button>
           </li>
         </ol>
+
+        {explainChangesControl}
 
         <button
           type="button"

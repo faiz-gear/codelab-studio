@@ -27,6 +27,7 @@ import {
   type MetricSelectionAction,
   type TutorSessionSnapshot,
   type UpdateSettingsPatch,
+  type WorkspaceComparison,
 } from "../core/contracts";
 import { interpolate, type Messages } from "../i18n";
 import { SelectionAskPill } from "../tutor/SelectionAskPill";
@@ -69,6 +70,17 @@ import {
   GuidedFallbackNote,
   type GuidedStage,
 } from "../workspace/GuidedExercise";
+import {
+  groupChangeExplanationsByFile,
+  isCoveredByGuidedTarget,
+  resolveActiveChangeExplanations,
+  type ChangeExplanationNavRequest,
+  type ResolvedChangeExplanation,
+} from "../workspace/changeExplanations";
+import {
+  ChangeExplanationFallbackBar,
+  ChangeExplanationIndex,
+} from "../workspace/ChangeExplanationIndex";
 import { mapReferenceRangeToWorkspace } from "../workspace/referenceRange";
 import {
   clamp,
@@ -94,6 +106,11 @@ const emptyEditorSnapshot = {
 const staticEditorSnapshot = () => emptyEditorSnapshot;
 const LazyGuidedCodeNote = lazy(() =>
   import("../workspace/GuidedCodeNote").then((module) => ({ default: module.GuidedCodeNote }))
+);
+const LazyChangeExplanationEditorLayer = lazy(() =>
+  import("../workspace/ChangeExplanationEditorLayer").then((module) => ({
+    default: module.ChangeExplanationEditorLayer,
+  }))
 );
 
 export interface CourseWorkbenchProps {
@@ -218,7 +235,18 @@ export function CourseWorkbench({
   const [guidedManualOpen, setGuidedManualOpen] = useState(false);
   const [guidedEditor, setGuidedEditor] = useState<MonacoApi.editor.IStandaloneCodeEditor | null>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [guidedRefState, setGuidedRefState] = useState<{ key: string; text: string | null }>({ key: "", text: null });
+  const explainChangesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [chapterComparisonsState, setChapterComparisonsState] = useState<{
+    key: string;
+    comparisons: WorkspaceComparison[];
+  }>({ key: "", comparisons: [] });
+  const [rememberedSaved, setRememberedSaved] = useState<Map<string, string>>(() => new Map());
+  const [explanationsOpen, setExplanationsOpen] = useState(false);
+  const [selectedExplanationId, setSelectedExplanationId] = useState<string | null>(null);
+  const [changeNavRequest, setChangeNavRequest] = useState<ChangeExplanationNavRequest | null>(null);
+  const [fallbackFocusMarker, setFallbackFocusMarker] = useState<{ seq: number; entryId: string } | null>(null);
+  const changeNavSeqRef = useRef(0);
+  const [lastChapterComparisonKey, setLastChapterComparisonKey] = useState("");
   const [guidedBaselines, setGuidedBaselines] = useState<Record<string, string>>({});
   const [guidedLocatedKey, setGuidedLocatedKey] = useState("");
   const [guidedRevealSignal, setGuidedRevealSignal] = useState(0);
@@ -379,21 +407,61 @@ export function CourseWorkbench({
       : null;
 
   const guidance = activeChapter?.guidance ?? null;
+  const authoredChangeExplanations = useMemo(
+    () => activeChapter?.changeExplanations ?? [],
+    [activeChapter]
+  );
+  const hasAuthoredExplanations = Boolean(
+    authoredChangeExplanations.length > 0 && session && workbench && course.trusted && !stage
+  );
   const isGuided = Boolean(guidance && session && workbench && course.trusted && !stage);
   const guidedKey =
     isGuided && session && activeChapter && guidance
       ? `${session.workspace.id}:${activeChapter.chapterId}:${guidance.target.file}`
+      : "";
+  const chapterComparisonKey =
+    (isGuided || hasAuthoredExplanations) && session && activeChapter
+      ? `${session.workspace.id}:${activeChapter.chapterId}`
       : "";
   if (guidedKey !== lastGuidedKey) {
     setLastGuidedKey(guidedKey);
     setGuidedToolsOpen(false);
     setGuidedManualOpen(false);
   }
+  if (chapterComparisonKey !== lastChapterComparisonKey) {
+    setLastChapterComparisonKey(chapterComparisonKey);
+    setExplanationsOpen(false);
+    setSelectedExplanationId(null);
+    setChangeNavRequest(null);
+    setFallbackFocusMarker(null);
+  }
   const hideManualForGuided = isGuided && !guidedManualOpen;
   const useMonaco = typeof ResizeObserver !== "undefined";
 
   useEffect(() => {
-    if (!isGuided || !session || !activeChapter || !guidance || !guidedKey) return;
+    if (!session) return;
+    const unsubscribe = session.subscribe(() => {
+      const { tabs } = session.snapshot();
+      setRememberedSaved((prev) => {
+        let next: Map<string, string> | null = null;
+        for (const { file } of tabs) {
+          if (file.kind !== "text") continue;
+          const key = `${session.workspace.id}:${file.path}`;
+          if (prev.get(key) !== file.text) {
+            if (!next) next = new Map(prev);
+            next.set(key, file.text);
+          }
+        }
+        return next ?? prev;
+      });
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!isGuided || !session || !guidance || !guidedKey) return;
     let active = true;
     const targetFile = guidance.target.file;
     void session.open(targetFile).then((opened) => {
@@ -408,26 +476,212 @@ export function CourseWorkbench({
         setGuidedLocatedKey(guidedKey);
       }
     });
+    return () => {
+      active = false;
+    };
+  }, [guidance, guidedKey, isGuided, session]);
+
+  useEffect(() => {
+    if (!chapterComparisonKey || !session || !activeChapter) return;
+    let active = true;
     void session
       .previewChapterSolution(activeChapter.chapterId)
       .then((reviews) => {
         if (!active) return;
-        const match = reviews.find(({ comparison }) => comparison.current.path === targetFile);
-        setGuidedRefState({ key: guidedKey, text: match?.comparison.proposed ?? null });
+        setChapterComparisonsState({
+          key: chapterComparisonKey,
+          comparisons: reviews.map(({ comparison }) => comparison),
+        });
+        const prefix = `${session.workspace.id}:`;
+        setRememberedSaved((prev) => {
+          let changed = false;
+          for (const key of prev.keys()) {
+            if (key.startsWith(prefix)) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) return prev;
+          const next = new Map(prev);
+          for (const key of Array.from(next.keys())) {
+            if (key.startsWith(prefix)) next.delete(key);
+          }
+          return next;
+        });
       })
       .catch(() => {
-        if (active) setGuidedRefState({ key: guidedKey, text: null });
+        if (active) {
+          setChapterComparisonsState({ key: chapterComparisonKey, comparisons: [] });
+        }
       });
     return () => {
       active = false;
     };
-  }, [activeChapter, guidance, guidedKey, isGuided, session]);
+  }, [activeChapter, chapterComparisonKey, editorState.treeVersion, session]);
+
+  const chapterComparisons = useMemo(
+    () =>
+      chapterComparisonsState.key === chapterComparisonKey
+        ? chapterComparisonsState.comparisons
+        : [],
+    [chapterComparisonKey, chapterComparisonsState]
+  );
+
+  const workspaceRememberedDiskText = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!session) return map;
+    const prefix = `${session.workspace.id}:`;
+    for (const [key, text] of rememberedSaved) {
+      if (key.startsWith(prefix)) {
+        map.set(key.slice(prefix.length), text);
+      }
+    }
+    return map;
+  }, [rememberedSaved, session]);
+
+  const activeChangeExplanations = useMemo(
+    () =>
+      hasAuthoredExplanations
+        ? resolveActiveChangeExplanations({
+            explanations: authoredChangeExplanations,
+            comparisons: chapterComparisons,
+            tabs: editorState.tabs,
+            rememberedDiskText: workspaceRememberedDiskText,
+          })
+        : [],
+    [
+      authoredChangeExplanations,
+      chapterComparisons,
+      editorState.tabs,
+      hasAuthoredExplanations,
+      workspaceRememberedDiskText,
+    ]
+  );
+
+  const changeExplanationGroups = useMemo(
+    () => groupChangeExplanationsByFile(activeChangeExplanations),
+    [activeChangeExplanations]
+  );
+
+  const effectiveSelectedExplanationId = useMemo(() => {
+    if (
+      selectedExplanationId &&
+      activeChangeExplanations.some(
+        (entry) => entry.explanation.id === selectedExplanationId
+      )
+    ) {
+      return selectedExplanationId;
+    }
+    const activeFileMatch = editorState.activePath
+      ? activeChangeExplanations.find(
+          (entry) => entry.explanation.target.file === editorState.activePath
+        )
+      : undefined;
+    return (
+      activeFileMatch?.explanation.id ??
+      activeChangeExplanations[0]?.explanation.id ??
+      null
+    );
+  }, [activeChangeExplanations, editorState.activePath, selectedExplanationId]);
+
+  const activeFileInlineChangeEntries = useMemo(() => {
+    if (!editorState.activePath) return [];
+    return activeChangeExplanations.filter(
+      (entry) =>
+        !entry.fileMissing &&
+        entry.explanation.target.file === editorState.activePath &&
+        !(isGuided && isCoveredByGuidedTarget(entry.explanation, guidance))
+    );
+  }, [activeChangeExplanations, editorState.activePath, guidance, isGuided]);
+
+  const navigateToChangeExplanation = useCallback(
+    async (
+      entry: ResolvedChangeExplanation,
+      mode: "reveal" | "focusEditor" | "focusInline"
+    ) => {
+      setSelectedExplanationId(entry.explanation.id);
+      if (!session || entry.fileMissing) return;
+
+      const filePath = entry.explanation.target.file;
+      if (session.snapshot().activePath !== filePath) {
+        const opened = await session.open(filePath);
+        if (opened !== filePath) return;
+      }
+
+      if (mode !== "reveal") {
+        const indexPanel = document.querySelector<HTMLElement>(
+          '[data-testid="explain-changes-index"]'
+        );
+        if (indexPanel && window.getComputedStyle(indexPanel).position === "absolute") {
+          setExplanationsOpen(false);
+        }
+      }
+
+      const coveredByGuided = isGuided && isCoveredByGuidedTarget(entry.explanation, guidance);
+      const seq = ++changeNavSeqRef.current;
+
+      if (typeof ResizeObserver !== "undefined") {
+        setChangeNavRequest({
+          seq,
+          path: filePath,
+          entryId: entry.explanation.id,
+          startLine: entry.startLine,
+          endLine: entry.endLine,
+          anchorLine: entry.anchorLine,
+          mode,
+          coveredByGuided,
+        });
+      } else if (mode === "focusEditor") {
+        const el = fallbackTextareaRef.current;
+        if (el) {
+          const lines = el.value.split("\n");
+          const lineIdx = Math.max(0, Math.min(entry.anchorLine - 1, lines.length - 1));
+          let start = 0;
+          for (let i = 0; i < lineIdx; i++) start += lines[i].length + 1;
+          const lineText = lines[lineIdx] ?? "";
+          const leading = lineText.search(/\S/);
+          const selStart = start + (leading >= 0 ? leading : 0);
+          const selEnd = start + lineText.length;
+          el.focus();
+          el.setSelectionRange(selStart, selEnd);
+        }
+      } else if (mode === "focusInline") {
+        if (coveredByGuided) {
+          document
+            .querySelector<HTMLButtonElement>('[data-testid="guided-note-marker"]')
+            ?.focus();
+        } else {
+          setFallbackFocusMarker({ seq, entryId: entry.explanation.id });
+        }
+      }
+    },
+    [guidance, isGuided, session]
+  );
+
+  const handleOpenIndexForEntry = useCallback((entryId: string) => {
+    setSelectedExplanationId(entryId);
+    setExplanationsOpen(true);
+  }, []);
+
+  const handleChangeNavHandled = useCallback((seq: number) => {
+    setChangeNavRequest((current) => (current?.seq === seq ? null : current));
+  }, []);
+
+  const handleFallbackFocusMarkerHandled = useCallback((seq: number) => {
+    setFallbackFocusMarker((current) => (current?.seq === seq ? null : current));
+  }, []);
 
   const guidedTargetTab = guidance
     ? editorState.tabs.find(({ file }) => file.path === guidance.target.file)
     : undefined;
   const guidedTargetText = (guidedTargetTab && editorText(guidedTargetTab)) ?? "";
-  const guidedReferenceText = guidedRefState.key === guidedKey ? guidedRefState.text : null;
+  const guidedReferenceText = useMemo(() => {
+    if (!guidance) return null;
+    return (
+      chapterComparisons.find((cmp) => cmp.current.path === guidance.target.file)
+        ?.proposed ?? null
+    );
+  }, [chapterComparisons, guidance]);
   const guidedRange = useMemo(
     () =>
       guidance
@@ -803,6 +1057,28 @@ export function CourseWorkbench({
       session={session} chapterId={activeChapter.chapterId} settings={settings} messages={messages}
       disabled={switching} />
   ) : null;
+  const explainChangesTrigger = hasAuthoredExplanations ? (
+    <button
+      ref={explainChangesTriggerRef}
+      type="button"
+      className="btn btn--secondary btn--xs explain-changes-trigger"
+      aria-label={messages.changeExplanations.triggerAria}
+      aria-expanded={explanationsOpen}
+      data-testid="explain-changes-toggle"
+      onClick={() => setExplanationsOpen((open) => !open)}
+    >
+      <BookOpenIcon size={12} />
+      <span>{messages.changeExplanations.trigger}</span>
+      {activeChangeExplanations.length > 0 && (
+        <span
+          className="mono explain-changes-count"
+          data-testid="explain-changes-count"
+        >
+          {activeChangeExplanations.length}
+        </span>
+      )}
+    </button>
+  ) : undefined;
   const activeReflectionsHtml = isThreeStepMode
     ? threeStep.reflectionsHtml
     : (activeChapter?.reflectionsHtml ?? null);
@@ -1362,6 +1638,7 @@ export function CourseWorkbench({
                 prevChapter={prevChapter}
                 nextChapter={nextChapter}
                 messages={messages}
+                explainChangesControl={explainChangesTrigger}
                 onToggleOutline={() => setOutlineOpen((open) => !open)}
                 onSelectChapter={onSelectChapter}
                 onFocusTarget={() => void focusGuidedTarget()}
@@ -1395,43 +1672,99 @@ export function CourseWorkbench({
                       {guidedManualOpen ? messages.guided.hideManual : messages.guided.showManual}
                     </button>
                   </>
+                ) : (
+                  explainChangesTrigger
+                )
+              }
+              sidePanel={
+                hasAuthoredExplanations ? (
+                  <ChangeExplanationIndex
+                    open={explanationsOpen}
+                    groups={changeExplanationGroups}
+                    selectedId={effectiveSelectedExplanationId}
+                    messages={messages}
+                    triggerRef={explainChangesTriggerRef}
+                    onSelectEntry={(entry) =>
+                      void navigateToChangeExplanation(entry, "reveal")
+                    }
+                    onGoToCode={(entry) =>
+                      void navigateToChangeExplanation(entry, "focusEditor")
+                    }
+                    onFocusInlineNote={(entry) =>
+                      void navigateToChangeExplanation(entry, "focusInline")
+                    }
+                    onClose={() => setExplanationsOpen(false)}
+                  />
                 ) : undefined
               }
               fallbackTextareaRef={fallbackTextareaRef}
               onEditorReady={setGuidedEditor}
               editorOverlay={
-                isGuided &&
-                guidance &&
-                guidedRange &&
-                editorState.activePath === guidance.target.file ? (
-                  useMonaco ? (
-                    guidedEditor ? (
-                      <Suspense fallback={null}>
-                        <LazyGuidedCodeNote
-                          editor={guidedEditor}
-                          path={guidance.target.file}
-                          targetStartLine={guidedRange.startLine}
-                          targetEndLine={guidedRange.endLine}
-                          anchorLine={guidedRange.anchorLine}
-                          guidance={guidance}
-                          messages={messages}
-                          revealSignal={guidedRevealSignal}
-                          focusEditSignal={guidedFocusEditSignal}
-                          onTargetReached={handleGuidedTargetReached}
-                          onFocusEditHandled={handleGuidedFocusEditHandled}
-                        />
-                      </Suspense>
-                    ) : null
-                  ) : (
-                    <GuidedFallbackNote
-                      guidance={guidance}
-                      targetStartLine={guidedRange.startLine}
-                      targetEndLine={guidedRange.endLine}
-                      messages={messages}
-                      onReturnFocus={() => void focusGuidedTarget()}
-                    />
-                  )
-                ) : null
+                <>
+                  {isGuided &&
+                  guidance &&
+                  guidedRange &&
+                  editorState.activePath === guidance.target.file ? (
+                    useMonaco ? (
+                      guidedEditor ? (
+                        <Suspense fallback={null}>
+                          <LazyGuidedCodeNote
+                            editor={guidedEditor}
+                            path={guidance.target.file}
+                            targetStartLine={guidedRange.startLine}
+                            targetEndLine={guidedRange.endLine}
+                            anchorLine={guidedRange.anchorLine}
+                            guidance={guidance}
+                            messages={messages}
+                            revealSignal={guidedRevealSignal}
+                            focusEditSignal={guidedFocusEditSignal}
+                            onTargetReached={handleGuidedTargetReached}
+                            onFocusEditHandled={handleGuidedFocusEditHandled}
+                          />
+                        </Suspense>
+                      ) : null
+                    ) : (
+                      <GuidedFallbackNote
+                        guidance={guidance}
+                        targetStartLine={guidedRange.startLine}
+                        targetEndLine={guidedRange.endLine}
+                        messages={messages}
+                        onReturnFocus={() => void focusGuidedTarget()}
+                      />
+                    )
+                  ) : null}
+                  {hasAuthoredExplanations && editorState.activePath ? (
+                    useMonaco ? (
+                      guidedEditor &&
+                      (activeFileInlineChangeEntries.length > 0 ||
+                        changeNavRequest !== null) ? (
+                        <Suspense fallback={null}>
+                          <LazyChangeExplanationEditorLayer
+                            editor={guidedEditor}
+                            path={editorState.activePath}
+                            entries={activeFileInlineChangeEntries}
+                            selectedId={effectiveSelectedExplanationId}
+                            messages={messages}
+                            navRequest={changeNavRequest}
+                            onSelectEntry={setSelectedExplanationId}
+                            onOpenIndexForEntry={handleOpenIndexForEntry}
+                            onNavHandled={handleChangeNavHandled}
+                          />
+                        </Suspense>
+                      ) : null
+                    ) : (
+                      <ChangeExplanationFallbackBar
+                        entries={activeFileInlineChangeEntries}
+                        messages={messages}
+                        onSelectEntry={setSelectedExplanationId}
+                        onOpenIndexForEntry={handleOpenIndexForEntry}
+                        onReturnFocus={() => fallbackTextareaRef.current?.focus()}
+                        focusMarkerId={fallbackFocusMarker}
+                        onFocusMarkerHandled={handleFallbackFocusMarkerHandled}
+                      />
+                    )
+                  ) : null}
+                </>
               }
               onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
               workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}

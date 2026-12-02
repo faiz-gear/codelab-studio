@@ -97,11 +97,13 @@ export function SelectionAskPill({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        const guidedPopoverOpen = Boolean(
-          document.querySelector('[data-testid="guided-note-popover"]')
+        const inlineNotePopoverOpen = Boolean(
+          document.querySelector(
+            '[data-testid="guided-note-popover"], [data-change-note-popover="true"]'
+          )
         );
         onDismiss();
-        if (!guidedPopoverOpen) {
+        if (!inlineNotePopoverOpen) {
           event.preventDefault();
           event.stopPropagation();
         }

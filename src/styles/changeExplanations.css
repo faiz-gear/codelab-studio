@@ -1,0 +1,474 @@
+/* ==========================================================================
+   Change Explanations: On-demand File-Grouped Index & Inline What / Why Notes
+   Arc UI v3.2: zero-chroma neutrals, WCAG AA pastel info washes, <=500 weight
+   ========================================================================== */
+
+.explain-changes-trigger,
+.workspace-editor {
+  --change-note-ink: var(--info);
+  --change-note-fill: color-mix(in oklab, var(--change-note-ink) var(--badge-tint), var(--surface));
+  --change-note-edge: color-mix(in oklab, var(--change-note-ink) 38%, var(--surface));
+}
+
+.workspace-editor:has(.change-note-anchor[data-open="true"]) {
+  position: relative;
+  z-index: 15;
+}
+
+.explain-changes-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.explain-changes-trigger[aria-expanded="true"] {
+  border-color: var(--change-note-edge);
+  background: var(--change-note-fill);
+  color: var(--change-note-ink);
+}
+
+.explain-changes-count {
+  display: inline-flex;
+  min-width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.explain-changes-trigger[aria-expanded="true"] .explain-changes-count {
+  background: var(--surface);
+  color: var(--change-note-ink);
+}
+
+/* On-demand file-grouped Explain changes index */
+.change-explanation-index {
+  display: flex;
+  flex: 0 0 clamp(248px, 30%, 304px);
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+  background: var(--sidebar-fill);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.change-explanation-index-header {
+  flex: none;
+  padding: 12px 14px 10px;
+  border-block-end: 1px solid var(--border);
+}
+
+.change-explanation-index-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.change-explanation-index h2,
+.change-explanation-index h3,
+.change-explanation-index h4,
+.change-explanation-index p {
+  margin: 0;
+}
+
+.change-explanation-index h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.change-explanation-index-subtitle {
+  margin-block-start: 4px;
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+}
+
+.change-explanation-index-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.change-explanation-groups {
+  display: grid;
+  flex: 0 1 auto;
+  min-height: 0;
+  align-content: start;
+  gap: 12px;
+  padding: 10px 10px 8px;
+  overflow-y: auto;
+}
+
+.change-explanation-file-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin: 0 4px 4px;
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.change-explanation-file-heading > svg {
+  flex: none;
+}
+
+.change-explanation-file-heading > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-explanation-group ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-explanation-item {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.change-explanation-item:hover {
+  background: var(--surface-subtle);
+}
+
+.change-explanation-item[aria-current="true"] {
+  border-color: var(--change-note-edge);
+  background: var(--change-note-fill);
+  color: var(--change-note-ink);
+}
+
+.change-explanation-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.change-explanation-item-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.change-explanation-item-range {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+
+.change-explanation-item[aria-current="true"] .change-explanation-item-range {
+  color: var(--change-note-ink);
+}
+
+.change-explanation-empty {
+  padding: 8px 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.change-explanation-detail {
+  display: grid;
+  flex: 0 0 auto;
+  max-height: 55%;
+  gap: 10px;
+  margin: 4px 10px 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.change-explanation-detail-meta {
+  display: grid;
+  gap: 3px;
+}
+
+.change-explanation-detail-meta h3 {
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.change-explanation-detail-source {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+.change-explanation-behavior {
+  display: grid;
+  gap: 4px;
+}
+
+.change-explanation-behavior h4 {
+  color: var(--foreground);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.change-explanation-behavior p {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.52;
+}
+
+.change-explanation-missing-hint {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+
+.change-explanation-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.change-explanation-keys {
+  flex: none;
+  padding: 8px 14px 10px;
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+
+.change-explanation-keys kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+/* Narrow desktop adaptation: overlay instead of cramping the Monaco editor */
+@container (max-width: 735px) {
+  .change-explanation-index {
+    position: absolute;
+    z-index: 16;
+    inset: 0 0 0 auto;
+    width: min(300px, 86%);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-floating);
+  }
+}
+
+/* Monaco overlapping change decorations & inline What / Why widgets */
+.monaco-editor .change-note-line {
+  background: color-mix(in oklab, var(--info) 6%, transparent);
+}
+
+.monaco-editor .change-note-line-active {
+  background: color-mix(in oklab, var(--info) var(--badge-tint), transparent);
+}
+
+.monaco-editor .change-note-gutter {
+  border-inline-start: 2px solid color-mix(in oklab, var(--info) 45%, transparent);
+}
+
+.monaco-editor .change-note-gutter-active {
+  border-inline-start: 2px solid var(--info);
+}
+
+.change-note-widget {
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: normal;
+  z-index: 4;
+}
+
+.change-note-widget:has([data-open="true"]) {
+  z-index: 9;
+}
+
+.change-note-line-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 12px;
+}
+
+.change-note-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.change-note-marker {
+  display: inline-flex;
+  max-width: 200px;
+  height: 20px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid var(--change-note-edge);
+  border-radius: var(--radius-xs);
+  background: var(--change-note-fill);
+  color: var(--change-note-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.change-note-marker > svg {
+  flex: none;
+}
+
+.change-note-marker > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.change-note-marker:hover,
+.change-note-marker[aria-pressed="true"] {
+  border-color: var(--change-note-ink);
+}
+
+.change-note-marker:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.change-note-popover {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: var(--change-note-offset, 0);
+  box-sizing: border-box;
+  width: var(--change-note-width, 290px);
+  padding: 10px 12px;
+  border: 1px solid var(--change-note-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-floating);
+  color: var(--text-secondary);
+  text-align: start;
+  transition-property: none;
+}
+
+.change-note-popover::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 100%;
+  height: 8px;
+}
+
+.change-note-anchor[data-place-above="true"] .change-note-popover {
+  inset-block: auto calc(100% + 6px);
+}
+
+.change-note-anchor[data-place-above="true"] .change-note-popover::before {
+  inset-block: 100% auto;
+}
+
+.change-note-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 6px;
+}
+
+.change-note-heading-title {
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.change-note-heading-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.change-note-pinned {
+  color: var(--change-note-ink);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.change-note-list {
+  display: grid;
+  gap: 6px;
+  max-height: var(--change-note-body-max-height, none);
+  overflow-y: auto;
+  margin: 0;
+}
+
+.change-note-list dt {
+  color: var(--foreground);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.change-note-list dd {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.48;
+}
+
+.change-note-popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: 8px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+/* Fallback inline notes bar for non-Monaco test environments */
+.change-note-fallback-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--change-note-fill);
+}
