@@ -26,8 +26,12 @@ const LITERAL_VALUE_DIFF_LABELS = new Set([
   "outputLimit",
 ]);
 
+function lookupOwn<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 export function getMessages(locale: Locale): Messages {
-  return DICTIONARIES[locale] ?? zhCN;
+  return Object.hasOwn(DICTIONARIES, locale) ? DICTIONARIES[locale] : zhCN;
 }
 
 export function interpolate(
@@ -36,7 +40,7 @@ export function interpolate(
 ): string {
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (full, key: string) =>
-    key in params ? String(params[key]) : full
+    Object.hasOwn(params, key) ? String(params[key]) : full
   );
 }
 
@@ -45,12 +49,12 @@ export function formatDomainError(
   locale: Locale
 ): string {
   const messages = getMessages(locale);
-  const template =
-    messages.errors[error.code as DomainError["code"]] ??
-    messages.errors.UNEXPECTED_ERROR;
+  const template = Object.hasOwn(messages.errors, error.code)
+    ? messages.errors[error.code as DomainError["code"]]
+    : messages.errors.UNEXPECTED_ERROR;
   const rawDetails = error.details ?? {};
   const localizedDetails: Record<string, string> = { ...rawDetails };
-  if (rawDetails.store && rawDetails.store in messages.stores) {
+  if (rawDetails.store && Object.hasOwn(messages.stores, rawDetails.store)) {
     localizedDetails.store =
       messages.stores[rawDetails.store as StoreDetailKey];
   }
@@ -89,18 +93,17 @@ export function formatCheckDiff(
   messages: Messages
 ): CheckDiff {
   const { diffLabels, diffValues } = messages.verification;
-  const label = diffLabels[diff.label] ?? diff.label;
+  const label = lookupOwn(diffLabels, diff.label) ?? diff.label;
   const preserveLiteralValues = LITERAL_VALUE_DIFF_LABELS.has(diff.label);
-  const expected =
-    !preserveLiteralValues && diff.expected in diffValues
-      ? diffValues[diff.expected]
-      : diff.expected;
+  const expected = preserveLiteralValues
+    ? diff.expected
+    : (lookupOwn(diffValues, diff.expected) ?? diff.expected);
   const actual =
     diff.actual === "missingOrFailed" || diff.actual === "ambiguousTestName"
-      ? (diffValues[diff.actual] ?? diff.actual)
-      : !preserveLiteralValues && diff.actual in diffValues
-        ? diffValues[diff.actual]
-        : diff.actual;
+      ? (lookupOwn(diffValues, diff.actual) ?? diff.actual)
+      : preserveLiteralValues
+        ? diff.actual
+        : (lookupOwn(diffValues, diff.actual) ?? diff.actual);
   return { label, expected, actual };
 }
 
