@@ -86,7 +86,7 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await expect(tutorDrawer.getByTestId("context-chip-preview")).toContainText("当前章节");
   await expect(tutorDrawer.getByTestId("context-chip-preview")).not.toContainText("Current Chapter");
 
-  // 5. Switch back to en-US via Settings -> Editor & Desktop and verify chrome switches cleanly
+  // 5. Switch back to en-US via Settings -> Editor & Desktop and verify chrome + active Course Pack switch live
   await page.getByRole("button", { name: "设置" }).click();
   await settingsDialog.getByRole("tab", { name: "编辑器与桌面" }).click();
   await settingsDialog.getByRole("button", { name: "English" }).click();
@@ -94,6 +94,83 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   const enSettingsDialog = page.getByRole("dialog", { name: "Settings" });
   const enSettingsWithoutAutonym = (await enSettingsDialog.innerText()).replaceAll("简体中文", "");
   expect(enSettingsWithoutAutonym).not.toMatch(CJK_REGEX);
+
+  await enSettingsDialog.getByRole("button", { name: "Return to Workspace" }).click();
+  await expect(enSettingsDialog).toHaveCount(0);
+
+  // Active Go course & Tutor Context Snapshot updated live to en-US with zero CJK
+  await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
+  await expect(page.getByTestId("tutor-drawer").getByTestId("context-chip-chapter")).toContainText(
+    "Exercise 0: Write Down the System Rules"
+  );
+  const enWorkbenchText = `${await page.locator("header.topbar").innerText()}\n${await page.getByTestId("manual-pane").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
+  expect(enWorkbenchText).not.toMatch(CJK_REGEX);
+
+  expect(errors).toEqual([]);
+});
+
+test("switches built-in TypeScript guided Course Pack content live between en-US and zh-CN while preserving active chapter and workspace", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/src/__tests__/browser/workspace.html");
+
+  // Open TypeScript Data Pipeline Lab in en-US and bind workspace
+  await page
+    .getByTestId("course-grid")
+    .getByRole("button", { name: /TypeScript Data Pipeline Lab/ })
+    .click();
+  await page.getByRole("button", { name: "Choose Workspace" }).click();
+  await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
+
+  // Navigate to Exercise 8 and open Explain changes index in en-US -> zero CJK in header & index
+  await page
+    .getByTestId("guided-exercise-header")
+    .getByRole("button", { name: "Chapter outline" })
+    .click();
+  const drawer = page.getByTestId("chapter-outline-drawer");
+  await expect(drawer).toBeVisible();
+  expect(await drawer.innerText()).not.toMatch(CJK_REGEX);
+  await drawer
+    .getByRole("button", { name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/ })
+    .click();
+  await expect(page.getByTestId("manual-pane")).toContainText(
+    "Exercise 8: Assemble the End-to-End Async Data Pipeline"
+  );
+  expect(await page.getByTestId("manual-pane").innerText()).not.toMatch(CJK_REGEX);
+
+  await page.getByTestId("explain-changes-toggle").click();
+  const index = page.getByTestId("explain-changes-index");
+  await expect(index).toBeVisible();
+  expect(await index.innerText()).not.toMatch(CJK_REGEX);
+
+  // Switch live to zh-CN via Appearance Drawer -> stays on ex-8 and localizes manual + Explain changes
+  await page.getByRole("button", { name: "Appearance" }).click();
+  const appearance = page.getByRole("dialog", { name: "Appearance customization" });
+  await appearance.getByRole("button", { name: "简体中文" }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTestId("manual-pane")).toContainText(
+    "练习 8：组装端到端异步数据流水线"
+  );
+  await expect(page.getByTestId("explain-changes-index")).toContainText(
+    "按固定顺序串联清洗、去重、并发补全与聚合"
+  );
+
+  // Switch back to en-US -> stays on ex-8 with zero CJK
+  await page.getByRole("button", { name: "外观" }).click();
+  const zhAppearance = page.getByRole("dialog", { name: "外观定制" });
+  await zhAppearance.getByRole("button", { name: "English" }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTestId("manual-pane")).toContainText(
+    "Exercise 8: Assemble the End-to-End Async Data Pipeline"
+  );
+  expect(await page.getByTestId("manual-pane").innerText()).not.toMatch(CJK_REGEX);
+  expect(await page.getByTestId("explain-changes-index").innerText()).not.toMatch(CJK_REGEX);
 
   expect(errors).toEqual([]);
 });

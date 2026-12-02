@@ -166,7 +166,11 @@ export function DraftWorkbench({
               return <li key={path}>
                 <span className="mono">{path}{line && line !== "0" ? `:${line}:${column}` : ""}</span>
                 {field && <> <code>{field}</code></>}
-                <div>{t.diagnosticReasons[reasonCode] ?? formatDomainError(error, settings.locale)}</div>
+                <div>
+                  {reasonCode && Object.prototype.hasOwnProperty.call(t.diagnosticReasons, reasonCode)
+                    ? t.diagnosticReasons[reasonCode]
+                    : formatDomainError(error, settings.locale)}
+                </div>
               </li>;
             })}
           </ul>

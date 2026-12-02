@@ -129,25 +129,6 @@ export const enUS: Messages = {
     recentEmptyTitle: "No recent Workspaces yet",
     recentEmptyHint:
       "Open a built-in Course or import a local Course Pack above to see your local Workspaces here.",
-    placeholderNotice: "\"{target}\" will connect to the full workbench in the next milestone.",
-    courseTexts: {
-      "go-goframe-practice": {
-        title: "Go & GoFrame Engineering Practice",
-        description: "From stdlib net/http to concurrent tests and GoFrame migration.",
-      },
-      "ts-data-pipeline": {
-        title: "TypeScript Data Pipeline Lab",
-        description: "Multi-file test verification: filtering, dedup aggregation, and rate limits.",
-      },
-      "python-data-clean": {
-        title: "Python Data Cleaning & Order Analytics",
-        description: "Isolated uv environment running multi-module pytest verification.",
-      },
-      "java-rate-limiter": {
-        title: "Java 21 Concurrent Rate Limiter Lab",
-        description: "Temurin JDK 21 and JUnit 5 concurrency verification suite.",
-      },
-    },
   },
   importModal: {
     title: "Import or Author a Course Pack",

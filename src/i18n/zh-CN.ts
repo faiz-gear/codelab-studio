@@ -5,7 +5,6 @@ import type {
   CompletionState,
   ContextDimension,
   ContextQuoteSource,
-  CourseLanguage,
   ErrorCode,
   HostTool,
   LanguageStatus,
@@ -19,24 +18,6 @@ import type {
   TutorPermissionKind,
   TutorPermissionStatus,
 } from "../core/contracts";
-
-export interface CoursePlaceholderMeta {
-  id: string;
-  language: CourseLanguage;
-  totalExercises: number;
-}
-
-export const COURSE_PLACEHOLDER_META: readonly CoursePlaceholderMeta[] = [
-  { id: "go-goframe-practice", language: "Go", totalExercises: 10 },
-  { id: "ts-data-pipeline", language: "JS/TS", totalExercises: 8 },
-  { id: "python-data-clean", language: "Python", totalExercises: 6 },
-  { id: "java-rate-limiter", language: "Java", totalExercises: 7 },
-] as const;
-
-export interface CoursePlaceholderText {
-  title: string;
-  description: string;
-}
 
 export interface Messages {
   verification: {
@@ -161,8 +142,6 @@ export interface Messages {
     newCoursePack: string;
     recentEmptyTitle: string;
     recentEmptyHint: string;
-    placeholderNotice: string;
-    courseTexts: Record<string, CoursePlaceholderText>;
   };
   importModal: {
     title: string;
@@ -755,25 +734,6 @@ export const zhCN: Messages = {
     recentEmptyTitle: "暂无最近打开的工作区",
     recentEmptyHint:
       "从上方选择内置课程或导入本地课程包后，你的工作区记录将显示在这里。",
-    placeholderNotice: "「{target}」将在下一里程碑接入完整工作台流程。",
-    courseTexts: {
-      "go-goframe-practice": {
-        title: "Go 与 GoFrame 开发实践",
-        description: "从标准库 net/http 到并发测试与 GoFrame 工程迁移。",
-      },
-      "ts-data-pipeline": {
-        title: "TypeScript 数据流水线实战",
-        description: "多文件函数判题：筛选过滤、去重聚合与并发限流。",
-      },
-      "python-data-clean": {
-        title: "Python 数据清洗与订单统计",
-        description: "通过 uv 隔离环境运行多模块 pytest 自动化验收。",
-      },
-      "java-rate-limiter": {
-        title: "Java 21 并发限流器实战",
-        description: "Temurin JDK 21 与 JUnit 5 多线程安全验收。",
-      },
-    },
   },
   importModal: {
     title: "导入或创作课程包",

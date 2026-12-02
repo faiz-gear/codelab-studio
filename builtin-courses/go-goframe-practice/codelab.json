@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "courseId": "go-goframe-practice",
-  "title": "Go 与 GoFrame 开发实践手册：从第一性原理出发",
+  "title": "Go 与 GoFrame 开发实践",
   "description": "围绕同一个任务管理 API，先用 Go 标准库实现，再迁移到 GoFrame，覆盖练习 0 至 9。",
   "language": "go",
   "version": "1.0.0",
@@ -14,10 +14,33 @@
   ],
   "chapters": [
     {
+      "chapterId": "workspace-setup",
+      "title": "工作目录与使用方式",
+      "kind": "guide",
+      "match": {
+        "anchor": "workspace-setup",
+        "headingExact": "工作目录与使用方式"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
+      "chapterId": "first-principles",
+      "title": "学习方法：这里的“第一性原理”是什么",
+      "kind": "guide",
+      "match": {
+        "anchor": "first-principles",
+        "headingExact": "学习方法：这里的“第一性原理”是什么"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
       "chapterId": "ex-0",
       "title": "练习 0：写清楚系统的规则",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-0",
         "headingPrefix": "练习 0："
       },
       "defaultCwd": null,
@@ -28,6 +51,7 @@
       "title": "练习 1：让一个请求完成往返",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-1",
         "headingPrefix": "练习 1："
       },
       "defaultCwd": null,
@@ -38,6 +62,7 @@
       "title": "练习 2：在内存中实现任务管理",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-2",
         "headingPrefix": "练习 2："
       },
       "defaultCwd": "task-api",
@@ -48,6 +73,7 @@
       "title": "练习 3：把业务规则从 HTTP 中提取出来",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-3",
         "headingPrefix": "练习 3："
       },
       "defaultCwd": "task-api",
@@ -58,6 +84,7 @@
       "title": "练习 4：让状态跨越进程重启",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-4",
         "headingPrefix": "练习 4："
       },
       "defaultCwd": "task-api",
@@ -68,6 +95,7 @@
       "title": "练习 5：让一个业务动作中的多次写入保持一致",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-5",
         "headingPrefix": "练习 5："
       },
       "defaultCwd": "task-api",
@@ -78,6 +106,7 @@
       "title": "练习 6：让请求停止时，工作也能停止",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-6",
         "headingPrefix": "练习 6："
       },
       "defaultCwd": "task-api",
@@ -88,6 +117,7 @@
       "title": "练习 7：迁移到 GoFrame，先迁移 HTTP 层",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-7",
         "headingPrefix": "练习 7："
       },
       "defaultCwd": null,
@@ -98,6 +128,7 @@
       "title": "练习 8：迁移到 GoFrame ORM",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-8",
         "headingPrefix": "练习 8："
       },
       "defaultCwd": "task-api-gf",
@@ -108,10 +139,112 @@
       "title": "练习 9：从“能运行”走到“别人也能运行”",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-9",
         "headingPrefix": "练习 9："
       },
       "defaultCwd": "task-api-gf",
       "entryFile": "task-api-gf/main.go"
+    },
+    {
+      "chapterId": "further-challenges",
+      "title": "后续挑战：每次只增加一个会改变设计的问题",
+      "kind": "guide",
+      "match": {
+        "anchor": "further-challenges",
+        "headingExact": "后续挑战：每次只增加一个会改变设计的问题"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
+      "chapterId": "study-log-template",
+      "title": "学习记录模板",
+      "kind": "guide",
+      "match": {
+        "anchor": "study-log-template",
+        "headingExact": "学习记录模板"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
+      "chapterId": "verification-scope",
+      "title": "教程示例的验证范围",
+      "kind": "guide",
+      "match": {
+        "anchor": "verification-scope",
+        "headingExact": "教程示例的验证范围"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
+      "chapterId": "automated-checks-coverage",
+      "title": "工作台自动验收与测试覆盖",
+      "kind": "guide",
+      "match": {
+        "anchor": "automated-checks-coverage",
+        "headingExact": "工作台自动验收与测试覆盖"
+      },
+      "defaultCwd": null,
+      "entryFile": null
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "title": "Go & GoFrame Engineering Practice",
+      "description": "Build one Task API with Go stdlib first, then migrate to GoFrame across Exercises 0–9.",
+      "entryFile": "README.en-US.md",
+      "chapters": {
+        "workspace-setup": {
+          "title": "Workspace Setup & Usage"
+        },
+        "first-principles": {
+          "title": "Learning Method: What \"First Principles\" Means Here"
+        },
+        "ex-0": {
+          "title": "Exercise 0: Write Down the System Rules"
+        },
+        "ex-1": {
+          "title": "Exercise 1: Complete a Single Request Round-Trip"
+        },
+        "ex-2": {
+          "title": "Exercise 2: Manage Tasks in Memory"
+        },
+        "ex-3": {
+          "title": "Exercise 3: Separate Business Rules from HTTP"
+        },
+        "ex-4": {
+          "title": "Exercise 4: Persist State Across Restarts"
+        },
+        "ex-5": {
+          "title": "Exercise 5: Keep Multi-Write Actions Consistent"
+        },
+        "ex-6": {
+          "title": "Exercise 6: Stop Work When Requests Stop"
+        },
+        "ex-7": {
+          "title": "Exercise 7: Migrate the HTTP Layer to GoFrame"
+        },
+        "ex-8": {
+          "title": "Exercise 8: Migrate to the GoFrame ORM"
+        },
+        "ex-9": {
+          "title": "Exercise 9: From \"Runs on My Machine\" to Deliverable"
+        },
+        "further-challenges": {
+          "title": "Further Challenges: Add One Design-Shaping Problem at a Time"
+        },
+        "study-log-template": {
+          "title": "Study Log Template"
+        },
+        "verification-scope": {
+          "title": "Verification Scope of Manual Examples"
+        },
+        "automated-checks-coverage": {
+          "title": "Automated Checks & Test Coverage"
+        }
+      }
+    }
+  }
 }

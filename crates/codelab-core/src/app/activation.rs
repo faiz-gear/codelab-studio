@@ -233,7 +233,7 @@ impl SessionLifecycle {
                 workspace,
                 state.settings.locale,
             )?;
-            let summary = draft.summary()?;
+            let summary = draft.summary(state.settings.locale)?;
             let mut state = verification.stop_and_relock(&self.state, state);
             state.course_load_generation += 1;
             state.next_draft_id += 1;
@@ -260,7 +260,7 @@ impl SessionLifecycle {
                     source: path,
                 }));
             }
-            let mut opened = draft.trial_course()?;
+            let mut opened = draft.trial_course(state.settings.locale)?;
             if opened.course.source != source {
                 return Err(DomainError::new(ErrorCode::InvalidDraftPath));
             }
@@ -502,12 +502,14 @@ impl SessionLifecycle {
             return Err(DomainError::new(ErrorCode::NoActiveCourse));
         }
         state.course_load_generation += 1;
+        let locale = state.settings.locale;
         let mut opened = if let OpenCourseRequest::GitPack { url } = request {
             let generation = state.course_load_generation;
             // Release both locks while fetching so CloseActiveCourse is never blocked.
             drop(state);
             drop(verification);
-            let prepared = git_pack::prepare(&self.data_dir, url, self.git.as_ref(), refresh);
+            let prepared =
+                git_pack::prepare(&self.data_dir, url, self.git.as_ref(), refresh, locale);
             (verification, state) = self.lock_session();
             if state.shut_down || generation != state.course_load_generation {
                 return Err(DomainError::new(if refresh {
@@ -516,9 +518,15 @@ impl SessionLifecycle {
                     ErrorCode::NoActiveCourse
                 }));
             }
-            prepared?.publish()?
+            let current_locale = state.settings.locale;
+            let published = prepared?.publish()?;
+            if current_locale != locale {
+                git_pack::open_cached_snapshot(&self.data_dir, url, current_locale)?
+            } else {
+                published
+            }
         } else {
-            course::open_local_course(request, &self.data_dir)?
+            course::open_local_course(request, &self.data_dir, locale)?
         };
         opened.course.trusted = is_course_trusted(&opened.course.source, &state.trust_entries);
         Ok((verification, state, opened))

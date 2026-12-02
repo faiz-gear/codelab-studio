@@ -608,7 +608,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       within(recentList).getByText("Acme Internal Go Service Workshop")
     ).toBeInTheDocument();
     expect(
-      within(recentList).getByText("TypeScript Data Pipeline Lab")
+      await within(recentList).findByText("TypeScript Data Pipeline Lab")
     ).toBeInTheDocument();
     expect(
       within(recentList).queryByText("Go & GoFrame Engineering Practice")
@@ -637,10 +637,126 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       within(recentList).getByText("Acme Internal Go Service Workshop")
     ).toBeInTheDocument();
     expect(
-      within(recentList).getByText("TypeScript 数据流水线实战")
+      await within(recentList).findByText("TypeScript 数据流水线实战")
     ).toBeInTheDocument();
     expect(
       within(recentList).queryByText("Go 与 GoFrame 开发实践")
     ).not.toBeInTheDocument();
+  });
+
+  it("switches built-in Course Pack content, TopBar, checks, and Tutor Context Snapshot live without losing activeChapterId or workspace edits", async () => {
+    const client = new FakeCoreClient({
+      settings: { locale: "zh-CN" },
+      pickedPaths: { workspaceDir: "/work/live-bilingual" },
+    });
+    client.writeDiskFile("/work/live-bilingual", "task-api/main.go", "package main\n");
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    // Start in zh-CN and open built-in Go course
+    const courseGrid = await screen.findByTestId("course-grid");
+    await user.click(
+      await within(courseGrid).findByRole("button", { name: /Go 与 GoFrame 开发实践/ })
+    );
+    await user.click(await screen.findByRole("button", { name: "选择工作区" }));
+    await screen.findByText("/work/live-bilingual");
+
+    // Navigate to Exercise 1 and edit a file + open AI Tutor drawer
+    await user.click(screen.getByRole("button", { name: "下一节" }));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "练习 1：让一个请求完成往返" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/GET \/healthz 返回 200/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /task-api\/main\.go/ }));
+    const editor = await screen.findByRole("textbox", { name: "编辑 task-api/main.go" });
+    await user.type(editor, "// unsaved edit");
+
+    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    const tutorDrawer = await screen.findByTestId("tutor-drawer");
+    await waitFor(() => {
+      expect(within(tutorDrawer).getByTestId("context-chip-chapter")).toHaveTextContent(
+        "练习 1：让一个请求完成往返"
+      );
+    });
+
+    // Switch live to en-US via Appearance Drawer
+    await user.click(screen.getByRole("button", { name: "外观" }));
+    const drawer = screen.getByRole("dialog", { name: "外观定制" });
+    await user.click(within(drawer).getByRole("button", { name: "English" }));
+
+    // Active chapter stays ex-1 with English title, English check title, English TopBar title, and English Tutor Context Snapshot
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Exercise 1: Complete a Single Request Round-Trip",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('GET /healthz returns 200 {"status":"ok"}')
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch or import Course" })).toHaveTextContent(
+      "Go & GoFrame Engineering Practice"
+    );
+    await waitFor(() => {
+      expect(within(screen.getByTestId("tutor-drawer")).getByTestId("context-chip-chapter")).toHaveTextContent(
+        "Exercise 1: Complete a Single Request Round-Trip"
+      );
+    });
+    // Bound workspace and unsaved editor draft remain completely intact
+    expect(screen.getByRole("textbox", { name: "Edit task-api/main.go" })).toHaveValue(
+      "package main\n// unsaved edit"
+    );
+  });
+
+  it("updates built-in Recent Workspace titles live on locale switch while preserving external localPack titles", async () => {
+    const client = new FakeCoreClient({
+      settings: { locale: "zh-CN" },
+      recents: [
+        {
+          workspacePath: "/Users/learner/codelab/ts-builtin",
+          courseId: "ts-data-pipeline",
+          courseTitle: "TypeScript 数据流水线实战",
+          language: "JS/TS",
+          courseSource: { kind: "builtin", courseId: "ts-data-pipeline" },
+          completedExercises: 3,
+          totalExercises: 8,
+          lastOpenedAt: new Date().toISOString(),
+        },
+        {
+          workspacePath: "/Users/learner/codelab/ts-external-fork",
+          courseId: "ts-data-pipeline",
+          courseTitle: "External Fork Pack Title",
+          language: "JS/TS",
+          courseSource: { kind: "localPack", path: "/packs/ts-fork" },
+          completedExercises: 1,
+          totalExercises: 8,
+          lastOpenedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    const recentList = await screen.findByTestId("recent-workspace-list");
+    expect(
+      await within(recentList).findByText("TypeScript 数据流水线实战")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).getByText("External Fork Pack Title")
+    ).toBeInTheDocument();
+
+    // Switch live to en-US -> built-in recent updates from builtinCourses, external localPack stays untouched
+    await user.click(screen.getByRole("button", { name: "外观" }));
+    const drawer = screen.getByRole("dialog", { name: "外观定制" });
+    await user.click(within(drawer).getByRole("button", { name: "English" }));
+
+    expect(
+      await within(recentList).findByText("TypeScript Data Pipeline Lab")
+    ).toBeInTheDocument();
+    expect(
+      within(recentList).getByText("External Fork Pack Title")
+    ).toBeInTheDocument();
+    expect(within(recentList).queryByText("TypeScript 数据流水线实战")).toBeNull();
   });
 });

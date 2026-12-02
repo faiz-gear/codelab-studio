@@ -7,7 +7,7 @@ async function openTsCourseAndChapter(page: Page, chapterPattern: RegExp, query 
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
 
-  if (!chapterPattern.test("练习 1：成年用户筛选与不可变映射")) {
+  if (!chapterPattern.test("Exercise 1: Adult User Filtering & Immutable Mapping")) {
     await page
       .getByTestId("guided-exercise-header")
       .getByRole("button", { name: "Chapter outline" })
@@ -26,7 +26,7 @@ test("opens on-demand file-grouped Explain changes index, navigates across files
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+  await openTsCourseAndChapter(page, /Exercise 8: Assemble the End-to-End Async Data Pipeline/);
 
   // Index is strictly on-demand (closed initially) and reports 5 overlapping changes across 3 files
   await expect(page.getByTestId("explain-changes-index")).toHaveCount(0);
@@ -49,7 +49,7 @@ test("opens on-demand file-grouped Explain changes index, navigates across files
     "dedupKeepLatest"
   );
   await expect(index.getByTestId("explain-changes-resulting-behavior")).toContainText(
-    "相同 id 仅保留时间戳最大"
+    "Retains only the event with the highest timestamp per id"
   );
 
   // Inline marker appears at the overlapping hunk with concise What / Why popover (hover, pin, Escape focus return)
@@ -61,7 +61,9 @@ test("opens on-demand file-grouped Explain changes index, navigates across files
   await expect(dedupPopover).toContainText("What");
   await expect(dedupPopover).toContainText("Why");
   await expect(dedupPopover).toContainText("timestamp >=");
-  await expect(dedupPopover).not.toContainText("相同 id 仅保留时间戳最大");
+  await expect(dedupPopover).not.toContainText(
+    "Retains only the event with the highest timestamp per id"
+  );
 
   await page.mouse.move(10, 10);
   await expect(dedupPopover).toHaveCount(0);
@@ -164,7 +166,7 @@ test("integrates on-demand Explain changes with guided Exercise 1 without duplic
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openTsCourseAndChapter(page, /练习 1：成年用户筛选与不可变映射/);
+  await openTsCourseAndChapter(page, /Exercise 1: Adult User Filtering & Immutable Mapping/);
 
   // Guided Exercise 1 keeps a single inline marker while exposing on-demand Explain changes
   await expect(page.getByTestId("guided-note-marker")).toBeVisible();
@@ -175,7 +177,7 @@ test("integrates on-demand Explain changes with guided Exercise 1 without duplic
   const index = page.getByTestId("explain-changes-index");
   await expect(index).toBeVisible();
   await expect(index.getByTestId("explain-changes-resulting-behavior")).toContainText(
-    "18 岁计为成年"
+    "age 18 counts as adult"
   );
 
   await index.getByTestId("explain-changes-focus-inline").click();
@@ -203,7 +205,11 @@ test("keeps Change Explanation markers distinct from language-server .monaco-hov
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/, "?language-server");
+  await openTsCourseAndChapter(
+    page,
+    /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
+    "?language-server"
+  );
 
   // Open src/pipeline.ts via Explain changes index
   await page.getByTestId("explain-changes-toggle").click();
@@ -225,7 +231,7 @@ test("keeps Change Explanation markers distinct from language-server .monaco-hov
   await page.getByRole("button", { name: "Chapter outline" }).click();
   await page
     .getByTestId("chapter-outline-drawer")
-    .getByRole("button", { name: /练习 2：原始事件清洗与字段归一化/ })
+    .getByRole("button", { name: /Exercise 2: Raw Event Cleaning & Field Normalization/ })
     .click();
   await expect(page.getByTestId("explain-changes-toggle")).toHaveCount(0);
   await expect(page.getByTestId("explain-changes-index")).toHaveCount(0);
@@ -242,7 +248,7 @@ test("honors prefers-reduced-motion and adapts cleanly on narrow desktop viewpor
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1024, height: 720 });
-  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+  await openTsCourseAndChapter(page, /Exercise 8: Assemble the End-to-End Async Data Pipeline/);
 
   const durations = await page.evaluate(() => {
     const cs = getComputedStyle(document.documentElement);
@@ -391,7 +397,7 @@ test("preserves Monaco ViewZone height with zero overlap when switching directly
 
   for (const { width, height, sequence } of cases) {
     await page.setViewportSize({ width, height });
-    await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+    await openTsCourseAndChapter(page, /Exercise 8: Assemble the End-to-End Async Data Pipeline/);
 
     // Open src/pipeline.ts via Explain changes index, then close index so shared line 10 is unobstructed
     await page.getByTestId("explain-changes-toggle").click();
@@ -449,7 +455,7 @@ test("replaces a pinned inline note when navigating via Focus inline note or Alt
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+  await openTsCourseAndChapter(page, /Exercise 8: Assemble the End-to-End Async Data Pipeline/);
 
   const toggle = page.getByTestId("explain-changes-toggle");
   await toggle.click();
@@ -542,7 +548,7 @@ test("clears a pinned inline note when Tab moves keyboard focus to a sibling mar
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openTsCourseAndChapter(page, /练习 8：组装端到端异步数据流水线/);
+  await openTsCourseAndChapter(page, /Exercise 8: Assemble the End-to-End Async Data Pipeline/);
 
   await page.getByTestId("explain-changes-toggle").click();
   const index = page.getByTestId("explain-changes-index");

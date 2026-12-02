@@ -221,8 +221,12 @@ test("renders Chapter Outline Drawer uncrushed and navigable in guided mode at 1
 
     const drawer = page.getByTestId("chapter-outline-drawer");
     await expect(drawer).toBeVisible();
-    const ex1Item = drawer.getByRole("button", { name: /练习 1：成年用户筛选与不可变映射/ });
-    const ex2Item = drawer.getByRole("button", { name: /练习 2：原始事件清洗与字段归一化/ });
+    const ex1Item = drawer.getByRole("button", {
+      name: /Exercise 1: Adult User Filtering & Immutable Mapping/,
+    });
+    const ex2Item = drawer.getByRole("button", {
+      name: /Exercise 2: Raw Event Cleaning & Field Normalization/,
+    });
     await expect(ex1Item).toBeVisible();
     await expect(ex2Item).toBeVisible();
 
@@ -265,7 +269,7 @@ test("renders Chapter Outline Drawer uncrushed and navigable in guided mode at 1
       await expect(drawer).toHaveCount(0);
       await expect(page.getByTestId("guided-exercise-header")).toHaveCount(0);
       await expect(page.getByTestId("manual-pane")).toBeVisible();
-      await expect(page.getByTestId("manual-pane")).toContainText("练习 2");
+      await expect(page.getByTestId("manual-pane")).toContainText("Exercise 2");
     } else {
       await page.keyboard.press("Escape");
       await expect(drawer).toHaveCount(0);
@@ -298,9 +302,9 @@ test("keeps guided Chapter Outline Drawer visible and Tab-navigable when Focus M
   expect(drawerBox?.height ?? 0).toBeGreaterThanOrEqual(400);
   expect(drawerBox?.width ?? 0).toBeGreaterThanOrEqual(200);
 
-  const ex1Item = drawer.getByRole("button", { name: /练习 1/ });
-  const ex2Item = drawer.getByRole("button", { name: /练习 2/ });
-  const ex8Item = drawer.getByRole("button", { name: /练习 8/ });
+  const ex1Item = drawer.getByRole("button", { name: /Exercise 1/ });
+  const ex2Item = drawer.getByRole("button", { name: /Exercise 2/ });
+  const ex8Item = drawer.getByRole("button", { name: /Exercise 8/ });
   const closeBtn = drawer.getByRole("button", { name: "Close chapter outline" });
 
   await expect(ex1Item).toBeFocused();

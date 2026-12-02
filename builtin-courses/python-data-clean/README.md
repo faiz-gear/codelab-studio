@@ -4,7 +4,7 @@
 
 所有测试文件透明存放在 Workspace 的 `tests/` 目录内；点击工作台「运行验收」即可触发无头 `pytest --json-report` 判题（8 秒超时熔断），并可直接查看单用例耗时与 `Expected vs Actual` 断言差异。
 
-## 工作目录与使用方式
+## 工作目录与使用方式 {#workspace-setup}
 
 绑定空目录作为 Workspace 后，工作台自动复制 Starter 工程：
 
@@ -30,7 +30,7 @@
 pytest -q
 ```
 
-## 练习 1：清洗无效订单并按类目汇总金额
+## 练习 1：清洗无效订单并按类目汇总金额 {#ex-1}
 
 补全 `src/cleaner.py` 中的 `sum_valid_by_category`，过滤非法与取消订单，并用 `Decimal` 按类目精确累加金额。
 
@@ -54,7 +54,7 @@ pytest -q tests/test_ex1_cleaner.py
 
 - 金融金额计算为什么推荐 `Decimal` 而不是内置二进制 `float`？
 
-## 练习 2：使用 dataclass 解析与校验订单 CSV
+## 练习 2：使用 dataclass 解析与校验订单 CSV {#ex-2}
 
 补全 `src/csv_loader.py` 中的 `parse_orders_csv`，将 CSV 文本解析为 `Order` 列表，并收集格式错误的 1-based 行号。
 
@@ -78,7 +78,7 @@ pytest -q tests/test_ex2_csv_loader.py
 
 - 批处理 ETL 任务中，为什么通常选择“收集错误行号继续处理”而不是遇到第一行脏数据就整体崩溃？
 
-## 练习 3：按订单号去重并保留最新状态
+## 练习 3：按订单号去重并保留最新状态 {#ex-3}
 
 补全 `src/dedup.py` 中的 `deduplicate_orders`，按 `order_id` 去重仅保留最新时间记录并输出稳定排序。
 
@@ -101,7 +101,7 @@ pytest -q tests/test_ex3_dedup.py
 
 - 如果上游时间戳存在不同时区偏移（如 `+08:00` 与 `Z`），直接按字符串比较会有什么风险？
 
-## 练习 4：计算消费额 Top-N 类目排行
+## 练习 4：计算消费额 Top-N 类目排行 {#ex-4}
 
 补全 `src/analytics.py` 中的 `top_categories`，基于有效订单总额输出前 `top_n` 个类目。
 
@@ -125,7 +125,7 @@ pytest -q tests/test_ex4_analytics.py
 
 - 当类目数量上百万而 `top_n` 只有 10 时，`heapq.nsmallest` 比全量 `sorted` 在时间复杂度上有什么优势？
 
-## 练习 5：检测异常金额与重复订单
+## 练习 5：检测异常金额与重复订单 {#ex-5}
 
 补全 `src/anomaly.py` 中的 `detect_anomalies`，一次性识别非正金额订单、重复订单号和高额离群订单。
 
@@ -149,7 +149,7 @@ pytest -q tests/test_ex5_anomaly.py
 
 - 均值 × 倍数与中位数绝对偏差（MAD）在面对极端异常值时各自有什么表现？
 
-## 练习 6：组装端到端订单统计报表
+## 练习 6：组装端到端订单统计报表 {#ex-6}
 
 补全 `src/report.py` 中的 `build_order_report`，将 CSV 解析、去重、类目汇总、Top-N 排行与异常检测组合成统一报表字典。
 

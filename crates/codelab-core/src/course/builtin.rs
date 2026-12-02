@@ -1,5 +1,7 @@
 use crate::course::model::{CourseSource, CourseSummary, LoadedCourse};
-use crate::course::pack::{build_course_from_pack_parts, parse_manifest_bytes};
+use crate::course::pack::{
+    build_course_from_pack_parts, parse_manifest_bytes, preferred_entry_name,
+};
 use crate::course::{
     EmbeddedFiles, OpenedCourse, Starter,
     builtin_solutions::{
@@ -8,6 +10,7 @@ use crate::course::{
     },
 };
 use crate::error::{DomainError, ErrorCode};
+use crate::model::Locale;
 
 macro_rules! starter_file {
     ($pack:literal, $path:literal) => {
@@ -27,6 +30,8 @@ const GO_GOFRAME_MANIFEST: &[u8] =
     include_bytes!("../../../../builtin-courses/go-goframe-practice/codelab.json");
 const GO_GOFRAME_README: &str =
     include_str!("../../../../builtin-courses/go-goframe-practice/README.md");
+const GO_GOFRAME_README_EN_US: &str =
+    include_str!("../../../../builtin-courses/go-goframe-practice/README.en-US.md");
 const GO_GOFRAME_CHECKS: &[u8] =
     include_bytes!("../../../../builtin-courses/go-goframe-practice/.codelab-checks.json");
 
@@ -58,6 +63,8 @@ const TS_DATA_PIPELINE_MANIFEST: &[u8] =
     include_bytes!("../../../../builtin-courses/ts-data-pipeline/codelab.json");
 const TS_DATA_PIPELINE_README: &str =
     include_str!("../../../../builtin-courses/ts-data-pipeline/README.md");
+const TS_DATA_PIPELINE_README_EN_US: &str =
+    include_str!("../../../../builtin-courses/ts-data-pipeline/README.en-US.md");
 const TS_DATA_PIPELINE_CHECKS: &[u8] =
     include_bytes!("../../../../builtin-courses/ts-data-pipeline/.codelab-checks.json");
 
@@ -87,6 +94,8 @@ const PYTHON_DATA_CLEAN_MANIFEST: &[u8] =
     include_bytes!("../../../../builtin-courses/python-data-clean/codelab.json");
 const PYTHON_DATA_CLEAN_README: &str =
     include_str!("../../../../builtin-courses/python-data-clean/README.md");
+const PYTHON_DATA_CLEAN_README_EN_US: &str =
+    include_str!("../../../../builtin-courses/python-data-clean/README.en-US.md");
 const PYTHON_DATA_CLEAN_CHECKS: &[u8] =
     include_bytes!("../../../../builtin-courses/python-data-clean/.codelab-checks.json");
 
@@ -112,6 +121,8 @@ const JAVA_RATE_LIMITER_MANIFEST: &[u8] =
     include_bytes!("../../../../builtin-courses/java-rate-limiter/codelab.json");
 const JAVA_RATE_LIMITER_README: &str =
     include_str!("../../../../builtin-courses/java-rate-limiter/README.md");
+const JAVA_RATE_LIMITER_README_EN_US: &str =
+    include_str!("../../../../builtin-courses/java-rate-limiter/README.en-US.md");
 const JAVA_RATE_LIMITER_CHECKS: &[u8] =
     include_bytes!("../../../../builtin-courses/java-rate-limiter/.codelab-checks.json");
 
@@ -191,6 +202,7 @@ struct BuiltinPackAsset {
     course_id: &'static str,
     manifest: &'static [u8],
     readme: &'static str,
+    localized_readmes: &'static [(&'static str, &'static str)],
     checks: &'static [u8],
     starter: EmbeddedFiles,
     solutions: &'static [(&'static str, EmbeddedFiles)],
@@ -201,6 +213,7 @@ const BUILTIN_PACKS: &[BuiltinPackAsset] = &[
         course_id: "go-goframe-practice",
         manifest: GO_GOFRAME_MANIFEST,
         readme: GO_GOFRAME_README,
+        localized_readmes: &[("README.en-US.md", GO_GOFRAME_README_EN_US)],
         checks: GO_GOFRAME_CHECKS,
         starter: GO_GOFRAME_STARTER,
         solutions: GO_GOFRAME_SOLUTIONS,
@@ -209,6 +222,7 @@ const BUILTIN_PACKS: &[BuiltinPackAsset] = &[
         course_id: "ts-data-pipeline",
         manifest: TS_DATA_PIPELINE_MANIFEST,
         readme: TS_DATA_PIPELINE_README,
+        localized_readmes: &[("README.en-US.md", TS_DATA_PIPELINE_README_EN_US)],
         checks: TS_DATA_PIPELINE_CHECKS,
         starter: TS_DATA_PIPELINE_STARTER,
         solutions: TS_DATA_PIPELINE_SOLUTIONS,
@@ -217,6 +231,7 @@ const BUILTIN_PACKS: &[BuiltinPackAsset] = &[
         course_id: "python-data-clean",
         manifest: PYTHON_DATA_CLEAN_MANIFEST,
         readme: PYTHON_DATA_CLEAN_README,
+        localized_readmes: &[("README.en-US.md", PYTHON_DATA_CLEAN_README_EN_US)],
         checks: PYTHON_DATA_CLEAN_CHECKS,
         starter: PYTHON_DATA_CLEAN_STARTER,
         solutions: PYTHON_DATA_CLEAN_SOLUTIONS,
@@ -225,6 +240,7 @@ const BUILTIN_PACKS: &[BuiltinPackAsset] = &[
         course_id: "java-rate-limiter",
         manifest: JAVA_RATE_LIMITER_MANIFEST,
         readme: JAVA_RATE_LIMITER_README,
+        localized_readmes: &[("README.en-US.md", JAVA_RATE_LIMITER_README_EN_US)],
         checks: JAVA_RATE_LIMITER_CHECKS,
         starter: JAVA_RATE_LIMITER_STARTER,
         solutions: JAVA_RATE_LIMITER_SOLUTIONS,
@@ -241,10 +257,10 @@ pub(crate) fn builtin_solution(course_id: &str, chapter_id: &str) -> Option<Embe
         .map(|(_, files)| *files)
 }
 
-pub(crate) fn list_builtin_courses() -> Result<Vec<CourseSummary>, DomainError> {
+pub(crate) fn list_builtin_courses(locale: Locale) -> Result<Vec<CourseSummary>, DomainError> {
     let mut summaries = Vec::with_capacity(BUILTIN_PACKS.len());
     for asset in BUILTIN_PACKS {
-        let (loaded, _) = load_builtin_asset(asset)?;
+        let (loaded, _) = load_builtin_asset(asset, locale)?;
         summaries.push(CourseSummary {
             course_id: loaded.course_id,
             title: loaded.title,
@@ -259,7 +275,10 @@ pub(crate) fn list_builtin_courses() -> Result<Vec<CourseSummary>, DomainError> 
     Ok(summaries)
 }
 
-pub(crate) fn load_builtin_course(course_id: &str) -> Result<OpenedCourse, DomainError> {
+pub(crate) fn load_builtin_course(
+    course_id: &str,
+    locale: Locale,
+) -> Result<OpenedCourse, DomainError> {
     let trimmed = course_id.trim();
     let asset = BUILTIN_PACKS
         .iter()
@@ -267,7 +286,7 @@ pub(crate) fn load_builtin_course(course_id: &str) -> Result<OpenedCourse, Domai
         .ok_or_else(|| {
             DomainError::new(ErrorCode::CourseNotFound).with_detail("source", trimmed.to_string())
         })?;
-    let (course, references) = load_builtin_asset(asset)?;
+    let (course, references) = load_builtin_asset(asset, locale)?;
     Ok(OpenedCourse {
         course,
         references,
@@ -278,16 +297,27 @@ pub(crate) fn load_builtin_course(course_id: &str) -> Result<OpenedCourse, Domai
 
 fn load_builtin_asset(
     asset: &BuiltinPackAsset,
+    locale: Locale,
 ) -> Result<(LoadedCourse, super::ChapterReferences), DomainError> {
     let manifest = parse_manifest_bytes(asset.manifest)?;
+    let readme = preferred_entry_name(&manifest, locale)
+        .and_then(|entry_name| {
+            asset
+                .localized_readmes
+                .iter()
+                .find(|(name, _)| *name == entry_name)
+                .map(|(_, content)| *content)
+        })
+        .unwrap_or(asset.readme);
     build_course_from_pack_parts(
         manifest,
-        asset.readme,
+        readme,
         Some(asset.checks),
         CourseSource::Builtin {
             course_id: asset.course_id.to_string(),
         },
         None,
         true,
+        locale,
     )
 }

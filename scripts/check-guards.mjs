@@ -1124,6 +1124,136 @@ for (const [key, value] of zhLeaves) {
   }
 }
 
+// 3j. Built-in Course Pack bilingual parity & zero-CJK in en-US guard.
+const builtinCoursesDir = join(ROOT, "builtin-courses");
+const builtinPackNames = readdirSync(builtinCoursesDir).filter((entry) =>
+  statSync(join(builtinCoursesDir, entry)).isDirectory()
+);
+
+function collectJsonStrings(value, pathPrefix = "", out = []) {
+  if (typeof value === "string") {
+    out.push({ path: pathPrefix, text: value });
+  } else if (Array.isArray(value)) {
+    value.forEach((item, index) => collectJsonStrings(item, `${pathPrefix}[${index}]`, out));
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      collectJsonStrings(v, pathPrefix ? `${pathPrefix}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
+function extractH2Anchors(markdown, relPath) {
+  const anchors = [];
+  let inFence = false;
+  for (const [idx, rawLine] of markdown.split(/\r?\n/).entries()) {
+    const trimmed = rawLine.trim();
+    if (/^`{3,}/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (/^##\s+/.test(trimmed)) {
+      const match = /\{#([A-Za-z0-9][A-Za-z0-9._-]*)\}\s*$/.exec(trimmed);
+      if (!match) {
+        fail(
+          "builtin-pack-anchor-parity",
+          `${relPath}:${idx + 1} H2 heading lacks an explicit ASCII {#anchor}: ${JSON.stringify(trimmed)}`
+        );
+      } else {
+        anchors.push(match[1]);
+      }
+    }
+  }
+  return anchors;
+}
+
+for (const packName of builtinPackNames) {
+  const packPrefix = `builtin-courses/${packName}`;
+  const manifestRel = `${packPrefix}/codelab.json`;
+  const checksRel = `${packPrefix}/.codelab-checks.json`;
+  const zhReadmeRel = `${packPrefix}/README.md`;
+  const enReadmeRel = `${packPrefix}/README.en-US.md`;
+
+  const manifest = JSON.parse(readText(manifestRel));
+  const enManifest = manifest?.translations?.["en-US"];
+  if (!enManifest || typeof enManifest !== "object") {
+    fail("builtin-pack-i18n", `${manifestRel} is missing translations["en-US"].`);
+  } else {
+    for (const { path: fieldPath, text } of collectJsonStrings(enManifest, 'translations["en-US"]')) {
+      if (CJK_PATTERN.test(text)) {
+        fail("builtin-pack-no-cjk-en", `${manifestRel} ${fieldPath} contains CJK text: ${JSON.stringify(text)}`);
+      }
+    }
+    if (!enManifest.title?.trim() || !enManifest.description?.trim()) {
+      fail("builtin-pack-i18n", `${manifestRel} translations["en-US"] must provide non-empty title and description.`);
+    }
+    for (const chapter of manifest.chapters ?? []) {
+      const enCh = enManifest.chapters?.[chapter.chapterId];
+      if (!enCh?.title?.trim()) {
+        fail("builtin-pack-i18n", `${manifestRel} translations["en-US"].chapters["${chapter.chapterId}"] is missing title.`);
+      }
+      if (chapter.guidance) {
+        for (const key of ["objective", "instruction", "what", "why"]) {
+          if (!enCh?.guidance?.[key]?.trim()) {
+            fail("builtin-pack-i18n", `${manifestRel} translations["en-US"].chapters["${chapter.chapterId}"].guidance.${key} is missing.`);
+          }
+        }
+        if (chapter.guidance.resultingBehavior?.trim() && !enCh?.guidance?.resultingBehavior?.trim()) {
+          fail("builtin-pack-i18n", `${manifestRel} translations["en-US"].chapters["${chapter.chapterId}"].guidance.resultingBehavior is missing.`);
+        }
+      }
+      for (const ce of chapter.changeExplanations ?? []) {
+        const enCe = enCh?.changeExplanations?.[ce.id];
+        for (const key of ["title", "what", "why", "resultingBehavior"]) {
+          if (!enCe?.[key]?.trim()) {
+            fail("builtin-pack-i18n", `${manifestRel} translations["en-US"].chapters["${chapter.chapterId}"].changeExplanations["${ce.id}"].${key} is missing.`);
+          }
+        }
+      }
+    }
+  }
+
+  const checks = JSON.parse(readText(checksRel));
+  const enChecks = checks?.translations?.["en-US"]?.chapters;
+  if (!enChecks || typeof enChecks !== "object") {
+    fail("builtin-pack-i18n", `${checksRel} is missing translations["en-US"].chapters.`);
+  } else {
+    for (const { path: fieldPath, text } of collectJsonStrings(enChecks, 'translations["en-US"].chapters')) {
+      if (CJK_PATTERN.test(text)) {
+        fail("builtin-pack-no-cjk-en", `${checksRel} ${fieldPath} contains CJK text: ${JSON.stringify(text)}`);
+      }
+    }
+    for (const ch of checks.chapters ?? []) {
+      for (const c of ch.checks ?? []) {
+        if (!enChecks?.[ch.chapterId]?.[c.id]?.trim()) {
+          fail("builtin-pack-i18n", `${checksRel} translations["en-US"].chapters["${ch.chapterId}"]["${c.id}"] is missing.`);
+        }
+      }
+    }
+  }
+
+  let enReadme = "";
+  try {
+    enReadme = readText(enReadmeRel);
+  } catch {
+    fail("builtin-pack-i18n", `${enReadmeRel} is missing.`);
+  }
+  if (enReadme) {
+    if (CJK_PATTERN.test(enReadme)) {
+      fail("builtin-pack-no-cjk-en", `${enReadmeRel} contains CJK text.`);
+    }
+    const zhAnchors = extractH2Anchors(readText(zhReadmeRel), zhReadmeRel);
+    const enAnchors = extractH2Anchors(enReadme, enReadmeRel);
+    if (JSON.stringify(zhAnchors) !== JSON.stringify(enAnchors)) {
+      fail(
+        "builtin-pack-anchor-parity",
+        `${packPrefix} H2 anchor sequence differs between README.md (${zhAnchors.join(", ")}) and README.en-US.md (${enAnchors.join(", ")}).`
+      );
+    }
+  }
+}
+
 // 4. Design token sync: src/styles/tokens.css <-> docs/design/tokens.css
 const docTokens = readText("docs/design/tokens.css");
 if (appTokens !== docTokens) {

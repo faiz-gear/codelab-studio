@@ -461,10 +461,11 @@ export function CourseWorkbench({
     };
   }, [session]);
 
+  const guidedTargetFile = guidance?.target.file ?? null;
   useEffect(() => {
-    if (!isGuided || !session || !guidance || !guidedKey) return;
+    if (!isGuided || !session || !guidedTargetFile || !guidedKey) return;
     let active = true;
-    const targetFile = guidance.target.file;
+    const targetFile = guidedTargetFile;
     void session.open(targetFile).then((opened) => {
       if (!active || opened !== targetFile) return;
       const tab = session.snapshot().tabs.find(({ file }) => file.path === targetFile);
@@ -480,7 +481,7 @@ export function CourseWorkbench({
     return () => {
       active = false;
     };
-  }, [guidance, guidedKey, isGuided, session]);
+  }, [guidedKey, guidedTargetFile, isGuided, session]);
 
   useEffect(() => {
     if (!chapterComparisonKey || !session || !activeChapter) return;

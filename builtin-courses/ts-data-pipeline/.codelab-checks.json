@@ -139,5 +139,35 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "chapters": {
+        "ex-1": {
+          "v1": "All adult user filtering unit tests pass (age-18 boundary & immutability)"
+        },
+        "ex-2": {
+          "v1": "All raw event cleaning and normalization unit tests pass"
+        },
+        "ex-3": {
+          "v1": "All ID deduplication and deterministic sorting unit tests pass"
+        },
+        "ex-4": {
+          "v1": "All category aggregation unit tests pass"
+        },
+        "ex-5": {
+          "v1": "All cursor pagination unit tests pass"
+        },
+        "ex-6": {
+          "v1": "All Promise.allSettled batch collection unit tests pass"
+        },
+        "ex-7": {
+          "v1": "All bounded-concurrency scheduler unit tests pass"
+        },
+        "ex-8": {
+          "v1": "All end-to-end async data pipeline unit tests pass"
+        }
+      }
+    }
+  }
 }

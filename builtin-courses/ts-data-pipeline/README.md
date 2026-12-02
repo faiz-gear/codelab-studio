@@ -4,7 +4,7 @@
 
 所有单测文件透明存放在 Workspace 的 `tests/` 目录内，既可点击工作台「运行验收」自动判题（5 秒超时熔断），也能在终端或 VS Code 中直接运行 `bun test` 或 `node --test`。
 
-## 工作目录与使用方式
+## 工作目录与使用方式 {#workspace-setup}
 
 绑定空目录作为 Workspace 后，工作台会自动复制 Starter 文件：
 
@@ -32,7 +32,7 @@
 bun test
 ```
 
-## 练习 1：成年用户筛选与不可变映射
+## 练习 1：成年用户筛选与不可变映射 {#ex-1}
 
 补全 `src/filter.ts` 中的 `getAdultNames`，筛出所有 `age >= 18` 的用户并仅返回 `name` 数组，同时绝不修改原数组。
 
@@ -56,7 +56,7 @@ bun test tests/ex1-filter.test.ts
 
 - `filter` + `map` 链式写法与单次 `for` 循环在可读性与中间数组分配上如何取舍？
 
-## 练习 2：原始事件清洗与字段归一化
+## 练习 2：原始事件清洗与字段归一化 {#ex-2}
 
 补全 `src/normalize.ts` 中的 `normalizeEvents`，清洗脏数据、规范化字符串并将负延迟钳制为 `0`。
 
@@ -81,7 +81,7 @@ bun test tests/ex2-normalize.test.ts
 
 - 为什么归一化逻辑应当放在流水线入口，而不是分散在后续聚合与分页逻辑里？
 
-## 练习 3：按 ID 去重并保留最新事件
+## 练习 3：按 ID 去重并保留最新事件 {#ex-3}
 
 补全 `src/dedup.ts` 中的 `dedupKeepLatest`，按 `id` 去重仅保留最新事件并输出确定顺序。
 
@@ -105,7 +105,7 @@ bun test tests/ex3-dedup.test.ts
 
 - 当两条事件拥有相同 `id` 和相同时间戳时，为什么要显式规定平手胜出规则？
 
-## 练习 4：按类目分组汇总金额与峰值延迟
+## 练习 4：按类目分组汇总金额与峰值延迟 {#ex-4}
 
 补全 `src/aggregate.ts` 中的 `summarizeByCategory`，按类目统计记录数、总金额与最大延迟。
 
@@ -129,7 +129,7 @@ bun test tests/ex4-aggregate.test.ts
 
 - JavaScript 中 `0.1 + 0.2 !== 0.3` 为什么会发生？在高频计费场景下用整数分（cents）有什么优势？
 
-## 练习 5：确定性游标分页器
+## 练习 5：确定性游标分页器 {#ex-5}
 
 补全 `src/paginate.ts` 中的 `paginateCursor`，基于唯一 `id` 实现稳定游标分页。
 
@@ -154,7 +154,7 @@ bun test tests/ex5-paginate.test.ts
 
 - 与 `OFFSET / LIMIT` 相比，游标分页在实时插入数据时如何避免漏读和重复读？
 
-## 练习 6：Promise.allSettled 容错批量收集
+## 练习 6：Promise.allSettled 容错批量收集 {#ex-6}
 
 补全 `src/settled.ts` 中的 `collectSettled`，在部分异步任务失败时仍然完整收集成功结果与错误信息。
 
@@ -178,7 +178,7 @@ bun test tests/ex6-settled.test.ts
 
 - 哪些业务场景更适合 `Promise.all`（快速失败），哪些更适合 `Promise.allSettled`（部分容错）？
 
-## 练习 7：有界并发任务调度器
+## 练习 7：有界并发任务调度器 {#ex-7}
 
 补全 `src/concurrency.ts` 中的 `runWithConcurrency`，限制同时运行中的异步任务数不超过 `limit` 且严格保持结果顺序。
 
@@ -202,7 +202,7 @@ bun test tests/ex7-concurrency.test.ts
 
 - 固定数量 worker 协程拉取共享游标与 `Promise.race` 池两种写法在异常处理上有哪些差异？
 
-## 练习 8：组装端到端异步数据流水线
+## 练习 8：组装端到端异步数据流水线 {#ex-8}
 
 补全 `src/pipeline.ts` 中的 `runDataPipeline`，串联清洗、去重、有界并发补全与类目汇总，产出最终流水线摘要。
 

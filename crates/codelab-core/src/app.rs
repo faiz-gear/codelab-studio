@@ -28,7 +28,7 @@ use crate::lsp::{
     LanguageServers, LanguageStatusChanged, REQUEST_TIMEOUT,
 };
 use crate::model::{
-    AppBootstrap, GlobalSettings, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
+    AppBootstrap, GlobalSettings, Locale, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
     RecordRecentWorkspaceInput, ShutdownReport, StorageRecoveryNotice, StoreKind, TrustEntry,
     TrustSource, TrustSourceKind, TrustState, UpdateSettingsPatch,
 };
@@ -210,6 +210,7 @@ pub enum AppEvent {
     SettingsUpdated(GlobalSettings),
     RecentsUpdated(Vec<RecentWorkspace>),
     TrustUpdated(Vec<TrustEntry>),
+    BuiltinCoursesUpdated(Vec<CourseSummary>),
     CourseLoaded(LoadedCourse),
     CourseSourceChanged(CourseSourceChangedEvent),
     CourseTrustChanged(CourseTrustChanged),
@@ -375,7 +376,7 @@ impl App {
                 .all(|item| !item.normalized_source.trim().is_empty())
         })?;
 
-        let builtin_courses = course::list_builtin_courses()?;
+        let builtin_courses = course::list_builtin_courses(settings_loaded.value.locale)?;
         let subscribers = Arc::new(Subscribers::default());
         let metric_state: Arc<OnceLock<Weak<Mutex<AppState>>>> = Arc::new(OnceLock::new());
         let runtime_ref: Arc<OnceLock<Weak<RuntimeManager>>> = Arc::new(OnceLock::new());
@@ -592,11 +593,14 @@ impl App {
                     Err(file) => AppResponse::WorkspaceFileConflict(file),
                 })
             }
-            AppCommand::PreviewCourseDraft(request) => self
-                .lock_state()
-                .draft(request.draft_id)?
-                .preview(&request.edits)
-                .map(AppResponse::DraftPreview),
+            AppCommand::PreviewCourseDraft(request) => {
+                let state = self.lock_state();
+                let locale = state.settings.locale;
+                state
+                    .draft(request.draft_id)?
+                    .preview(&request.edits, locale)
+                    .map(AppResponse::DraftPreview)
+            }
             AppCommand::StartTrialWorkspace { draft_id } => {
                 self.session.start_trial_workspace(draft_id)
             }
@@ -959,7 +963,7 @@ impl App {
                 .with_detail("max", MAX_CODE_FONT_SIZE.to_string()));
         }
 
-        let updated = {
+        let (updated, updated_builtins, relocalized_course, retired_watcher) = {
             let mut state = self.lock_state();
             let mut next = state.settings.clone();
             if let Some(theme) = patch.theme {
@@ -978,6 +982,7 @@ impl App {
                 next.preferred_ide = preferred_ide;
             }
             let prev_style = state.settings.tutor.teaching_style;
+            let prev_locale = state.settings.locale;
             if let Some(tutor_patch) = patch.tutor {
                 if let Some(preset) = tutor_patch.preset {
                     next.tutor.preset = preset;
@@ -998,20 +1003,111 @@ impl App {
             if !next.tutor.is_valid() {
                 return Err(DomainError::new(ErrorCode::AcpCommandInvalid));
             }
+            let locale_changed = next.locale != prev_locale;
+            let next_builtins = if locale_changed {
+                Some(course::list_builtin_courses(next.locale)?)
+            } else {
+                None
+            };
             self.settings_store.save_atomic(&next)?;
             state.settings = next.clone();
+            if let Some(builtins) = &next_builtins {
+                state.builtin_courses = builtins.clone();
+            }
+            let (relocalized_course, retired_watcher) = if locale_changed {
+                self.relocalize_active_course_locked(&mut state, next.locale)
+            } else {
+                (None, None)
+            };
             if next.tutor.teaching_style != prev_style {
                 state.record_metric(MetricEventDetail::AiModeSwitched {
                     from: prev_style,
                     to: next.tutor.teaching_style,
                 });
             }
-            next
+            (next, next_builtins, relocalized_course, retired_watcher)
         };
 
+        drop(retired_watcher);
         self.tutor.sync_settings(updated.tutor.clone());
         self.emit(AppEvent::SettingsUpdated(updated.clone()));
+        if let Some(builtins) = updated_builtins {
+            self.emit(AppEvent::BuiltinCoursesUpdated(builtins));
+        }
+        if let Some(course) = relocalized_course {
+            self.emit(AppEvent::CourseLoaded(course));
+        }
         Ok(AppResponse::Settings(updated))
+    }
+
+    fn relocalize_active_course_locked(
+        &self,
+        state: &mut AppState,
+        locale: Locale,
+    ) -> (Option<LoadedCourse>, Option<CourseWatcher>) {
+        let Some((active_source, prev_trusted)) = state
+            .active_course
+            .as_ref()
+            .map(|active| (active.course.source.clone(), active.course.trusted))
+        else {
+            return (None, None);
+        };
+        let is_trial = state.trial_workspace.is_some();
+
+        let opened = match &active_source {
+            CourseSource::Builtin { course_id } => course::open_local_course(
+                &OpenCourseRequest::Builtin {
+                    course_id: course_id.clone(),
+                },
+                &self.data_dir,
+                locale,
+            )
+            .ok(),
+            CourseSource::LocalPack { path } => {
+                if is_trial {
+                    state
+                        .draft
+                        .as_ref()
+                        .and_then(|draft| draft.trial_course(locale).ok())
+                } else {
+                    course::open_local_course(
+                        &OpenCourseRequest::LocalPack { path: path.clone() },
+                        &self.data_dir,
+                        locale,
+                    )
+                    .ok()
+                }
+            }
+            CourseSource::GitPack { url } => {
+                git_pack::open_cached_snapshot(&self.data_dir, url, locale).ok()
+            }
+            CourseSource::LocalMarkdown { .. } => None,
+        };
+
+        let Some(opened) = opened else {
+            return (None, None);
+        };
+
+        let mut course = opened.course;
+        course.trusted = prev_trusted;
+        let watcher = if is_trial || opened.watched_files.is_empty() {
+            None
+        } else {
+            let subscribers = Arc::clone(&self.subscribers);
+            Some(CourseWatcher::start(
+                course.course_id.clone(),
+                opened.watched_files,
+                move |changed| {
+                    emit_to_subscribers(&subscribers, AppEvent::CourseSourceChanged(changed));
+                },
+            ))
+        };
+        let retired_watcher = state.active_course.as_mut().and_then(|active| {
+            active.course = course.clone();
+            active.references = opened.references;
+            std::mem::replace(&mut active._watcher, watcher)
+        });
+        (Some(course), retired_watcher)
     }
 
     fn test_tutor_handshake(

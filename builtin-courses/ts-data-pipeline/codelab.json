@@ -14,10 +14,22 @@
   ],
   "chapters": [
     {
+      "chapterId": "workspace-setup",
+      "title": "工作目录与使用方式",
+      "kind": "guide",
+      "match": {
+        "anchor": "workspace-setup",
+        "headingExact": "工作目录与使用方式"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
       "chapterId": "ex-1",
       "title": "练习 1：成年用户筛选与不可变映射",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-1",
         "headingPrefix": "练习 1："
       },
       "defaultCwd": null,
@@ -54,6 +66,7 @@
       "title": "练习 2：原始事件清洗与字段归一化",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-2",
         "headingPrefix": "练习 2："
       },
       "defaultCwd": null,
@@ -64,6 +77,7 @@
       "title": "练习 3：按 ID 去重并保留最新事件",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-3",
         "headingPrefix": "练习 3："
       },
       "defaultCwd": null,
@@ -74,6 +88,7 @@
       "title": "练习 4：按类目分组汇总金额与峰值延迟",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-4",
         "headingPrefix": "练习 4："
       },
       "defaultCwd": null,
@@ -84,6 +99,7 @@
       "title": "练习 5：确定性游标分页器",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-5",
         "headingPrefix": "练习 5："
       },
       "defaultCwd": null,
@@ -94,6 +110,7 @@
       "title": "练习 6：Promise.allSettled 容错批量收集",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-6",
         "headingPrefix": "练习 6："
       },
       "defaultCwd": null,
@@ -104,6 +121,7 @@
       "title": "练习 7：有界并发任务调度器",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-7",
         "headingPrefix": "练习 7："
       },
       "defaultCwd": null,
@@ -114,6 +132,7 @@
       "title": "练习 8：组装端到端异步数据流水线",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-8",
         "headingPrefix": "练习 8："
       },
       "defaultCwd": null,
@@ -181,5 +200,88 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "title": "TypeScript Data Pipeline Lab",
+      "description": "Multi-file test grading: filtering, field normalization, deduplication, aggregation, cursor pagination, bounded concurrency, and an end-to-end pipeline across Exercises 1–8.",
+      "entryFile": "README.en-US.md",
+      "chapters": {
+        "workspace-setup": {
+          "title": "Workspace Setup & Usage"
+        },
+        "ex-1": {
+          "title": "Exercise 1: Adult User Filtering & Immutable Mapping",
+          "guidance": {
+            "objective": "Complete getAdultNames to return only adult user names",
+            "instruction": "Chain filter to keep user.age >= 18 before mapping user.name, without mutating the input array.",
+            "what": "Chain users.filter((user) => user.age >= 18) before map so only users aged 18 or older are kept before extracting name.",
+            "why": "This explicitly includes the age-18 boundary, and both filter and map return new arrays without mutating the original users input.",
+            "resultingBehavior": "Returns a new array of names for users with age >= 18 in their original order; age 18 counts as adult, empty input returns [], and the input array stays untouched."
+          },
+          "changeExplanations": {
+            "filter-adults-immutable": {
+              "title": "Filter at the age-18 boundary without mutating the input array",
+              "what": "Chain users.filter((user) => user.age >= 18) before map so only users aged 18 or older are kept before extracting name.",
+              "why": "This explicitly includes the age-18 boundary, and both filter and map return new arrays without mutating the original users input.",
+              "resultingBehavior": "Returns a new array of names for users with age >= 18 in their original order; age 18 counts as adult, empty input returns [], and the input array stays untouched."
+            }
+          }
+        },
+        "ex-2": {
+          "title": "Exercise 2: Raw Event Cleaning & Field Normalization"
+        },
+        "ex-3": {
+          "title": "Exercise 3: Deduplicate by ID & Keep Latest Event"
+        },
+        "ex-4": {
+          "title": "Exercise 4: Group by Category for Totals & Peak Latency"
+        },
+        "ex-5": {
+          "title": "Exercise 5: Deterministic Cursor Pagination"
+        },
+        "ex-6": {
+          "title": "Exercise 6: Fault-Tolerant Batch Collection with Promise.allSettled"
+        },
+        "ex-7": {
+          "title": "Exercise 7: Bounded-Concurrency Task Scheduler"
+        },
+        "ex-8": {
+          "title": "Exercise 8: Assemble the End-to-End Async Data Pipeline",
+          "changeExplanations": {
+            "pipeline-imports": {
+              "title": "Import stage helpers to assemble the end-to-end pipeline",
+              "what": "Import the four pure stage functions from the aggregate, concurrency, dedup, and normalize modules.",
+              "why": "Reuses the independently verified stage implementations from earlier exercises instead of duplicating logic at the pipeline entry point.",
+              "resultingBehavior": "runDataPipeline orchestrates each submodule directly so normalization, deduplication, concurrency limiting, and aggregation each remain a single source of truth."
+            },
+            "pipeline-stage-order": {
+              "title": "Chain normalization, deduplication, concurrent enrichment, and aggregation in fixed order",
+              "what": "Call normalizeEvents, dedupKeepLatest, runWithConcurrency, and summarizeByCategory in sequence.",
+              "why": "Cleaning and deduplicating up front avoids wasted async enrich calls before applying bounded concurrency and summarizing category metrics.",
+              "resultingBehavior": "Dirty records and stale duplicates are filtered before enrich; only valid latest events run under the concurrency limit and produce accurate category summaries and processedCount."
+            },
+            "pipeline-top-category-tiebreak": {
+              "title": "Select the highest-amount category deterministically in lexicographical order",
+              "what": "Iterate through Object.keys(categories).sort() and update topCategory only when totalAmount is strictly greater.",
+              "why": "Sorting keys first and comparing with strict greater-than guarantees deterministic lexicographical tie-breaking when totals match.",
+              "resultingBehavior": "Returns null for topCategory when no valid events remain; when multiple categories tie for highest totalAmount, consistently selects the lexicographically first category."
+            },
+            "normalize-clean-fields": {
+              "title": "Trim whitespace and drop records with empty id or category",
+              "what": "Trim leading and trailing whitespace on id and category, lowercase category, and skip the event if either is empty.",
+              "why": "Standardizing casing and removing blank records prevents downstream deduplication and grouping from splitting the same category.",
+              "resultingBehavior": "Raw records with blank or missing id/category never enter downstream stages, and differently cased variants of the same category merge under one lowercase key."
+            },
+            "dedup-latest-stable-sort": {
+              "title": "Keep the latest event per ID with deterministic sorting",
+              "what": "Use a Map keyed by id to keep events with timestamp >= existing, then sort ascending by timestamp and id.",
+              "why": "Using >= breaks ties in favor of the later snapshot, and two-key sorting makes downstream concurrent processing order reproducible.",
+              "resultingBehavior": "Retains only the event with the highest timestamp per id (keeping the last occurrence on ties) and returns results stably sorted by timestamp then id."
+            }
+          }
+        }
+      }
+    }
+  }
 }

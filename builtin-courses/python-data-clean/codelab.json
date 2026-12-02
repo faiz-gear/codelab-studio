@@ -16,10 +16,22 @@
   ],
   "chapters": [
     {
+      "chapterId": "workspace-setup",
+      "title": "工作目录与使用方式",
+      "kind": "guide",
+      "match": {
+        "anchor": "workspace-setup",
+        "headingExact": "工作目录与使用方式"
+      },
+      "defaultCwd": null,
+      "entryFile": null
+    },
+    {
       "chapterId": "ex-1",
       "title": "练习 1：清洗无效订单并按类目汇总金额",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-1",
         "headingPrefix": "练习 1："
       },
       "defaultCwd": null,
@@ -30,6 +42,7 @@
       "title": "练习 2：使用 dataclass 解析与校验订单 CSV",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-2",
         "headingPrefix": "练习 2："
       },
       "defaultCwd": null,
@@ -40,6 +53,7 @@
       "title": "练习 3：按订单号去重并保留最新状态",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-3",
         "headingPrefix": "练习 3："
       },
       "defaultCwd": null,
@@ -50,6 +64,7 @@
       "title": "练习 4：计算消费额 Top-N 类目排行",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-4",
         "headingPrefix": "练习 4："
       },
       "defaultCwd": null,
@@ -60,6 +75,7 @@
       "title": "练习 5：检测异常金额与重复订单",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-5",
         "headingPrefix": "练习 5："
       },
       "defaultCwd": null,
@@ -70,10 +86,41 @@
       "title": "练习 6：组装端到端订单统计报表",
       "kind": "exercise",
       "match": {
+        "anchor": "ex-6",
         "headingPrefix": "练习 6："
       },
       "defaultCwd": null,
       "entryFile": "src/report.py"
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "title": "Python Data Cleaning & Order Analytics",
+      "description": "Multi-module pytest grading in an isolated Python environment: data filtering, CSV validation, order deduplication, top-N category ranking, anomaly detection, and reporting across Exercises 1–6.",
+      "entryFile": "README.en-US.md",
+      "chapters": {
+        "workspace-setup": {
+          "title": "Workspace Setup & Usage"
+        },
+        "ex-1": {
+          "title": "Exercise 1: Filter Invalid Orders & Sum Totals by Category"
+        },
+        "ex-2": {
+          "title": "Exercise 2: Parse & Validate Order CSV with Dataclasses"
+        },
+        "ex-3": {
+          "title": "Exercise 3: Deduplicate Orders & Keep Latest State"
+        },
+        "ex-4": {
+          "title": "Exercise 4: Rank Top-N Categories by Spend"
+        },
+        "ex-5": {
+          "title": "Exercise 5: Detect Anomalous Amounts & Duplicate Orders"
+        },
+        "ex-6": {
+          "title": "Exercise 6: Assemble the End-to-End Order Analytics Report"
+        }
+      }
+    }
+  }
 }
