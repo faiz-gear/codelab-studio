@@ -6,14 +6,17 @@ use std::time::{Duration, Instant};
 
 use codelab_core::{
     AcpAgentPreset, App, AppCommand, AppConfig, AppEvent, AppResponse, BackendEvent,
-    BackendEventSink, BackendPermissionPrompt, ContextDimension, ContextQuote, ContextQuoteSource,
-    ContextSnapshotInput, DomainError, ErrorCode, ExerciseTarget, MAX_CONTEXT_INPUT_TOKENS,
-    OpenCourseRequest, PermissionPolicy, RespondTutorPermission, RunChecks, RunCommandBlock,
-    SendTutorPrompt, StoreKind, TeachingStyle, TerminalRead, TrustSource, TrustSourceKind,
-    TutorBackend, TutorBackendSession, TutorHandshakeRequest, TutorHandshakeResult,
-    TutorLaunchSpec, TutorMessageStatus, TutorPermissionKind, TutorPermissionStatus, TutorRole,
-    TutorSessionSnapshot, TutorSessionStatus, TutorSettingsPatch, TutorTurnInput,
-    UpdateSettingsPatch, WorkspaceTutorRequest,
+    BackendEventSink, BackendPermissionPrompt, ChapterKind, CheckDiff, CheckStatus,
+    CompletionState, ContextChip, ContextChipPreview, ContextDimension, ContextQuote,
+    ContextQuoteSource, ContextSnapshotInput, ContextVerificationFailedTest,
+    ContextVerificationPreviewItem, ContextVerificationRawOutput, DomainError, ErrorCode,
+    ExerciseTarget, MAX_CONTEXT_INPUT_TOKENS, OpenCourseRequest, PermissionPolicy,
+    RespondTutorPermission, RunChecks, RunCommandBlock, SendTutorPrompt, StoreKind, TeachingStyle,
+    TerminalRead, TrustSource, TrustSourceKind, TutorBackend, TutorBackendSession,
+    TutorHandshakeRequest, TutorHandshakeResult, TutorLaunchSpec, TutorMessageStatus,
+    TutorPermissionKind, TutorPermissionStatus, TutorRole, TutorSessionSnapshot,
+    TutorSessionStatus, TutorSettingsPatch, TutorTurnInput, UpdateSettingsPatch,
+    WorkspaceTutorRequest,
 };
 use tempfile::TempDir;
 
@@ -1753,6 +1756,45 @@ fn context_snapshot_builds_four_dimensions_and_chip_removal_omits_dimension_from
         }
     }
 
+    // Also verify the live serialized JSON uses camelCase keys matching src/core/contracts.ts.
+    let snapshot_json = serde_json::to_value(&full_ctx).expect("serialize full_ctx");
+    let json_chips = snapshot_json["chips"].as_array().expect("chips array");
+    for chip_json in json_chips {
+        let preview_data = chip_json["previewData"]
+            .as_object()
+            .expect("camelCase previewData object");
+        match preview_data.get("dimension").and_then(|v| v.as_str()) {
+            Some("chapter") => {
+                assert_eq!(
+                    preview_data.get("chapterId"),
+                    Some(&serde_json::json!("ex-1"))
+                );
+                assert!(!preview_data.contains_key("chapter_id"));
+                assert!(!preview_data.contains_key("has_fallback_title"));
+                assert!(!preview_data.contains_key("entry_file"));
+            }
+            Some("activeFile") => {
+                assert!(preview_data.contains_key("lineRange"));
+                assert!(!preview_data.contains_key("line_range"));
+            }
+            Some("terminalErrors") => {
+                assert!(preview_data.contains_key("lineCount"));
+                assert!(!preview_data.contains_key("line_count"));
+            }
+            Some("verification") => {
+                assert_eq!(
+                    preview_data.get("chapterId"),
+                    Some(&serde_json::json!("ex-1"))
+                );
+                assert!(preview_data.contains_key("completionState"));
+                assert!(!preview_data.contains_key("chapter_id"));
+                assert!(!preview_data.contains_key("completion_state"));
+                assert!(!preview_data.contains_key("raw_outputs"));
+            }
+            other => panic!("unexpected serialized dimension: {other:?}"),
+        }
+    }
+
     // 2. Remove Chapter & TerminalErrors chips and send prompt -> verify ACP prompt excludes both!
     let excluded = vec![ContextDimension::Chapter, ContextDimension::TerminalErrors];
     let ctx_without_two = ContextSnapshotInput {
@@ -3162,6 +3204,225 @@ fn handshake_checks_auth_status_when_advertised_and_skips_when_absent() {
         command: unsupported_cmd,
     }))
     .unwrap();
+}
+
+#[test]
+fn context_chip_preview_wire_contract_uses_camel_case_fields_and_round_trips() {
+    let chapter_full = ContextChipPreview::Chapter {
+        chapter_id: "ex-1".to_owned(),
+        title: "Overview".to_owned(),
+        has_fallback_title: true,
+        kind: ChapterKind::Exercise,
+        entry_file: Some("main.go".to_owned()),
+        body: "Implement the health endpoint.".to_owned(),
+        checks: vec!["Health check".to_owned()],
+        dropped: true,
+    };
+    let chapter_full_expected = serde_json::json!({
+        "dimension": "chapter",
+        "chapterId": "ex-1",
+        "title": "Overview",
+        "hasFallbackTitle": true,
+        "kind": "exercise",
+        "entryFile": "main.go",
+        "body": "Implement the health endpoint.",
+        "checks": ["Health check"],
+        "dropped": true,
+    });
+    assert_eq!(
+        serde_json::to_value(&chapter_full).unwrap(),
+        chapter_full_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(chapter_full_expected).unwrap(),
+        chapter_full
+    );
+
+    let chapter_minimal = ContextChipPreview::Chapter {
+        chapter_id: "guide-1".to_owned(),
+        title: "Setup".to_owned(),
+        has_fallback_title: false,
+        kind: ChapterKind::Guide,
+        entry_file: None,
+        body: "Read first.".to_owned(),
+        checks: Vec::new(),
+        dropped: false,
+    };
+    let chapter_minimal_expected = serde_json::json!({
+        "dimension": "chapter",
+        "chapterId": "guide-1",
+        "title": "Setup",
+        "kind": "guide",
+        "body": "Read first.",
+    });
+    assert_eq!(
+        serde_json::to_value(&chapter_minimal).unwrap(),
+        chapter_minimal_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(chapter_minimal_expected).unwrap(),
+        chapter_minimal
+    );
+
+    let active_file_full = ContextChipPreview::ActiveFile {
+        path: "src/main.go".to_owned(),
+        line_range: Some("L10-L24".to_owned()),
+        lines: "  10 | func main() {}".to_owned(),
+        dropped: true,
+    };
+    let active_file_full_expected = serde_json::json!({
+        "dimension": "activeFile",
+        "path": "src/main.go",
+        "lineRange": "L10-L24",
+        "lines": "  10 | func main() {}",
+        "dropped": true,
+    });
+    assert_eq!(
+        serde_json::to_value(&active_file_full).unwrap(),
+        active_file_full_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(active_file_full_expected).unwrap(),
+        active_file_full
+    );
+
+    let active_file_minimal = ContextChipPreview::ActiveFile {
+        path: "src/main.go".to_owned(),
+        line_range: None,
+        lines: "   1 | package main".to_owned(),
+        dropped: false,
+    };
+    let active_file_minimal_expected = serde_json::json!({
+        "dimension": "activeFile",
+        "path": "src/main.go",
+        "lines": "   1 | package main",
+    });
+    assert_eq!(
+        serde_json::to_value(&active_file_minimal).unwrap(),
+        active_file_minimal_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(active_file_minimal_expected).unwrap(),
+        active_file_minimal
+    );
+
+    let terminal_errors = ContextChipPreview::TerminalErrors {
+        line_count: 2,
+        lines: "panic: nil pointer\nexit status 2".to_owned(),
+    };
+    let terminal_errors_expected = serde_json::json!({
+        "dimension": "terminalErrors",
+        "lineCount": 2,
+        "lines": "panic: nil pointer\nexit status 2",
+    });
+    assert_eq!(
+        serde_json::to_value(&terminal_errors).unwrap(),
+        terminal_errors_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(terminal_errors_expected).unwrap(),
+        terminal_errors
+    );
+
+    let verification = ContextChipPreview::Verification {
+        chapter_id: "ex-1".to_owned(),
+        completion_state: CompletionState::InProgress,
+        items: vec![
+            ContextVerificationPreviewItem {
+                title: "Health endpoint".to_owned(),
+                status: Some(CheckStatus::Failed),
+                duration_ms: Some(42),
+                diffs: vec![CheckDiff {
+                    label: "status".to_owned(),
+                    expected: "200".to_owned(),
+                    actual: "500".to_owned(),
+                }],
+                failed_tests: vec![ContextVerificationFailedTest {
+                    name: "TestHealth".to_owned(),
+                    lines: vec!["expected 200, got 500".to_owned()],
+                }],
+            },
+            ContextVerificationPreviewItem {
+                title: "Pending check".to_owned(),
+                status: None,
+                duration_ms: None,
+                diffs: Vec::new(),
+                failed_tests: Vec::new(),
+            },
+        ],
+        raw_outputs: vec![ContextVerificationRawOutput {
+            title: "Health endpoint".to_owned(),
+            lines: vec!["FAIL TestHealth".to_owned()],
+        }],
+        dropped: true,
+    };
+    let verification_expected = serde_json::json!({
+        "dimension": "verification",
+        "chapterId": "ex-1",
+        "completionState": "in_progress",
+        "items": [
+            {
+                "title": "Health endpoint",
+                "status": "failed",
+                "durationMs": 42,
+                "diffs": [
+                    {
+                        "label": "status",
+                        "expected": "200",
+                        "actual": "500",
+                    }
+                ],
+                "failedTests": [
+                    {
+                        "name": "TestHealth",
+                        "lines": ["expected 200, got 500"],
+                    }
+                ],
+            },
+            {
+                "title": "Pending check",
+            }
+        ],
+        "rawOutputs": [
+            {
+                "title": "Health endpoint",
+                "lines": ["FAIL TestHealth"],
+            }
+        ],
+        "dropped": true,
+    });
+    assert_eq!(
+        serde_json::to_value(&verification).unwrap(),
+        verification_expected
+    );
+    assert_eq!(
+        serde_json::from_value::<ContextChipPreview>(verification_expected.clone()).unwrap(),
+        verification
+    );
+
+    let chip = ContextChip {
+        dimension: ContextDimension::Verification,
+        label: "0/2".to_owned(),
+        detail: Some("in_progress".to_owned()),
+        preview: "fallback".to_owned(),
+        preview_data: Some(verification),
+        estimated_tokens: 120,
+        truncated: false,
+    };
+    let chip_expected = serde_json::json!({
+        "dimension": "verification",
+        "label": "0/2",
+        "detail": "in_progress",
+        "preview": "fallback",
+        "previewData": verification_expected,
+        "estimatedTokens": 120,
+        "truncated": false,
+    });
+    assert_eq!(serde_json::to_value(&chip).unwrap(), chip_expected);
+    assert_eq!(
+        serde_json::from_value::<ContextChip>(chip_expected).unwrap(),
+        chip
+    );
 }
 
 fn wait_for_pid_file(path: &Path) -> serde_json::Value {

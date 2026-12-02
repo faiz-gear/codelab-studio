@@ -42,9 +42,12 @@ export function WelcomeHome({
   const [languageFilter, setLanguageFilter] = useState<LanguageFilter>("all");
   const latestRecent = recents[0] ?? null;
 
+  const isBuiltinRecent = (recent: RecentWorkspace): boolean =>
+    !recent.courseSource || recent.courseSource.kind === "builtin";
+
   const progressByCourse = new Map<string, RecentWorkspace>();
   for (const recent of recents) {
-    if (!progressByCourse.has(recent.courseId)) {
+    if (isBuiltinRecent(recent) && !progressByCourse.has(recent.courseId)) {
       progressByCourse.set(recent.courseId, recent);
     }
   }
@@ -77,7 +80,10 @@ export function WelcomeHome({
   );
 
   const resolveRecentTitle = (recent: RecentWorkspace): string =>
-    messages.welcome.courseTexts[recent.courseId]?.title ?? recent.courseTitle;
+    isBuiltinRecent(recent) &&
+    Object.hasOwn(messages.welcome.courseTexts, recent.courseId)
+      ? messages.welcome.courseTexts[recent.courseId].title
+      : recent.courseTitle;
 
   const primaryCtaLabel = latestRecent
     ? interpolate(messages.welcome.primaryCtaContinue, {
