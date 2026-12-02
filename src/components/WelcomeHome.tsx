@@ -76,9 +76,12 @@ export function WelcomeHome({
     (course) => languageFilter === "all" || course.language === languageFilter
   );
 
+  const resolveRecentTitle = (recent: RecentWorkspace): string =>
+    messages.welcome.courseTexts[recent.courseId]?.title ?? recent.courseTitle;
+
   const primaryCtaLabel = latestRecent
     ? interpolate(messages.welcome.primaryCtaContinue, {
-        title: latestRecent.courseTitle,
+        title: resolveRecentTitle(latestRecent),
       })
     : messages.welcome.primaryCtaStart;
 
@@ -129,7 +132,7 @@ export function WelcomeHome({
             {latestRecent ? (
               <span>
                 {interpolate(messages.welcome.resumeSummaryPrefix, {
-                  title: latestRecent.courseTitle,
+                  title: resolveRecentTitle(latestRecent),
                 })}{" "}
                 <span className="mono">
                   ({latestRecent.completedExercises} / {latestRecent.totalExercises})
@@ -260,7 +263,7 @@ export function WelcomeHome({
                   <span className="muted" aria-hidden="true">
                     <FolderIcon />
                   </span>
-                  <span className="recent-title">{item.courseTitle}</span>
+                  <span className="recent-title">{resolveRecentTitle(item)}</span>
                   <span className="mono recent-path" title={item.workspacePath}>
                     {item.workspacePath}
                   </span>

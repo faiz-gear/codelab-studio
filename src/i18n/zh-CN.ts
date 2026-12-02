@@ -2,18 +2,19 @@ import type {
   AccentPreset,
   AcpAgentPreset,
   CheckKind,
+  CompletionState,
   ContextDimension,
   ContextQuoteSource,
   CourseLanguage,
   ErrorCode,
-  MetricEventName,
-  PermissionPolicy,
-  StoreKind,
   HostTool,
   LanguageStatus,
+  MetricEventName,
   OptionalLsp,
+  PermissionPolicy,
   ProbeProblem,
   ProbeStatus,
+  StoreDetailKey,
   TeachingStyle,
   TutorPermissionKind,
   TutorPermissionStatus,
@@ -39,9 +40,23 @@ export interface CoursePlaceholderText {
 
 export interface Messages {
   verification: {
-    run: string; running: string; results: string; empty: string; expected: string; actual: string;
-    raw: string; complete: string; completed: string; reset: string; resetTitle: string; resetDetail: string; export: string;
-    required: string; status: Record<"running" | "passed" | "failed" | "timedOut" | "skipped", string>;
+    run: string;
+    running: string;
+    results: string;
+    empty: string;
+    expected: string;
+    actual: string;
+    raw: string;
+    complete: string;
+    completed: string;
+    reset: string;
+    resetTitle: string;
+    resetDetail: string;
+    export: string;
+    required: string;
+    status: Record<"running" | "passed" | "failed" | "timedOut" | "skipped", string>;
+    diffLabels: Record<string, string>;
+    diffValues: Record<string, string>;
   };
   guided: {
     regionLabel: string;
@@ -172,6 +187,7 @@ export interface Messages {
   coursePack: {
     gitMode: string;
     gitUrl: string;
+    gitUrlPlaceholder: string;
     gitHint: string;
     gitRefresh: string;
     gitBadge: string;
@@ -304,6 +320,7 @@ export interface Messages {
     nextChapter: string;
     chapterKindGuide: string;
     chapterKindExercise: string;
+    defaultChapterTitle: string;
     exerciseCounter: string;
     guideHeaderBadge: string;
     splitterTitle: string;
@@ -354,6 +371,7 @@ export interface Messages {
     preferFor: string;
     system: string;
     managed: string;
+    managedTag: string;
     installDir: string;
     optionalLsp: string;
     progressLabel: string;
@@ -404,6 +422,7 @@ export interface Messages {
     policySectionHint: string;
     styleSectionHint: string;
     presetLabel: string;
+    customPresetLabel: string;
     presets: Record<AcpAgentPreset, string>;
     commandLabel: string;
     commandPlaceholder: string;
@@ -507,9 +526,26 @@ export interface Messages {
       askAiReflection: string;
       askAiCheckFailure: string;
       askAiVerificationPanel: string;
+      preview: {
+        chapterHeading: string;
+        chapterKindLabel: string;
+        entryFileLabel: string;
+        checksHeading: string;
+        activeFileHeading: string;
+        activeFileHeadingNoRange: string;
+        terminalErrorsHeading: string;
+        verificationHeading: string;
+        completionStates: Record<CompletionState, string>;
+        checkPending: string;
+        checkDiffLine: string;
+        failedTestLine: string;
+        rawOutputHeading: string;
+        truncatedNotice: string;
+        earlierOmittedNotice: string;
+      };
     };
   };
-  stores: Record<StoreKind, string>;
+  stores: Record<StoreDetailKey, string>;
   settings: {
     returnToWorkspace: string;
     activeWorkspaceLabel: string;
@@ -574,9 +610,45 @@ export interface Messages {
 
 export const zhCN: Messages = {
   verification: {
-    run: "运行验收", running: "验收中…", results: "验收结果", empty: "运行验收后在这里查看结果。", expected: "预期", actual: "实际",
-    raw: "原始输出", complete: "标记完成", completed: "已完成", reset: "重置进度", resetTitle: "重置学习进度", resetDetail: "清除当前 Workspace 的完成记录和验收结果。代码会保留。", export: "导出学习记录",
-    required: "必选", status: { running: "运行中", passed: "通过", failed: "失败", timedOut: "超时", skipped: "已跳过" },
+    run: "运行验收",
+    running: "验收中…",
+    results: "验收结果",
+    empty: "运行验收后在这里查看结果。",
+    expected: "预期",
+    actual: "实际",
+    raw: "原始输出",
+    complete: "标记完成",
+    completed: "已完成",
+    reset: "重置进度",
+    resetTitle: "重置学习进度",
+    resetDetail: "清除当前工作区的完成记录和验收结果。代码会保留。",
+    export: "导出学习记录",
+    required: "必选",
+    status: {
+      running: "运行中",
+      passed: "通过",
+      failed: "失败",
+      timedOut: "超时",
+      skipped: "已跳过",
+    },
+    diffLabels: {
+      response: "响应",
+      status: "状态码",
+      bodyContains: "响应体包含",
+      bodyEquals: "响应体完全匹配",
+      exitCode: "退出码",
+      forbidOutput: "禁止输出",
+      outputLimit: "输出大小上限",
+      goTestReport: "Go 测试报告",
+      jsTsTestReport: "JS/TS 测试报告",
+      pytestReport: "pytest 测试报告",
+      junitReport: "JUnit 测试报告",
+    },
+    diffValues: {
+      pass: "通过",
+      missingOrFailed: "未运行或未通过",
+      ambiguousTestName: "测试名称匹配不唯一",
+    },
   },
   guided: {
     regionLabel: "引导式练习工作区",
@@ -608,10 +680,10 @@ export const zhCN: Messages = {
     failedSummary: "查看下方预期与实际结果，回到高亮代码继续修改。",
     returnToEdit: "回到目标代码",
     completeTitle: "练习已完成",
-    completeSummary: "全部测试已通过，Workspace 学习进度已保存。",
+    completeSummary: "全部测试已通过，工作区学习进度已保存。",
     partialTitle: "仍有必选验收未完成",
     partialSummary: "部分检查已运行或被跳过，完成所有必选验收后才会标记本练习完成。",
-    partialSelfChecksSummary: "自动验收已通过，请完成剩余必选自查项（Self-Check）以完成本练习。",
+    partialSelfChecksSummary: "自动验收已通过，请完成剩余必选自查项以完成本练习。",
     passedCasesCount: "{passed}/{total} 条测试通过",
     failedCasesCount: "{failed}/{total} 条测试未通过",
     checkRegionLabel: "练习验收与反馈",
@@ -630,7 +702,7 @@ export const zhCN: Messages = {
     groupedByFileAria: "按文件分组的变更说明",
     emptyOverlapping: "当前工作区改动与课程作者说明没有重叠范围。",
     resultingBehaviorLabel: "改动后的行为",
-    referenceRangeLabel: "Reference Solution {range}",
+    referenceRangeLabel: "参考解答 {range}",
     goToCode: "跳转到代码",
     focusInlineNote: "聚焦行内说明",
     inlineMarkerLabel: "改动 / 原因",
@@ -638,23 +710,23 @@ export const zhCN: Messages = {
     viewResultingBehavior: "查看改动后行为",
     shortcutHint: "在编辑器中聚焦行内说明。",
     fileMissingBadge: "缺失",
-    fileMissingHint: "工作区中尚无此文件；可先创建文件或对比 Reference Solution。",
+    fileMissingHint: "工作区中尚无此文件；可先创建文件或对比参考解答。",
   },
   skipToMain: "跳到主内容",
   brandTitle: "CodeLab Studio",
   topbar: {
     homeTooltip: "返回课程主页",
-    courseMenuLabel: "切换或导入 Course",
-    courseMenuEmpty: "选择 Course",
-    builtinGroupLabel: "内置 Course Pack",
+    courseMenuLabel: "切换或导入课程",
+    courseMenuEmpty: "选择课程",
+    builtinGroupLabel: "内置课程包",
     importedGroupLabel: "已导入课程",
     importLocalAction: "导入本地 Markdown / Git 或创作课程包…",
     backToHomeAction: "返回课程主页",
-    progressLabel: "实战 Exercise 进度",
+    progressLabel: "实战练习进度",
     focusModeLabel: "专注模式",
     focusModeTooltip: "折叠 / 展开左侧手册（⌘/Ctrl + B）",
     envStatusLabel: "环境体检",
-    envStatusTooltip: "本机环境与四语言 Managed Runtime 状态",
+    envStatusTooltip: "本机环境与四语言托管运行时状态",
     appearance: "外观",
     appearanceTooltip: "外观定制：双主题、8 组强调色、代码字号与界面语言",
     tutorLabel: "AI 助教",
@@ -666,23 +738,23 @@ export const zhCN: Messages = {
     ariaLabel: "课程主页",
     heroTitle: "开始今天的本地实战。",
     heroSubtitle:
-      "打开本地实践手册或 Course Pack，在同一窗口里读文档、写代码、跑终端与自动验收。",
-    primaryCtaContinue: "继续上次 Workspace：{title}",
+      "打开本地实践手册或课程包，在同一窗口里读文档、写代码、跑终端与自动验收。",
+    primaryCtaContinue: "继续上次工作区：{title}",
     primaryCtaStart: "开始内置 Go / GoFrame 实战",
-    secondaryCtaImport: "导入本地 Markdown / Course Pack",
+    secondaryCtaImport: "导入本地 Markdown / 课程包",
     resumeSummaryPrefix: "最近进度 · {title}",
     localFirstSummary: "本地优先 · 零登录、离线完整可用",
     footerDesktop: "开源本地桌面端",
     footerLanguages: "支持 Go / JS·TS / Python / Java",
     footerTutor: "支持本机 ACP 助教",
-    coursesHeading: "选择一门 Course 开始",
+    coursesHeading: "选择一门课程开始",
     filterGroupLabel: "按语言筛选",
     filterAll: "全部",
-    recentHeading: "最近的 Workspace",
-    newCoursePack: "+ 创作新 Course Pack",
-    recentEmptyTitle: "暂无最近打开的 Workspace",
+    recentHeading: "最近的工作区",
+    newCoursePack: "+ 创作新课程包",
+    recentEmptyTitle: "暂无最近打开的工作区",
     recentEmptyHint:
-      "从上方选择内置 Course 或导入本地 Course Pack 后，你的 Workspace 记录将显示在这里。",
+      "从上方选择内置课程或导入本地课程包后，你的工作区记录将显示在这里。",
     placeholderNotice: "「{target}」将在下一里程碑接入完整工作台流程。",
     courseTexts: {
       "go-goframe-practice": {
@@ -709,14 +781,14 @@ export const zhCN: Messages = {
     close: "关闭导入窗口",
     modeGroupLabel: "选择导入方式",
     modeMarkdown: "单文件 Markdown",
-    modePack: "本地 Course Pack 目录",
+    modePack: "本地课程包目录",
     pathLabelMarkdown: "本地 Markdown 文件路径",
-    pathLabelPack: "本地 Course Pack 目录路径",
+    pathLabelPack: "本地课程包目录路径",
     pathPlaceholderMarkdown: "/path/to/handbook.md",
     pathPlaceholderPack: "/path/to/my-course-pack",
     browseFile: "浏览 .md 文件",
     browseDir: "浏览目录",
-    hintMarkdown: "自动按 H2 切分 Chapter、推断 bash/sh/zsh Command Block，并严格清洗 HTML。",
+    hintMarkdown: "自动按 H2 切分章节、推断 bash/sh/zsh 命令块，并严格清洗 HTML。",
     hintPack: "读取 codelab.json、入口 Markdown 与可选 .codelab-checks.json 验收清单。",
     cancel: "取消",
     submit: "打开只读手册",
@@ -726,18 +798,19 @@ export const zhCN: Messages = {
   coursePack: {
     gitMode: "Git 仓库",
     gitUrl: "Git 仓库 URL",
+    gitUrlPlaceholder: "https://example.org/team/course.git",
     gitHint: "缓存仓库，授信前可预览课程语言和章节。",
     gitRefresh: "拉取上游更新",
-    gitBadge: "Git Course Pack",
+    gitBadge: "Git 课程包",
     gitLoading: "正在获取仓库…",
-    gitTrustTitle: "信任此 Git Course Pack？",
+    gitTrustTitle: "信任此 Git 课程包？",
     gitUrlRequired: "请输入 Git 仓库 URL。",
     authorMode: "创作课程包",
     courseName: "课程名称",
     language: "语言",
     draftDirectory: "课程包目录",
     draftHint: "选择空目录或输入新目录路径。",
-    referenceSolution: "包含 Reference Solution",
+    referenceSolution: "包含参考解答",
     createDraft: "创建草稿",
     openDraft: "打开已有草稿",
     draftTitle: "课程包草稿",
@@ -746,15 +819,21 @@ export const zhCN: Messages = {
     diagnostics: "Schema 诊断",
     previewUnavailable: "修复源文件诊断后可恢复课程预览。",
     trial: "试跑",
-    trialTitle: "Trial Workspace",
+    trialTitle: "试跑工作区",
     returnDraft: "返回草稿",
-    trialHint: "保存源文件编辑，在临时 Workspace 中以学习者视角试跑课程。",
+    trialHint: "保存源文件编辑，在临时试跑工作区中以学习者视角试跑课程。",
     draftConflict: "磁盘上的源文件已变更。请重新加载文件或保留编辑。",
     diagnosticReasons: {
+      MISSING_MANIFEST: "缺少课程包清单（codelab.json）。",
+      MANIFEST_READ_FAILED: "无法读取课程包清单（codelab.json）。",
+      CHECKS_READ_FAILED: "无法读取验收规则文件（.codelab-checks.json）。",
       INVALID_JSON: "JSON 格式无效。",
       INVALID_STRUCTURE: "缺少必填项目或类型有误。",
       UNSUPPORTED_SCHEMA_VERSION: "不支持该 Schema 版本。",
-      UNSUPPORTED_CHECK_TYPE: "不支持该 Check 类型。",
+      UNSUPPORTED_CHAPTER_KIND: "不支持该章节类型（仅支持导读或练习）。",
+      UNSUPPORTED_LANGUAGE: "不支持该课程语言（仅支持 Go、JS/TS、Python 或 Java）。",
+      UNSUPPORTED_CHECK_TYPE: "不支持该验收项类型。",
+      INVALID_TIMEOUT: "验收超时时间必须在 1 至 600 秒之间。",
       EMPTY_REQUIRED_FIELD: "必填字段为空。",
       EMPTY_CHAPTER_ID: "必须填写章节 ID。",
       DUPLICATE_ID: "此标识符已被使用。",
@@ -764,16 +843,16 @@ export const zhCN: Messages = {
   },
   comparison: {
     referenceTrigger: "查看参考提示与 Diff",
-    starterTrigger: "对比 Starter 恢复",
-    referenceTitle: "Reference Solution",
-    starterTitle: "从 Starter 恢复文件",
-    currentFile: "当前 Workspace 文件",
-    starter: "Starter",
+    starterTrigger: "对比初始模板恢复",
+    referenceTitle: "参考解答",
+    starterTitle: "从初始模板恢复文件",
+    currentFile: "当前工作区文件",
+    starter: "初始模板",
     chooseFile: "要对比的文件",
-    selectFile: "选择 Starter 文件",
-    referenceEmpty: "当前章节没有 Reference Solution 文件。",
-    starterEmpty: "当前课程没有可以恢复的 Starter 文件。",
-    referenceApply: "应用 Reference Solution",
+    selectFile: "选择初始模板文件",
+    referenceEmpty: "当前章节没有参考解答文件。",
+    starterEmpty: "当前课程没有可以恢复的初始模板文件。",
+    referenceApply: "应用参考解答",
     starterApply: "恢复此文件",
     stale: "对比期间文件已更改。请关闭并重新打开对比，查看最新版本。",
     replaceFile: "确认后将用右侧版本替换所选文件。",
@@ -783,13 +862,13 @@ export const zhCN: Messages = {
     run: "运行命令",
     changeCwd: "修改工作目录",
     cwd: "工作目录",
-    cwdHint: "输入此 Workspace 内的目录。使用 . 表示 Workspace 根目录。",
+    cwdHint: "输入此工作区内的目录。使用 . 表示工作区根目录。",
     resetCwd: "使用课程目录",
     confirmTitle: "确认高危命令",
     confirmDetail: "此命令将以你的本机权限运行，可能造成破坏性更改。",
     confirmAction: "仍要运行",
     terminal: "终端",
-    terminals: "Workspace 终端",
+    terminals: "工作区终端",
     newTerminal: "新建终端",
     clear: "清屏",
     maximize: "最大化终端",
@@ -797,7 +876,7 @@ export const zhCN: Messages = {
     close: "关闭终端",
     stop: "停止（中断）",
     restart: "重启",
-    daemon: "Managed Daemon",
+    daemon: "常驻服务",
     running: "运行中",
     exited: "已退出（{code}）",
     port: "端口 {port}",
@@ -814,14 +893,14 @@ export const zhCN: Messages = {
       missing: "{language} LSP 缺失",
       degraded: "{language} LSP 已降级",
     },
-    choose: "选择 Workspace",
-    change: "切换 Workspace",
-    resume: "继续使用 Workspace",
-    chooseHint: "请选择本地目录开始编辑。课程提供 Starter 时，空目录会自动复制初始文件。",
+    choose: "选择工作区",
+    change: "切换工作区",
+    resume: "继续使用工作区",
+    chooseHint: "请选择本地目录开始编辑。课程提供初始模板时，空目录会自动复制初始文件。",
     trust: "信任此课程",
     revokeTrust: "撤销信任",
     trustTitle: "信任此本地课程？",
-    previewHint: "信任此课程后可打开 Workspace，并启用本地命令、验收、语言服务和助教。",
+    previewHint: "信任此课程后可打开工作区，并启用本地命令、验收、语言服务和助教。",
     trustDetail: "请仅信任你了解的来源。课程命令可使用当前用户的本地权限运行。",
     files: "文件",
     tabs: "已打开的文件",
@@ -848,31 +927,32 @@ export const zhCN: Messages = {
     endCompare: "关闭对比",
     newFile: "新建文件",
     rename: "重命名文件",
-    filePath: "Workspace 内路径",
+    filePath: "工作区内路径",
     emptyFolder: "空目录",
     openIde: "在 IDE 中打开",
     chooseIde: "外部 IDE",
     cancel: "取消",
     discard: "放弃修改",
-    switchTitle: "切换 Workspace 前如何处理未保存的修改？",
+    switchTitle: "切换工作区前如何处理未保存的修改？",
     saveAndSwitch: "保存并切换",
     closeTitle: "关闭文件前如何处理未保存的修改？",
     saveAndClose: "保存并关闭",
   },
   workbench: {
     ariaLabel: "只读手册工作台",
-    manualAriaLabel: "Course 实践手册",
-    stageAriaLabel: "工作台 Workspace 区域",
+    manualAriaLabel: "课程实践手册",
+    stageAriaLabel: "工作区面板",
     focusRailExpand: "展开手册（⌘/Ctrl + B）",
     focusRailLabel: "手册",
     outlineToggle: "章节大纲",
     outlineTitle: "章节大纲",
     outlineClose: "关闭章节大纲",
-    outlineSummary: "共 {chapters} 节 · {exercises} 个实战 Exercise",
+    outlineSummary: "共 {chapters} 节 · {exercises} 个实战练习",
     prevChapter: "上一节",
     nextChapter: "下一节",
     chapterKindGuide: "概念导读",
-    chapterKindExercise: "实战 Exercise",
+    chapterKindExercise: "实战练习",
+    defaultChapterTitle: "概览",
     exerciseCounter: "练习 {current} / {total}",
     guideHeaderBadge: "导读",
     splitterTitle: "拖拽调整手册宽度，双击复原默认分栏",
@@ -895,22 +975,22 @@ export const zhCN: Messages = {
     requiresDaemonLabel: "需运行常驻服务：{label}（端口 {port}）",
     secondaryCommandsTitle: "次要调试命令（{count}）",
     reflectionsTitle: "课后思考题",
-    linearFallbackNotice: "纯标准 Markdown 教程 · 已按原文顺序呈现并提取可执行 Command Block",
-    commandModeDaemon: "常驻 daemon",
-    commandModeOneshot: "单次 oneshot",
+    linearFallbackNotice: "纯标准 Markdown 教程 · 已按原文顺序呈现并提取可执行命令块",
+    commandModeDaemon: "常驻",
+    commandModeOneshot: "单次",
     cwdWorkspaceRoot: "工作区根目录",
     copyCommand: "复制命令",
     copiedCommandToast: "已复制命令到剪贴板",
     copyFailedToast: "无法访问剪贴板，请手动复制。",
     readOnlyPreviewBadge: "只读预览",
-    builtinBadge: "内置 Course Pack",
+    builtinBadge: "内置课程包",
     localMarkdownBadge: "本地 Markdown",
-    localPackBadge: "本地 Course Pack",
+    localPackBadge: "本地课程包",
     checkKinds: {
       httpAssert: "HTTP 断言",
       commandTest: "命令测试",
       testSuite: "测试套件",
-      selfCheck: "自查 Self-Check",
+      selfCheck: "自查项",
     },
   },
   runtime: {
@@ -922,20 +1002,21 @@ export const zhCN: Messages = {
     manage: "管理运行时",
     close: "关闭",
     install: "一键安装",
-    installFor: "为 {language} 安装 Managed Runtime",
+    installFor: "为 {language} 安装托管运行时",
     retry: "重试",
-    retryFor: "重试安装 {language} Managed Runtime",
+    retryFor: "重试安装 {language} 托管运行时",
     preferManaged: "优先托管版",
-    preferFor: "为 {language} 优先使用 Managed Runtime",
+    preferFor: "为 {language} 优先使用托管运行时",
     system: "系统",
-    managed: "Managed Runtime",
+    managed: "托管运行时",
+    managedTag: "托管",
     installDir: "隔离目录",
     optionalLsp: "可选 LSP",
     progressLabel: "{language} 安装进度",
     preparing: "正在准备安装",
     downloading: "正在下载 {artifact}",
     extracting: "正在解压 {artifact}",
-    installed: "Managed Runtime 安装完成",
+    installed: "托管运行时安装完成",
     status: { ok: "就绪", warn: "需检查", missing: "未找到" },
     problems: {
       versionTooOld: "版本过低",
@@ -945,17 +1026,27 @@ export const zhCN: Messages = {
       invalidProxy: "代理配置无效",
     },
     toolNames: {
-      bun: "Bun", node: "Node.js", go: "Go", javac: "JDK",
-      python3: "python3", python: "python", uv: "uv", uvPython: "Python（通过 uv）",
-      git: "git", curl: "curl", goProxy: "GOPROXY",
+      bun: "Bun",
+      node: "Node.js",
+      go: "Go",
+      javac: "JDK",
+      python3: "python3",
+      python: "python",
+      uv: "uv",
+      uvPython: "Python（通过 uv）",
+      git: "git",
+      curl: "curl",
+      goProxy: "GOPROXY",
       typeScriptLanguageServer: "typescript-language-server",
-      gopls: "gopls", jdtls: "jdtls", pyright: "pyright",
+      gopls: "gopls",
+      jdtls: "jdtls",
+      pyright: "pyright",
     },
     lspGuidance: {
-      typeScriptLanguageServer: "安装托管版 TypeScript language server 和 TypeScript 包即可启用补全。",
+      typeScriptLanguageServer: "安装托管版 TypeScript 语言服务与 TypeScript 包即可启用补全。",
       gopls: "安装固定版本的托管 gopls 即可启用补全。",
-      jdtls: "安装固定版本的 Eclipse JDT language server 即可启用补全。",
-      pyright: "安装托管版 Pyright language server 即可启用补全。",
+      jdtls: "安装固定版本的 Eclipse JDT 语言服务即可启用补全。",
+      pyright: "安装托管版 Pyright 语言服务即可启用补全。",
     },
   },
   appearance: {
@@ -969,8 +1060,8 @@ export const zhCN: Messages = {
     copyFailedToast: "无法访问剪贴板，请手动复制配置。",
     themeLabel: "主题模式",
     themeGroupLabel: "切换主题模式",
-    themeLight: "浅色 Light",
-    themeDark: "深色 Dark",
+    themeLight: "浅色",
+    themeDark: "深色",
     codeSizeLabel: "代码字号",
     codeSizeGroupLabel: "选择代码字号",
     sizeCompact: "紧凑 12.5",
@@ -980,14 +1071,14 @@ export const zhCN: Messages = {
     localeLabel: "界面语言",
     localeGroupLabel: "切换界面语言",
     accents: {
-      neutral: "中性灰 Neutral",
-      violet: "紫罗兰 Violet",
-      blue: "钴蓝 Blue",
-      green: "翠绿 Green",
-      amber: "琥珀 Amber",
-      orange: "暖橙 Orange",
-      coral: "珊瑚 Coral",
-      rose: "玫红 Rose",
+      neutral: "中性灰",
+      violet: "紫罗兰",
+      blue: "钴蓝",
+      green: "翠绿",
+      amber: "琥珀",
+      orange: "暖橙",
+      coral: "珊瑚",
+      rose: "玫红",
     },
   },
   tutor: {
@@ -1005,6 +1096,7 @@ export const zhCN: Messages = {
     policySectionHint: "默认采用引导只读策略，排查流畅无打断，同时拦截敏感文件与未授权写入/执行。",
     styleSectionHint: "控制助教回答问题的引导方式，也可在 AI 助教抽屉顶部随时切换。",
     presetLabel: "本机 ACP Agent 预设",
+    customPresetLabel: "自定义",
     presets: {
       claudeCode: "Claude Code（claude-agent-acp）",
       geminiCli: "Gemini CLI（gemini --acp）",
@@ -1014,7 +1106,7 @@ export const zhCN: Messages = {
     },
     commandLabel: "启动命令",
     commandPlaceholder: "例如：my-agent --acp",
-    commandHint: "切换 Agent 或启动命令后，将在下次发问时自动重建当前 Workspace 的 ACP 会话。",
+    commandHint: "切换 Agent 或启动命令后，将在下次发问时自动重建当前工作区的 ACP 会话。",
     guidance: {
       openSettingsAction: "打开 ACP 助教设置",
       presets: {
@@ -1059,18 +1151,18 @@ export const zhCN: Messages = {
         },
       },
     },
-    policyLabel: "Permission Policy 权限策略",
+    policyLabel: "权限策略",
     policyGroupLabel: "选择 ACP 权限审批策略",
     policies: {
       guided_readonly: {
         title: "引导只读（推荐默认）",
         description:
-          "自动放行当前 Workspace 内非敏感文件的只读请求；自动屏蔽 .env / *secret* / *key*；越界读取、所有文件写入与命令执行强制弹出审批卡。",
+          "自动放行当前工作区内非敏感文件的只读请求；自动屏蔽 .env / *secret* / *key*；越界读取、所有文件写入与命令执行强制弹出审批卡。",
       },
       strict_ask_all: {
         title: "严格全审批",
         description:
-          "除自动屏蔽敏感文件外，包括 Workspace 内文件读取在内的全部工具调用均须经对话流审批卡确认。",
+          "除自动屏蔽敏感文件外，包括工作区内文件读取在内的全部工具调用均须经对话流审批卡确认。",
       },
     },
     styleLabel: "教学风格",
@@ -1091,11 +1183,11 @@ export const zhCN: Messages = {
     clearSession: "清空对话",
     emptyTitle: "本机 ACP 助教已就绪",
     emptyHint:
-      "采用严格懒启动：仅在你首次发问时拉起本机 ACP Agent，并在当前 Workspace 内复用同一会话。",
-    untrustedTitle: "未信任 Course 已禁止启动 ACP 助教",
-    untrustedHint: "请先在工作台授信当前 Course，再使用本机 ACP 编码 Agent。",
-    noWorkspaceTitle: "请先绑定本地 Workspace",
-    noWorkspaceHint: "选择一个本地 Workspace 目录后即可开启上下文感知 ACP 助教会话。",
+      "采用严格懒启动：仅在你首次发问时拉起本机 ACP Agent，并在当前工作区内复用同一会话。",
+    untrustedTitle: "未信任课程已禁止启动 ACP 助教",
+    untrustedHint: "请先在工作台授信当前课程，再使用本机 ACP 编码 Agent。",
+    noWorkspaceTitle: "请先绑定本地工作区",
+    noWorkspaceHint: "选择一个本地工作区目录后即可开启上下文感知的 ACP 助教会话。",
     composerLabel: "向本机 ACP 助教提问",
     composerPlaceholder: "输入你的问题，Enter 发送，Shift+Enter 换行…",
     send: "发送",
@@ -1120,7 +1212,7 @@ export const zhCN: Messages = {
       blockedSensitive: "已自动屏蔽敏感文件",
       cancelled: "已取消",
     },
-    outsideWorkspaceWarning: "越界访问：目标位于当前 Workspace 之外",
+    outsideWorkspaceWarning: "越界访问：目标位于当前工作区之外",
     highRiskWarning: "高危命令警告：可能对本机造成破坏性更改，请谨慎确认",
     sensitiveBlockedDetail: "命中敏感文件保护规则（.env / *secret* / *key*），已自动拦截。",
     allow: "允许本次",
@@ -1162,7 +1254,7 @@ export const zhCN: Messages = {
         reflection: "课后思考题",
         portConflict: "端口冲突",
       },
-      chipsGroupLabel: "本轮 Context Snapshot 上下文",
+      chipsGroupLabel: "本轮上下文快照",
       dimensions: {
         chapter: "当前章节",
         activeFile: "活跃文件",
@@ -1177,28 +1269,50 @@ export const zhCN: Messages = {
       restoreAll: "恢复默认上下文",
       tokenBudget: "~{used} / {max} tok",
       trimmedBadge: "已按 6k 预算裁剪",
-      trimmedChipHint: "已按 6,000 input tokens 优先级预算裁剪",
-      trimmedEmptyPreview: "为保障高优先级选区与最新报错尾在 6,000 token 预算内完整送出，本维度内容已在本轮省略。",
+      trimmedChipHint: "已按 6,000 tok 优先级预算裁剪",
+      trimmedEmptyPreview: "为保障高优先级选区与最新报错尾在 6,000 tok 预算内完整送出，本维度内容已在本轮省略。",
       sensitiveFilteredBadge: "已屏蔽敏感文件",
       askAiAction: "问 AI",
       askAiReflection: "问 AI · 聊聊思考题",
       askAiCheckFailure: "问 AI 排查 {title}",
       askAiVerificationPanel: "问 AI 分析验收结果",
+      preview: {
+        chapterHeading: "当前章节（{chapterId}：{title}）",
+        chapterKindLabel: "类型：{kind}",
+        entryFileLabel: "入口文件：{path}",
+        checksHeading: "验收项：",
+        activeFileHeading: "活跃文件片段（{path}，{range}）",
+        activeFileHeadingNoRange: "活跃文件片段（{path}）",
+        terminalErrorsHeading: "终端报错尾（最近 {count} 行）",
+        verificationHeading: "验收状态（章节：{chapterId}，进度：{state}）",
+        completionStates: {
+          not_started: "未开始",
+          in_progress: "进行中",
+          completed: "已完成",
+        },
+        checkPending: "待运行",
+        checkDiffLine: "差异（{label}）：预期 {expected} | 实际 {actual}",
+        failedTestLine: "失败用例：{name}",
+        rawOutputHeading: "原始输出（{title}）：",
+        truncatedNotice: "… [已按 6k 预算裁剪]",
+        earlierOmittedNotice: "… [已省略更早的终端报错行]",
+      },
     },
   },
   stores: {
-    workspace: "Workspace 绑定",
-    progress: "Workspace 进度",
-    metrics: "Workspace 指标",
+    workspace: "工作区绑定",
+    progress: "工作区进度",
+    metrics: "工作区指标",
     tutorHistory: "助教对话历史",
     runtimePreferences: "运行时偏好",
-    settings: "全局偏好（settings）",
-    recents: "最近 Workspace（recents）",
-    trust: "信任列表（trust）",
+    settings: "全局偏好",
+    recents: "最近工作区",
+    trust: "信任列表",
+    dataDir: "应用数据目录",
   },
   settings: {
-    returnToWorkspace: "返回 Workspace",
-    activeWorkspaceLabel: "当前 Workspace",
+    returnToWorkspace: "返回工作区",
+    activeWorkspaceLabel: "当前工作区",
     categoriesLabel: "设置分类",
     tabs: {
       tutor: "ACP 助教",
@@ -1218,41 +1332,41 @@ export const zhCN: Messages = {
     privacy: {
       bannerTitle: "100% 本地优先 · 零远程遥测",
       bannerBody:
-        "CodeLab Studio 不上报任何远程埋点或云端分析。所有设置、Trust State、Tutor Session 对话历史与 Workspace 统计指标仅保存在本机磁盘，且本地指标严格不包含源码、原始命令、文件路径、URL 或聊天内容。",
+        "CodeLab Studio 不上报任何远程埋点或云端分析。所有设置、信任状态、助教会话历史与工作区统计指标仅保存在本机磁盘，且本地指标严格不包含源码、原始命令、文件路径、URL 或聊天内容。",
       zeroTelemetryBadge: "零远程遥测",
-      trustHeading: "已信任的外部 Course（Trust State）",
-      trustHint: "内置 Course Pack 无需授信。撤销信任会立即锁定该外部 Course 的本地执行、验收与 ACP 助教权限。",
-      trustEmpty: "当前没有已信任的外部本地课程或 Git Course Pack。",
+      trustHeading: "已信任的外部课程",
+      trustHint: "内置课程包无需授信。撤销信任会立即锁定该外部课程的本地执行、验收与 ACP 助教权限。",
+      trustEmpty: "当前没有已信任的外部本地课程或 Git 课程包。",
       trustKindLocal: "本地路径",
       trustKindGit: "Git 仓库",
       revokeTrust: "撤销信任",
-      trustRevokedToast: "已撤销外部 Course 信任",
-      workspaceDataHeading: "当前 Workspace 本地数据清理",
-      workspaceDataHint: "以下操作仅作用于当前活跃 Workspace 的 .codelab/ 元数据，不会删除你的代码文件。",
-      noActiveWorkspaceHint: "打开一门课程并绑定本地 Workspace 后，可在此清空助教历史或重置练习进度。",
-      untrustedWorkspaceHint: "当前外部 Course 尚未授信，无法操作其 Workspace 本地数据。",
-      clearTutorTitle: "清空 Tutor Session 对话历史",
-      clearTutorHint: "移除当前 Workspace 的全部本地助教对话记录并重置本机 ACP 会话。",
+      trustRevokedToast: "已撤销外部课程信任",
+      workspaceDataHeading: "当前工作区本地数据清理",
+      workspaceDataHint: "以下操作仅作用于当前活跃工作区的 .codelab/ 元数据，不会删除你的代码文件。",
+      noActiveWorkspaceHint: "打开一门课程并绑定本地工作区后，可在此清空助教历史或重置练习进度。",
+      untrustedWorkspaceHint: "当前外部课程尚未授信，无法操作其工作区本地数据。",
+      clearTutorTitle: "清空助教会话历史",
+      clearTutorHint: "移除当前工作区的全部本地助教对话记录并重置本机 ACP 会话。",
       clearTutorAction: "一键清空对话历史",
-      clearTutorToast: "已清空当前 Workspace 的 Tutor Session 对话历史",
-      resetProgressTitle: "重置 Exercise 学习进度",
-      resetProgressHint: "清除当前 Workspace 的 Exercise 完成记录、自查勾选与验收结果，保留全部代码文件。",
+      clearTutorToast: "已清空当前工作区的助教会话历史",
+      resetProgressTitle: "重置练习学习进度",
+      resetProgressHint: "清除当前工作区的练习完成记录、自查勾选与验收结果，保留全部代码文件。",
       resetProgressAction: "重置当前练习进度",
       resetProgressConfirm: "确认重置进度",
-      resetProgressToast: "已重置当前 Workspace 的 Exercise 进度",
+      resetProgressToast: "已重置当前工作区的练习进度",
       metricsHeading: "本地交互指标汇总",
-      metricsHint: "仅记录结构化计数与枚举标签，按 Workspace 原子持久化至本地文件。",
+      metricsHint: "仅记录结构化计数与枚举标签，按工作区原子持久化至本地文件。",
       metricsPathLabel: ".codelab/metrics.json",
       metricsRefresh: "刷新统计",
       metricsTotalLabel: "累计记录：{count} 条",
-      metricsEmpty: "绑定本地 Workspace 后将显示该工作区的 13 项本地交互指标计数。",
+      metricsEmpty: "绑定本地工作区后将显示该工作区的 13 项本地交互指标计数。",
       metricsLoading: "正在读取本地指标…",
       metricLabels: {
         app_launched: "应用启动",
-        course_opened: "打开 Course",
+        course_opened: "打开课程",
         preflight_executed: "环境体检",
         runtime_installed: "托管运行时安装",
-        cmd_block_clicked: "运行 Command Block",
+        cmd_block_clicked: "运行命令块",
         cmd_risk_modal_action: "高危命令确认/取消",
         cmd_finished: "命令执行结束",
         file_tree_open: "展开文件树",
@@ -1260,53 +1374,53 @@ export const zhCN: Messages = {
         ai_mode_switched: "切换教学风格",
         acp_permission_decision: "ACP 权限审批决策",
         verify_chapter_clicked: "点击运行验收",
-        chapter_marked_done: "Exercise 标记完成",
+        chapter_marked_done: "练习标记完成",
       },
     },
   },
   errors: {
-    COURSE_UNTRUSTED: "请先信任此课程，再打开 Workspace 或启用本地操作。",
-    NO_ACTIVE_WORKSPACE: "请先选择一个活动的 Workspace。",
-    WORKSPACE_PATH_OUTSIDE_ROOT: "“{path}” 不在 Workspace 可用路径内。",
-    WORKSPACE_BOUND_TO_ANOTHER_COURSE: "此 Workspace 已绑定到其他课程。",
+    COURSE_UNTRUSTED: "请先信任此课程，再打开工作区或启用本地操作。",
+    NO_ACTIVE_WORKSPACE: "请先选择一个活动的工作区。",
+    WORKSPACE_PATH_OUTSIDE_ROOT: "“{path}” 不在工作区可用路径内。",
+    WORKSPACE_BOUND_TO_ANOTHER_COURSE: "此工作区已绑定到其他课程。",
     WORKSPACE_FILE_NOT_FOUND: "找不到 “{path}”。",
     WORKSPACE_FILE_EXISTS: "“{path}” 已存在。",
     WORKSPACE_FILE_READ_FAILED: "无法读取 “{path}”。",
     WORKSPACE_FILE_WRITE_FAILED: "无法写入 “{path}”。",
     WORKSPACE_FILE_NOT_TEXT: "“{path}” 必须是 2 MB 以内的文本文件。",
     WORKSPACE_WATCH_FAILED: "无法监听 “{path}” 中的文件变化。",
-    WORKSPACE_STARTER_FAILED: "无法复制 Starter。请检查初始文件和 Workspace 的权限。",
+    WORKSPACE_STARTER_FAILED: "无法复制初始模板。请检查初始模板文件与工作区权限。",
     EXTERNAL_IDE_OPEN_FAILED: "无法打开 {ide}。请确认 IDE 已安装并可启动。",
     INVALID_CODE_FONT_SIZE: "代码字号必须在 {min}px 至 {max}px 之间。",
-    INVALID_WORKSPACE_PATH: "Workspace 路径必须为有效的本地绝对路径。",
-    INVALID_COURSE_METADATA: "Course 标识与标题不能为空。",
-    INVALID_PROGRESS_COUNT: "已完成 Exercise 数（{completed}）不能超过总数（{total}）。",
-    INVALID_TRUST_SOURCE: "Course 来源标识无效，请提供有效的绝对路径或 Git 仓库地址。",
-    COURSE_NOT_FOUND: "未找到指定的 Course：{source}",
-    COURSE_PATH_INVALID: "Course 路径无效或超出课程目录边界：{path}",
+    INVALID_WORKSPACE_PATH: "工作区路径必须为有效的本地绝对路径。",
+    INVALID_COURSE_METADATA: "课程标识与标题不能为空。",
+    INVALID_PROGRESS_COUNT: "已完成练习数（{completed}）不能超过总数（{total}）。",
+    INVALID_TRUST_SOURCE: "课程来源标识无效，请提供有效的绝对路径或 Git 仓库地址。",
+    COURSE_NOT_FOUND: "未找到指定的课程：{source}",
+    COURSE_PATH_INVALID: "课程路径无效或超出课程目录边界：{path}",
     COURSE_MARKDOWN_TOO_LARGE: "Markdown 文件超过 {maxMb} MB 上限，已拒绝加载。",
     COURSE_MARKDOWN_INVALID: "无法读取该 Markdown 文件，请确认其为有效的 UTF-8 文本。",
     COURSE_MANIFEST_INVALID:
-      "Course Pack 清单（codelab.json）缺失或格式无效，请检查必填字段与版本号。",
+      "课程包清单（codelab.json）缺失或格式无效，请检查必填字段与版本号。",
     COURSE_CHECKS_INVALID:
       "验收规则文件（.codelab-checks.json）格式无效，请检查字段与检查类型。",
     TEST_SUITE_ADAPTER_UNAVAILABLE:
-      "Test Suite {checkId} 需要声明受支持的 Course 语言（Go / JS/TS / Python / Java）。",
+      "测试套件 {checkId} 需要声明受支持的课程语言（Go / JS/TS / Python / Java）。",
     JAVA_TOOLCHAIN_UNAVAILABLE:
       "未找到可用的 JDK 21（javac / java）。请安装本机 JDK 21，或在环境自检中安装托管 Java 运行时。",
     JAVA_JUNIT_LAUNCHER_UNAVAILABLE:
       "未找到 JUnit 5 Console Launcher JAR。请在环境自检中安装托管 Java 运行时，或设置 CODELAB_JUNIT_JAR。",
     JAVA_SOURCES_NOT_FOUND:
-      "当前 Workspace 目录中未找到任何 .java 源文件。",
+      "当前工作区目录中未找到任何 .java 源文件。",
     GIT_COURSE_FETCH_FAILED: "无法获取 “{url}”。请检查 Git 是否已安装且仓库可以访问。",
     GIT_COURSE_CACHE_FAILED: "无法读写 Git 课程缓存。",
-    NO_ACTIVE_GIT_COURSE: "请先打开 Git Course Pack。",
+    NO_ACTIVE_GIT_COURSE: "请先打开 Git 课程包。",
     NO_ACTIVE_DRAFT: "请先打开课程包草稿。",
-    INVALID_DRAFT_PATH: "请选择应用数据和当前 Workspace 之外的课程包源目录。",
+    INVALID_DRAFT_PATH: "请选择应用数据和当前工作区之外的课程包源目录。",
     DRAFT_DIRECTORY_NOT_EMPTY: "请选择空目录来创建课程包。",
     DRAFT_WRITE_FAILED: "无法创建课程包文件。",
-    TRIAL_WORKSPACE_FAILED: "无法创建临时 Trial Workspace。",
-    NO_ACTIVE_COURSE: "当前没有已打开的 Course 可供刷新。",
+    TRIAL_WORKSPACE_FAILED: "无法创建临时试跑工作区。",
+    NO_ACTIVE_COURSE: "当前没有已打开的课程可供刷新。",
     STORAGE_READ_FAILED: "读取本地数据（{store}）失败，请检查目录权限后重试。",
     STORAGE_WRITE_FAILED: "保存本地数据（{store}）失败，请检查磁盘空间与写权限。",
     STORAGE_CORRUPTED: "检测到 {store} 配置文件损坏，已自动备份并恢复默认配置。",
@@ -1322,7 +1436,7 @@ export const zhCN: Messages = {
     DAEMON_NOT_READY: "服务未就绪。请检查服务命令、端口与服务终端输出后重试。",
     EXECUTION_FAILED: "终端操作失败。",
     COMMAND_BLOCK_NOT_FOUND: "该命令块已不可用。请重新加载课程后重试。",
-    COMMAND_CWD_INVALID: "工作目录「{path}」必须存在于当前 Workspace 内。",
+    COMMAND_CWD_INVALID: "工作目录「{path}」必须存在于当前工作区内。",
     COMMAND_SHELL_UNAVAILABLE: "找不到 {shell}。在 Windows 上，Git for Windows 提供 bash 和 sh。",
     TERMINAL_NOT_FOUND: "该终端已不可用。",
     ACP_COMMAND_INVALID: "ACP 启动命令为空或引号格式无效，请检查设置。",

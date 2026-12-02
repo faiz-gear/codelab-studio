@@ -8,8 +8,10 @@ use crate::workspace::{
 
 use super::backend::compose_prompt_parts;
 use super::model::{
-    ContextChip, ContextDimension, ContextQuote, ContextQuoteSource, ContextSnapshot,
-    ContextSnapshotInput, MAX_CONTEXT_INPUT_TOKENS, TeachingStyle,
+    ContextChip, ContextChipPreview, ContextDimension, ContextQuote, ContextQuoteSource,
+    ContextSnapshot, ContextSnapshotInput, ContextVerificationFailedTest,
+    ContextVerificationPreviewItem, ContextVerificationRawOutput, MAX_CONTEXT_INPUT_TOKENS,
+    TeachingStyle,
 };
 use super::policy::inspect_workspace_path;
 
@@ -41,37 +43,134 @@ pub(crate) fn estimate_tokens(text: &str) -> u32 {
 struct ChapterSection {
     title: String,
     chapter_id: String,
-    body: String,
+    has_fallback_title: bool,
+    kind: ChapterKind,
+    entry_file: Option<String>,
+    summary: Option<String>,
+    prose_parts: Vec<String>,
+    checks: Vec<String>,
     truncated: bool,
     dropped: bool,
 }
 
 impl ChapterSection {
+    fn render_body_for_prompt(&self) -> String {
+        let mut parts = Vec::new();
+        let kind_label = match self.kind {
+            ChapterKind::Guide => "guide",
+            ChapterKind::Exercise => "exercise",
+        };
+        parts.push(format!("Kind: {kind_label}"));
+        if let Some(summary) = self.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+            parts.push(summary.to_owned());
+        }
+        if let Some(entry) = self.entry_file.as_deref() {
+            parts.push(format!("Entry file: {entry}"));
+        }
+        for part in &self.prose_parts {
+            if !part.trim().is_empty() {
+                parts.push(part.clone());
+            }
+        }
+        if !self.checks.is_empty() {
+            let check_titles: Vec<String> = self.checks.iter().map(|c| format!("- {c}")).collect();
+            parts.push(format!("Checks:\n{}", check_titles.join("\n")));
+        }
+        let mut out = parts.join("\n\n");
+        if self.truncated && !out.is_empty() {
+            out.push_str(TRUNCATION_MARKER);
+        }
+        out
+    }
+
     fn render(&self) -> Option<String> {
         if self.dropped {
             return None;
         }
         let header = format!("### Current Chapter ({}: {})", self.chapter_id, self.title);
-        if self.body.trim().is_empty() {
+        let body = self.render_body_for_prompt();
+        if body.trim().is_empty() {
             Some(header)
         } else {
-            Some(format!("{header}\n{}", self.body))
+            Some(format!("{header}\n{body}"))
+        }
+    }
+
+    fn preview_data(&self) -> ContextChipPreview {
+        let mut body_parts = Vec::new();
+        if let Some(summary) = self.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+            body_parts.push(summary.to_owned());
+        }
+        for part in &self.prose_parts {
+            if !part.trim().is_empty() {
+                body_parts.push(part.clone());
+            }
+        }
+        ContextChipPreview::Chapter {
+            chapter_id: self.chapter_id.clone(),
+            title: self.title.clone(),
+            has_fallback_title: self.has_fallback_title,
+            kind: self.kind,
+            entry_file: self.entry_file.clone(),
+            body: body_parts.join("\n\n"),
+            checks: self.checks.clone(),
+            dropped: self.dropped,
         }
     }
 
     fn trim_by(&mut self, excess_tokens: u32) {
-        let body_tokens = estimate_tokens(&self.body);
-        if body_tokens > excess_tokens + 24 {
-            let target_tokens = body_tokens.saturating_sub(excess_tokens + 16);
-            self.body = truncate_text_to_tokens(&self.body, target_tokens);
-        } else {
-            self.body.clear();
+        let target_drop = excess_tokens.saturating_add(16);
+        let mut dropped_tokens = 0u32;
+
+        while dropped_tokens < target_drop
+            && let Some(check) = self.checks.pop()
+        {
+            dropped_tokens = dropped_tokens.saturating_add(estimate_tokens(&check).max(1));
         }
+
+        while dropped_tokens < target_drop
+            && let Some(last) = self.prose_parts.last_mut()
+        {
+            let part_tokens = estimate_tokens(last);
+            let remaining = target_drop.saturating_sub(dropped_tokens);
+            if part_tokens <= remaining + 8 {
+                self.prose_parts.pop();
+                dropped_tokens = dropped_tokens.saturating_add(part_tokens.max(1));
+            } else {
+                let keep_tokens = part_tokens.saturating_sub(remaining);
+                *last = truncate_plain_to_tokens(last, keep_tokens);
+                if last.is_empty() {
+                    self.prose_parts.pop();
+                }
+                dropped_tokens = target_drop;
+            }
+        }
+
+        if dropped_tokens < target_drop
+            && let Some(summary) = self.summary.as_mut()
+        {
+            let sum_tokens = estimate_tokens(summary);
+            let remaining = target_drop.saturating_sub(dropped_tokens);
+            if sum_tokens <= remaining + 8 {
+                self.summary = None;
+            } else {
+                let keep_tokens = sum_tokens.saturating_sub(remaining);
+                let trimmed = truncate_plain_to_tokens(summary, keep_tokens);
+                if trimmed.is_empty() {
+                    self.summary = None;
+                } else {
+                    *summary = trimmed;
+                }
+            }
+        }
+
         self.truncated = true;
     }
 
     fn drop_section(&mut self) {
-        self.body.clear();
+        self.summary = None;
+        self.prose_parts.clear();
+        self.checks.clear();
         self.dropped = true;
         self.truncated = true;
     }
@@ -93,7 +192,7 @@ impl ActiveFileSection {
         Some(format!("L{first}-L{last}"))
     }
 
-    fn body(&self) -> String {
+    fn numbered_lines(&self) -> String {
         let mut out = String::new();
         for (idx, (line_no, line)) in self.lines.iter().enumerate() {
             if idx > 0 {
@@ -101,6 +200,11 @@ impl ActiveFileSection {
             }
             out.push_str(&format!("{line_no:>4} | {line}"));
         }
+        out
+    }
+
+    fn body(&self) -> String {
+        let mut out = self.numbered_lines();
         if self.truncated && !out.is_empty() {
             out.push_str(TRUNCATION_MARKER);
         }
@@ -118,6 +222,19 @@ impl ActiveFileSection {
             range,
             self.body()
         ))
+    }
+
+    fn preview_data(&self) -> ContextChipPreview {
+        ContextChipPreview::ActiveFile {
+            path: self.path.clone(),
+            line_range: self.line_range_detail(),
+            lines: if self.dropped {
+                String::new()
+            } else {
+                self.numbered_lines()
+            },
+            dropped: self.dropped || self.lines.is_empty(),
+        }
     }
 
     fn drop_farthest_line(&mut self) -> bool {
@@ -141,7 +258,7 @@ impl ActiveFileSection {
         if let Some((_, line)) = self.lines.first_mut() {
             let current = estimate_tokens(line);
             if current > excess_tokens + 16 {
-                *line = truncate_text_to_tokens(line, current.saturating_sub(excess_tokens + 16));
+                *line = truncate_plain_to_tokens(line, current.saturating_sub(excess_tokens + 16));
                 self.truncated = true;
             }
         }
@@ -158,24 +275,63 @@ struct VerificationSection {
     chapter_id: String,
     label: String,
     detail: String,
-    priority_lines: Vec<String>,
+    completion_state: CompletionState,
+    priority_items: Vec<ContextVerificationPreviewItem>,
     /// Wire error codes for LLM prompt only (never surfaced verbatim in UI chip preview).
     llm_error_lines: Vec<String>,
-    passing_lines: Vec<String>,
-    raw_lines: Vec<String>,
+    passing_items: Vec<ContextVerificationPreviewItem>,
+    raw_outputs: Vec<ContextVerificationRawOutput>,
     truncated: bool,
     dropped: bool,
 }
 
 impl VerificationSection {
+    fn render_item_lines(item: &ContextVerificationPreviewItem) -> Vec<String> {
+        let mut lines = Vec::new();
+        let summary = match (item.status, item.duration_ms) {
+            (Some(status), Some(duration_ms)) => {
+                let status_str = match status {
+                    CheckStatus::Running => "running",
+                    CheckStatus::Passed => "passed",
+                    CheckStatus::Failed => "failed",
+                    CheckStatus::TimedOut => "timedOut",
+                    CheckStatus::Skipped => "skipped",
+                };
+                format!("- [{status_str}] {} ({duration_ms}ms)", item.title)
+            }
+            _ => format!("- [pending] {}", item.title),
+        };
+        lines.push(summary);
+        for diff in &item.diffs {
+            lines.push(format!(
+                "  - diff ({}): expected `{}` | actual `{}`",
+                diff.label, diff.expected, diff.actual
+            ));
+        }
+        for test in &item.failed_tests {
+            lines.push(format!("  - failed test: {}", test.name));
+            for line in &test.lines {
+                lines.push(format!("    {line}"));
+            }
+        }
+        lines
+    }
+
     fn render_body(&self, include_error_codes: bool) -> String {
         let mut all = Vec::new();
-        all.extend(self.priority_lines.iter().cloned());
+        for item in &self.priority_items {
+            all.extend(Self::render_item_lines(item));
+        }
         if include_error_codes {
             all.extend(self.llm_error_lines.iter().cloned());
         }
-        all.extend(self.passing_lines.iter().cloned());
-        all.extend(self.raw_lines.iter().cloned());
+        for item in &self.passing_items {
+            all.extend(Self::render_item_lines(item));
+        }
+        for raw in &self.raw_outputs {
+            all.push(format!("Raw output ({}):", raw.title));
+            all.extend(raw.lines.iter().cloned());
+        }
         let mut text = all.join("\n");
         if self.truncated && !text.is_empty() {
             text.push_str(TRUNCATION_MARKER);
@@ -205,25 +361,65 @@ impl VerificationSection {
         ))
     }
 
-    /// Drops one lowest-priority verification line at a time:
-    /// raw output -> passing checks -> remaining details (keeping at least 1 summary line).
-    fn drop_lowest_priority_line(&mut self) -> bool {
-        if self.raw_lines.pop().is_some()
-            || self.passing_lines.pop().is_some()
-            || (self.priority_lines.len() > 1 && self.priority_lines.pop().is_some())
-        {
-            self.truncated = true;
-            true
-        } else {
-            false
+    fn preview_data(&self) -> ContextChipPreview {
+        let mut items = Vec::with_capacity(self.priority_items.len() + self.passing_items.len());
+        items.extend(self.priority_items.iter().cloned());
+        items.extend(self.passing_items.iter().cloned());
+        ContextChipPreview::Verification {
+            chapter_id: self.chapter_id.clone(),
+            completion_state: self.completion_state,
+            items,
+            raw_outputs: self.raw_outputs.clone(),
+            dropped: self.dropped
+                || (self.priority_items.is_empty()
+                    && self.passing_items.is_empty()
+                    && self.raw_outputs.is_empty()),
         }
     }
 
+    /// Drops one lowest-priority verification line at a time:
+    /// raw output -> passing checks -> remaining details (keeping at least 1 summary line).
+    fn drop_lowest_priority_line(&mut self) -> bool {
+        if let Some(last_raw) = self.raw_outputs.last_mut() {
+            last_raw.lines.pop();
+            if last_raw.lines.is_empty() {
+                self.raw_outputs.pop();
+            }
+            self.truncated = true;
+            return true;
+        }
+        if self.passing_items.pop().is_some() {
+            self.truncated = true;
+            return true;
+        }
+        for item in self.priority_items.iter_mut().rev() {
+            if let Some(last_test) = item.failed_tests.last_mut() {
+                if last_test.lines.pop().is_some() {
+                    self.truncated = true;
+                    return true;
+                }
+                item.failed_tests.pop();
+                self.truncated = true;
+                return true;
+            }
+            if item.diffs.pop().is_some() {
+                self.truncated = true;
+                return true;
+            }
+        }
+        if self.priority_items.len() > 1 {
+            self.priority_items.pop();
+            self.truncated = true;
+            return true;
+        }
+        false
+    }
+
     fn drop_section(&mut self) {
-        self.priority_lines.clear();
+        self.priority_items.clear();
         self.llm_error_lines.clear();
-        self.passing_lines.clear();
-        self.raw_lines.clear();
+        self.passing_items.clear();
+        self.raw_outputs.clear();
         self.dropped = true;
         self.truncated = true;
     }
@@ -255,6 +451,13 @@ impl TerminalErrorsSection {
             self.lines.len(),
             self.body()
         ))
+    }
+
+    fn preview_data(&self) -> ContextChipPreview {
+        ContextChipPreview::TerminalErrors {
+            line_count: self.lines.len(),
+            lines: self.lines.join("\n"),
+        }
     }
 
     fn drop_oldest_line(&mut self) -> bool {
@@ -449,6 +652,7 @@ pub(crate) fn build_context_snapshot(
             detail: Some(ch.chapter_id.clone()),
             estimated_tokens: estimate_tokens(&preview),
             preview,
+            preview_data: Some(ch.preview_data()),
             truncated: ch.truncated,
         });
     }
@@ -460,6 +664,7 @@ pub(crate) fn build_context_snapshot(
             detail: file.line_range_detail(),
             estimated_tokens: estimate_tokens(&preview),
             preview,
+            preview_data: Some(file.preview_data()),
             truncated: file.truncated,
         });
     }
@@ -471,6 +676,7 @@ pub(crate) fn build_context_snapshot(
             detail: None,
             estimated_tokens: estimate_tokens(&preview),
             preview,
+            preview_data: Some(term.preview_data()),
             truncated: term.truncated,
         });
     }
@@ -483,6 +689,7 @@ pub(crate) fn build_context_snapshot(
             detail: Some(ver.detail.clone()),
             estimated_tokens: estimate_tokens(&prompt_ver),
             preview,
+            preview_data: Some(ver.preview_data()),
             truncated: ver.truncated,
         });
     }
@@ -585,54 +792,47 @@ fn resolve_chapter<'a>(course: &'a LoadedCourse, chapter_id: Option<&str>) -> Op
 }
 
 fn build_chapter_section(chapter: &Chapter) -> ChapterSection {
-    let mut parts = Vec::new();
-    let kind_label = match chapter.kind {
-        ChapterKind::Guide => "guide",
-        ChapterKind::Exercise => "exercise",
-    };
-    parts.push(format!("Kind: {kind_label}"));
-    if let Some(summary) = chapter.summary_html.as_deref() {
-        let plain = html_to_plain_text(summary);
-        if !plain.is_empty() {
-            parts.push(plain);
-        }
-    }
+    let summary = chapter
+        .summary_html
+        .as_deref()
+        .map(html_to_plain_text)
+        .filter(|plain| !plain.is_empty());
+    let mut entry_file = None;
+    let mut prose_parts = Vec::new();
+    let mut checks = Vec::new();
     if let Some(three_step) = &chapter.three_step {
-        if let Some(entry) = three_step.step2_entry_file.as_deref() {
-            parts.push(format!("Entry file: {entry}"));
-        }
+        entry_file = three_step.step2_entry_file.clone();
         if let Some(step1) = three_step.step1_intro_html.as_deref() {
             let plain = html_to_plain_text(step1);
             if !plain.is_empty() {
-                parts.push(plain);
+                prose_parts.push(plain);
             }
         }
         if let Some(step2) = three_step.step2_html.as_deref() {
             let plain = html_to_plain_text(step2);
             if !plain.is_empty() {
-                parts.push(plain);
+                prose_parts.push(plain);
             }
         }
         if let Some(step3) = three_step.step3_intro_html.as_deref() {
             let plain = html_to_plain_text(step3);
             if !plain.is_empty() {
-                parts.push(plain);
+                prose_parts.push(plain);
             }
         }
         if !three_step.step3_checks.is_empty() {
-            let check_titles: Vec<String> = three_step
+            checks = three_step
                 .step3_checks
                 .iter()
-                .map(|c| format!("- {}", c.title))
+                .map(|c| c.title.clone())
                 .collect();
-            parts.push(format!("Checks:\n{}", check_titles.join("\n")));
         }
     } else {
         for block in &chapter.blocks {
             if let ContentBlock::Prose { html } = block {
                 let plain = html_to_plain_text(html);
                 if !plain.is_empty() {
-                    parts.push(plain);
+                    prose_parts.push(plain);
                 }
             }
         }
@@ -640,7 +840,12 @@ fn build_chapter_section(chapter: &Chapter) -> ChapterSection {
     ChapterSection {
         title: chapter.title.clone(),
         chapter_id: chapter.chapter_id.clone(),
-        body: parts.join("\n\n"),
+        has_fallback_title: chapter.has_fallback_title,
+        kind: chapter.kind,
+        entry_file,
+        summary,
+        prose_parts,
+        checks,
         truncated: false,
         dropped: false,
     }
@@ -738,10 +943,13 @@ fn build_verification_section(
         return None;
     }
 
-    let state_label = match progress.map(|p| p.completion_state) {
-        Some(CompletionState::Completed) => "completed",
-        Some(CompletionState::InProgress) => "in_progress",
-        _ => "not_started",
+    let completion_state = progress
+        .map(|p| p.completion_state)
+        .unwrap_or(CompletionState::NotStarted);
+    let state_label = match completion_state {
+        CompletionState::Completed => "completed",
+        CompletionState::InProgress => "in_progress",
+        CompletionState::NotStarted => "not_started",
     };
 
     let total_checks = if !results.is_empty() {
@@ -758,14 +966,20 @@ fn build_verification_section(
         .filter(|r| r.status == CheckStatus::Passed)
         .count();
 
-    let mut priority_lines = Vec::new();
+    let mut priority_items = Vec::new();
     let mut llm_error_lines = Vec::new();
-    let mut passing_lines = Vec::new();
-    let mut raw_lines = Vec::new();
+    let mut passing_items = Vec::new();
+    let mut raw_outputs = Vec::new();
 
     if results.is_empty() {
         for spec in specs {
-            passing_lines.push(format!("- [pending] {}", spec.title));
+            passing_items.push(ContextVerificationPreviewItem {
+                title: spec.title.clone(),
+                status: None,
+                duration_ms: None,
+                diffs: Vec::new(),
+                failed_tests: Vec::new(),
+            });
         }
     } else {
         for result in results {
@@ -774,19 +988,16 @@ fn build_verification_section(
                 .find(|s| s.id == result.check_id)
                 .map(|s| s.title.as_str())
                 .unwrap_or(result.check_id.as_str());
-            let status_str = match result.status {
-                CheckStatus::Running => "running",
-                CheckStatus::Passed => "passed",
-                CheckStatus::Failed => "failed",
-                CheckStatus::TimedOut => "timedOut",
-                CheckStatus::Skipped => "skipped",
-            };
-            let summary = format!("- [{status_str}] {title} ({}ms)", result.duration_ms);
             if result.status == CheckStatus::Passed {
-                passing_lines.push(summary);
+                passing_items.push(ContextVerificationPreviewItem {
+                    title: title.to_owned(),
+                    status: Some(result.status),
+                    duration_ms: Some(result.duration_ms),
+                    diffs: Vec::new(),
+                    failed_tests: Vec::new(),
+                });
                 continue;
             }
-            priority_lines.push(summary);
             if let Some(err) = &result.error
                 && let Ok(code) = serde_json::to_string(&err.code)
             {
@@ -795,27 +1006,31 @@ fn build_verification_section(
                     code.trim_matches('"')
                 ));
             }
-            for diff in &result.diffs {
-                priority_lines.push(format!(
-                    "  - diff ({}): expected `{}` | actual `{}`",
-                    diff.label, diff.expected, diff.actual
-                ));
-            }
-            for case in &result.test_cases {
-                if case.status != CheckStatus::Passed {
-                    priority_lines.push(format!("  - failed test: {}", case.name));
-                    if !case.output.trim().is_empty() {
-                        for line in case.output.lines().take(12) {
-                            priority_lines.push(format!("    {line}"));
-                        }
-                    }
-                }
-            }
+            let failed_tests = result
+                .test_cases
+                .iter()
+                .filter(|case| case.status != CheckStatus::Passed)
+                .map(|case| ContextVerificationFailedTest {
+                    name: case.name.clone(),
+                    lines: if case.output.trim().is_empty() {
+                        Vec::new()
+                    } else {
+                        case.output.lines().take(12).map(str::to_owned).collect()
+                    },
+                })
+                .collect();
+            priority_items.push(ContextVerificationPreviewItem {
+                title: title.to_owned(),
+                status: Some(result.status),
+                duration_ms: Some(result.duration_ms),
+                diffs: result.diffs.clone(),
+                failed_tests,
+            });
             if !result.raw_output.trim().is_empty() {
-                raw_lines.push(format!("Raw output ({title}):"));
-                for line in result.raw_output.lines() {
-                    raw_lines.push(line.to_owned());
-                }
+                raw_outputs.push(ContextVerificationRawOutput {
+                    title: title.to_owned(),
+                    lines: result.raw_output.lines().map(str::to_owned).collect(),
+                });
             }
         }
     }
@@ -824,10 +1039,11 @@ fn build_verification_section(
         chapter_id: chapter.chapter_id.clone(),
         label: format!("{passed_checks}/{total_checks}"),
         detail: state_label.to_owned(),
-        priority_lines,
+        completion_state,
+        priority_items,
         llm_error_lines,
-        passing_lines,
-        raw_lines,
+        passing_items,
+        raw_outputs,
         truncated: false,
         dropped: false,
     })
@@ -863,7 +1079,7 @@ fn render_quote_section(quote: &ContextQuote) -> String {
     format!("### User Selection ({})\n{}", meta.join(", "), quote.text)
 }
 
-fn truncate_text_to_tokens(text: &str, max_tokens: u32) -> String {
+fn truncate_plain_to_tokens(text: &str, max_tokens: u32) -> String {
     if estimate_tokens(text) <= max_tokens {
         return text.to_owned();
     }
@@ -887,12 +1103,7 @@ fn truncate_text_to_tokens(text: &str, max_tokens: u32) -> String {
         }
         end_byte = idx + ch.len_utf8();
     }
-    let prefix = text[..end_byte].trim_end();
-    if prefix.is_empty() {
-        String::new()
-    } else {
-        format!("{prefix}{TRUNCATION_MARKER}")
-    }
+    text[..end_byte].trim_end().to_owned()
 }
 
 fn bounded_utf8(text: &str, max_bytes: usize) -> &str {

@@ -85,12 +85,12 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     });
     expect(within(accentGroup).getAllByRole("button")).toHaveLength(8);
     await user.click(
-      within(accentGroup).getByRole("button", { name: "玫红 Rose" })
+      within(accentGroup).getByRole("button", { name: "玫红" })
     );
     expect(document.documentElement.dataset.accent).toBe("rose");
 
     // Switch to Dark theme
-    await user.click(within(dialog).getByRole("button", { name: "深色 Dark" }));
+    await user.click(within(dialog).getByRole("button", { name: "深色" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
 
     // Switch code font size to Large (15px)
@@ -115,7 +115,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(writeText.mock.calls[0][0]).toContain('data-accent="rose"');
     expect(writeText.mock.calls[0][0]).toContain("--code-size: 15px;");
     expect(
-      await screen.findByText("Copied theme config (dark · rose)")
+      await screen.findByText("Copied theme config (Dark · Rose)")
     ).toBeInTheDocument();
 
     // Escape closes drawer and restores focus to Appearance button
@@ -160,7 +160,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     // Startup corruption recovery toast localized in zh-CN
     expect(
       await screen.findByText(
-        "检测到 最近 Workspace（recents） 配置文件损坏，已自动备份并恢复默认配置。"
+        "检测到 最近工作区 配置文件损坏，已自动备份并恢复默认配置。"
       )
     ).toBeInTheDocument();
 
@@ -172,11 +172,11 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     await user.click(screen.getByRole("button", { name: "外观" }));
     const dialog = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(dialog).getByRole("button", { name: "深色 Dark" }));
+    await user.click(within(dialog).getByRole("button", { name: "深色" }));
 
     expect(
       await screen.findByText(
-        "保存本地数据（全局偏好（settings））失败，请检查磁盘空间与写权限。"
+        "保存本地数据（全局偏好）失败，请检查磁盘空间与写权限。"
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/STORAGE_WRITE_FAILED/)).not.toBeInTheDocument();
@@ -286,8 +286,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       });
 
       // Return Home via TopBar dropdown and verify all 4 builtins are listed
-      await user.click(screen.getByRole("button", { name: /切换或导入 Course/ }));
-      const menu = screen.getByRole("menu", { name: "切换或导入 Course" });
+      await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
+      const menu = screen.getByRole("menu", { name: "切换或导入课程" });
       expect(within(menu).getByRole("menuitem", { name: /Go 与 GoFrame 开发实践/ })).toBeInTheDocument();
       expect(within(menu).getByRole("menuitem", { name: /TypeScript 数据流水线实战/ })).toBeInTheDocument();
       expect(within(menu).getByRole("menuitem", { name: /Python 数据清洗与订单统计/ })).toBeInTheDocument();

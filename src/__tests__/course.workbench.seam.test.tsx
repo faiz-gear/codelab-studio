@@ -109,7 +109,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     // TopBar shows course dropdown & exercise-only progress counter (0 / 10)
     const courseMenuTrigger = screen.getByRole("button", {
-      name: /切换或导入 Course/,
+      name: /切换或导入课程/,
     });
     expect(courseMenuTrigger).toHaveTextContent("Go 与 GoFrame 开发实践");
     expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent(
@@ -118,7 +118,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     // 2. Return to Welcome Home via TopBar course dropdown
     await user.click(courseMenuTrigger);
-    const menu = screen.getByRole("menu", { name: "切换或导入 Course" });
+    const menu = screen.getByRole("menu", { name: "切换或导入课程" });
     await user.click(within(menu).getByRole("menuitem", { name: "返回课程主页" }));
 
     expect(
@@ -128,9 +128,9 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     // 3. Re-open built-in Go/GoFrame directly from TopBar dropdown while on Home
     await user.click(
-      screen.getByRole("button", { name: /切换或导入 Course/ })
+      screen.getByRole("button", { name: /切换或导入课程/ })
     );
-    const homeMenu = screen.getByRole("menu", { name: "切换或导入 Course" });
+    const homeMenu = screen.getByRole("menu", { name: "切换或导入课程" });
     await user.click(
       within(homeMenu).getByRole("menuitem", { name: /Go 与 GoFrame 开发实践/ })
     );
@@ -140,10 +140,10 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     // 4. Open Import Local Course modal from TopBar dropdown and verify localized error first
     await user.click(
-      screen.getByRole("button", { name: /切换或导入 Course/ })
+      screen.getByRole("button", { name: /切换或导入课程/ })
     );
     await user.click(
-      within(screen.getByRole("menu", { name: "切换或导入 Course" })).getByRole(
+      within(screen.getByRole("menu", { name: "切换或导入课程" })).getByRole(
         "menuitem",
         { name: /导入本地 Markdown/ }
       )
@@ -218,7 +218,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
     const daemonCard = screen.getByTestId("command-block-ex-1:cmd-1");
     expect(daemonCard).toHaveTextContent("go run .");
     expect(daemonCard).toHaveTextContent("task-api");
-    expect(daemonCard).toHaveTextContent("常驻 daemon");
+    expect(daemonCard).toHaveTextContent("常驻");
 
     // Secondary debug commands & reflections are collapsed in <details> by default
     const secDetails = screen.getByTestId(
@@ -248,7 +248,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
     await user.click(screen.getByRole("button", { name: "章节大纲" }));
     const outline = screen.getByTestId("chapter-outline-drawer");
     expect(within(outline).getByText("概念导读")).toBeInTheDocument();
-    expect(within(outline).getAllByText("实战 Exercise")).toHaveLength(2);
+    expect(within(outline).getAllByText("实战练习")).toHaveLength(2);
 
     await user.click(
       within(outline).getByRole("button", { name: /工作目录与使用方式/ })
@@ -302,11 +302,11 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     // Open Import modal from Welcome Home secondary CTA and import a local Course Pack directory
     await user.click(
-      screen.getByRole("button", { name: "导入本地 Markdown / Course Pack" })
+      screen.getByRole("button", { name: "导入本地 Markdown / 课程包" })
     );
     const dialog = screen.getByRole("dialog", { name: "导入或创作课程包" });
     await user.click(
-      within(dialog).getByRole("button", { name: "本地 Course Pack 目录" })
+      within(dialog).getByRole("button", { name: "本地课程包目录" })
     );
     await user.click(within(dialog).getByRole("button", { name: "浏览目录" }));
     await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));

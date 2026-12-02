@@ -25,12 +25,14 @@ pub use self::backend::{
     TutorLaunchSpec, TutorTurnInput,
 };
 pub use self::model::{
-    AcpAgentPreset, ContextChip, ContextDimension, ContextQuote, ContextQuoteSource,
-    ContextSnapshot, ContextSnapshotInput, MAX_CONTEXT_INPUT_TOKENS, PermissionPolicy,
-    RespondTutorPermission, SendTutorPrompt, TeachingStyle, TutorFileChange, TutorHandshakeRequest,
-    TutorHandshakeResult, TutorHistory, TutorMessage, TutorMessageStatus, TutorPermissionKind,
-    TutorPermissionRequest, TutorPermissionStatus, TutorRole, TutorSessionSnapshot,
-    TutorSessionStatus, TutorSettings, TutorSettingsPatch, WorkspaceTutorRequest,
+    AcpAgentPreset, ContextChip, ContextChipPreview, ContextDimension, ContextQuote,
+    ContextQuoteSource, ContextSnapshot, ContextSnapshotInput, ContextVerificationFailedTest,
+    ContextVerificationPreviewItem, ContextVerificationRawOutput, MAX_CONTEXT_INPUT_TOKENS,
+    PermissionPolicy, RespondTutorPermission, SendTutorPrompt, TeachingStyle, TutorFileChange,
+    TutorHandshakeRequest, TutorHandshakeResult, TutorHistory, TutorMessage, TutorMessageStatus,
+    TutorPermissionKind, TutorPermissionRequest, TutorPermissionStatus, TutorRole,
+    TutorSessionSnapshot, TutorSessionStatus, TutorSettings, TutorSettingsPatch,
+    WorkspaceTutorRequest,
 };
 
 #[derive(Debug, Clone, Default)]

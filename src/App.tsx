@@ -395,10 +395,15 @@ export function App({ client }: AppProps) {
         throw new Error("clipboard unavailable");
       }
       await navigator.clipboard.writeText(snippet);
+      const themeLabel =
+        settings.theme === "dark"
+          ? messages.appearance.themeDark
+          : messages.appearance.themeLight;
+      const accentLabel = messages.appearance.accents[settings.accent];
       pushToast(
         interpolate(messages.appearance.copiedToast, {
-          theme: settings.theme,
-          accent: settings.accent,
+          theme: themeLabel,
+          accent: accentLabel,
         }),
         "ok"
       );
@@ -406,8 +411,11 @@ export function App({ client }: AppProps) {
       pushToast(messages.appearance.copyFailedToast, "warn");
     }
   }, [
+    messages.appearance.accents,
     messages.appearance.copiedToast,
     messages.appearance.copyFailedToast,
+    messages.appearance.themeDark,
+    messages.appearance.themeLight,
     pushToast,
     settings,
   ]);
@@ -531,7 +539,10 @@ export function App({ client }: AppProps) {
           ? expectResponse(await client.dispatch({ type: "refreshGitCourse" }), "loadedCourse").payload
           : await reloadActiveCourse(client);
         applyLoadedCourse(reloaded);
-        pushToast(interpolate(messages.workbench.reloadedToast, { title: reloaded.title }), "ok");
+        const reloadedTitle = reloaded.isBuiltin
+          ? (messages.welcome.courseTexts[reloaded.courseId]?.title ?? reloaded.title)
+          : reloaded.title;
+        pushToast(interpolate(messages.workbench.reloadedToast, { title: reloadedTitle }), "ok");
       } finally {
         setReloadingCourse(false);
       }

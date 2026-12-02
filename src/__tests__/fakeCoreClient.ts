@@ -1169,13 +1169,19 @@ export class FakeCoreClient implements CoreClient {
 
     if (!excluded.has("terminalErrors") && this.terminalErrors.length > 0) {
       const lines = this.terminalErrors.slice(-200);
-      const preview = `### Terminal Error Tail (latest ${lines.length} lines)\n${lines.join("\n")}`;
+      const rawLines = lines.join("\n");
+      const preview = `### Terminal Error Tail (latest ${lines.length} lines)\n${rawLines}`;
       sections.push(preview);
       chips.push({
         dimension: "terminalErrors",
         label: String(lines.length),
         detail: null,
         preview,
+        previewData: {
+          dimension: "terminalErrors",
+          lineCount: lines.length,
+          lines: rawLines,
+        },
         estimatedTokens: this.estimateTokens(preview),
         truncated: false,
       });
@@ -1187,6 +1193,8 @@ export class FakeCoreClient implements CoreClient {
       if (specs.length > 0 || results.length > 0) {
         const passed = results.filter((r) => r.status === "passed").length;
         const total = results.length || specs.length;
+        const completionState =
+          this.progress?.chapters[chapter.chapterId]?.completionState ?? "not_started";
         const lines =
           results.length > 0
             ? results.map((r) => {
@@ -1202,8 +1210,34 @@ export class FakeCoreClient implements CoreClient {
         chips.push({
           dimension: "verification",
           label: `${passed}/${total}`,
-          detail: this.progress?.chapters[chapter.chapterId]?.completionState ?? "not_started",
+          detail: completionState,
           preview,
+          previewData: {
+            dimension: "verification",
+            chapterId: chapter.chapterId,
+            completionState,
+            items:
+              results.length > 0
+                ? results.map((r) => ({
+                    title: specs.find((s) => s.id === r.checkId)?.title ?? r.checkId,
+                    status: r.status,
+                    durationMs: r.durationMs,
+                    diffs: r.diffs,
+                    failedTests: r.testCases
+                      .filter((tc) => tc.status !== "passed")
+                      .map((tc) => ({
+                        name: tc.name,
+                        lines: tc.output.trim() ? tc.output.split("\n").slice(0, 12) : [],
+                      })),
+                  }))
+                : specs.map((s) => ({ title: s.title })),
+            rawOutputs: results
+              .filter((r) => r.rawOutput.trim().length > 0)
+              .map((r) => ({
+                title: specs.find((s) => s.id === r.checkId)?.title ?? r.checkId,
+                lines: r.rawOutput.split("\n"),
+              })),
+          },
           estimatedTokens: this.estimateTokens(preview),
           truncated: false,
         });
@@ -1225,13 +1259,20 @@ export class FakeCoreClient implements CoreClient {
             .slice(start - 1, end)
             .map((line, idx) => `${String(start + idx).padStart(4, " ")} | ${line}`)
             .join("\n");
-          const preview = `### Active File Snippet (${filePath}, L${start}-L${end})\n${body}`;
+          const lineRange = `L${start}-L${end}`;
+          const preview = `### Active File Snippet (${filePath}, ${lineRange})\n${body}`;
           sections.push(preview);
           chips.push({
             dimension: "activeFile",
             label: filePath,
-            detail: `L${start}-L${end}`,
+            detail: lineRange,
             preview,
+            previewData: {
+              dimension: "activeFile",
+              path: filePath,
+              lineRange,
+              lines: body,
+            },
             estimatedTokens: this.estimateTokens(preview),
             truncated: false,
           });
@@ -1252,6 +1293,16 @@ export class FakeCoreClient implements CoreClient {
         label: chapter.title,
         detail: chapter.chapterId,
         preview,
+        previewData: {
+          dimension: "chapter",
+          chapterId: chapter.chapterId,
+          title: chapter.title,
+          hasFallbackTitle: chapter.hasFallbackTitle,
+          kind: chapter.kind,
+          entryFile: chapter.threeStep?.step2EntryFile ?? null,
+          body: summary,
+          checks: (chapter.threeStep?.step3Checks ?? []).map((c) => c.title),
+        },
         estimatedTokens: this.estimateTokens(preview),
         truncated: false,
       });

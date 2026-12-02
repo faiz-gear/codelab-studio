@@ -104,15 +104,15 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
 
     // Open built-in Go course and bind Workspace
     await user.click(await screen.findByRole("button", { name: "开始内置 Go / GoFrame 实战" }));
-    await user.click(await screen.findByRole("button", { name: "选择 Workspace" }));
+    await user.click(await screen.findByRole("button", { name: "选择工作区" }));
 
     // Open Settings -> Editor & Desktop
     await user.click(screen.getByRole("button", { name: "设置" }));
     const dialog = screen.getByRole("dialog", { name: "设置" });
     await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
 
-    await user.click(within(dialog).getByRole("button", { name: "深色 Dark" }));
-    await user.click(within(dialog).getByRole("button", { name: "紫罗兰 Violet" }));
+    await user.click(within(dialog).getByRole("button", { name: "深色" }));
+    await user.click(within(dialog).getByRole("button", { name: "紫罗兰" }));
     await user.click(within(dialog).getByRole("button", { name: "大字 15" }));
     await user.click(within(dialog).getByRole("combobox", { name: "默认外部 IDE" }));
     await user.click(within(dialog).getByRole("option", { name: "Cursor" }));

@@ -11,7 +11,9 @@ use crate::course::{
     OpenedCourse, Starter,
 };
 use crate::error::{DomainError, ErrorCode};
-use crate::model::{RecentWorkspace, ShutdownReport, TrustEntry, TrustSource, TrustSourceKind};
+use crate::model::{
+    Locale, RecentWorkspace, ShutdownReport, TrustEntry, TrustSource, TrustSourceKind,
+};
 use crate::storage::JsonStore;
 use crate::tutor::{TutorManager, TutorWorkspaceAttachment};
 use crate::workspace::{
@@ -214,7 +216,7 @@ impl SessionLifecycle {
 
     pub(super) fn open_draft(
         &self,
-        open: impl FnOnce(u64, &Path, Option<&Path>) -> Result<Draft, DomainError>,
+        open: impl FnOnce(u64, &Path, Option<&Path>, Locale) -> Result<Draft, DomainError>,
     ) -> Result<AppResponse, DomainError> {
         let (summary, tutor_action, retired_trial) = {
             let (mut verification, state) = self.lock_session();
@@ -225,7 +227,12 @@ impl SessionLifecycle {
                 .active_workspace
                 .as_ref()
                 .map(|workspace| workspace.files.root.as_path());
-            let draft = open(state.next_draft_id, &self.data_dir, workspace)?;
+            let draft = open(
+                state.next_draft_id,
+                &self.data_dir,
+                workspace,
+                state.settings.locale,
+            )?;
             let summary = draft.summary()?;
             let mut state = verification.stop_and_relock(&self.state, state);
             state.course_load_generation += 1;

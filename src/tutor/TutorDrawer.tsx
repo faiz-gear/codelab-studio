@@ -10,7 +10,6 @@ import {
 import { trapFocusOnTab } from "../components/focusTrap";
 import { expectResponse, type CoreClient } from "../core/client";
 import {
-  ACP_AGENT_PRESETS,
   MAX_CONTEXT_INPUT_TOKENS,
   type ContextChip,
   type ContextDimension,
@@ -25,7 +24,13 @@ import {
   type TutorSessionSnapshot,
   type UpdateSettingsPatch,
 } from "../core/contracts";
-import { formatDomainError, interpolate, type Messages } from "../i18n";
+import {
+  formatContextChipPreview,
+  formatDomainError,
+  interpolate,
+  resolveAcpPresetShortLabel,
+  type Messages,
+} from "../i18n";
 import {
   domainError,
   editorText,
@@ -57,11 +62,18 @@ function formatQuoteLocation(quote: ContextQuote): string | null {
   return quote.label ?? null;
 }
 
+function resolveChapterChipTitle(chip: ContextChip, messages: Messages): string {
+  if (chip.previewData?.dimension === "chapter" && chip.previewData.hasFallbackTitle) {
+    return messages.workbench.defaultChapterTitle;
+  }
+  return chip.label;
+}
+
 function formatChipAccessibleName(chip: ContextChip, messages: Messages): string {
   const tc = messages.tutor.context;
   switch (chip.dimension) {
     case "chapter":
-      return `${tc.dimensions.chapter} · ${chip.label}`;
+      return `${tc.dimensions.chapter} · ${resolveChapterChipTitle(chip, messages)}`;
     case "activeFile":
       return chip.detail ? `${chip.label} (${chip.detail})` : chip.label;
     case "terminalErrors":
@@ -77,7 +89,7 @@ function renderChipLabel(chip: ContextChip, messages: Messages): ReactNode {
     case "chapter":
       return (
         <span className="ctx-chip-label">
-          {tc.dimensions.chapter} · {chip.label}
+          {tc.dimensions.chapter} · {resolveChapterChipTitle(chip, messages)}
         </span>
       );
     case "activeFile":
@@ -331,9 +343,7 @@ export function TutorDrawer({
     snapshot?.status === "starting" ||
     snapshot?.status === "streaming" ||
     snapshot?.status === "awaitingPermission";
-  const presetLabel =
-    ACP_AGENT_PRESETS.find((item) => item.id === settings.tutor.preset)?.label ??
-    t.presets[settings.tutor.preset];
+  const presetLabel = resolveAcpPresetShortLabel(settings.tutor.preset, messages);
   const agentDisplay = snapshot?.agentName ?? presetLabel;
 
   const contextSnapshot = contextState?.snapshot ?? null;
@@ -748,7 +758,7 @@ export function TutorDrawer({
                     </div>
                   )}
                   <pre className="tutor-chip-preview-body mono">
-                    {previewChip.preview || tc.trimmedEmptyPreview}
+                    {formatContextChipPreview(previewChip, messages) || tc.trimmedEmptyPreview}
                   </pre>
                 </div>
               )}

@@ -29,7 +29,7 @@ import {
   type UpdateSettingsPatch,
   type WorkspaceComparison,
 } from "../core/contracts";
-import { interpolate, type Messages } from "../i18n";
+import { formatChapterTitle, interpolate, type Messages } from "../i18n";
 import { SelectionAskPill } from "../tutor/SelectionAskPill";
 import { TutorDrawer } from "../tutor/TutorDrawer";
 import {
@@ -1146,7 +1146,7 @@ export function CourseWorkbench({
             <PanelLeftOpenIcon size={16} />
           </button>
           <span className="focus-rail-text">
-            {activeChapter?.title ?? t.focusRailLabel}
+            {activeChapter ? formatChapterTitle(activeChapter, messages) : t.focusRailLabel}
           </span>
         </div>
 
@@ -1175,7 +1175,7 @@ export function CourseWorkbench({
                   current: exerciseOrdinal,
                   total: course.totalExercises,
                 })
-              : `${t.guideHeaderBadge} · ${activeChapter?.title ?? ""}`}
+              : `${t.guideHeaderBadge} · ${activeChapter ? formatChapterTitle(activeChapter, messages) : ""}`}
           </span>
 
           <div className="manual-nav-btns">
@@ -1302,7 +1302,7 @@ export function CourseWorkbench({
                     #{activeChapter.chapterId}
                   </span>
                 </div>
-                <h2>{activeChapter.title}</h2>
+                <h2>{formatChapterTitle(activeChapter, messages)}</h2>
                 {isThreeStepMode && activeChapter.summaryHtml ? (
                   <div
                     className="md-prose md-prose--summary"
@@ -1572,7 +1572,7 @@ export function CourseWorkbench({
                   }}
                 >
                   <ChevronLeftIcon size={13} />
-                  <span>{prevChapter ? prevChapter.title : t.prevChapter}</span>
+                  <span>{prevChapter ? formatChapterTitle(prevChapter, messages) : t.prevChapter}</span>
                 </button>
                 <button
                   type="button"
@@ -1582,7 +1582,7 @@ export function CourseWorkbench({
                     if (nextChapter) onSelectChapter(nextChapter.chapterId);
                   }}
                 >
-                  <span>{nextChapter ? nextChapter.title : t.nextChapter}</span>
+                  <span>{nextChapter ? formatChapterTitle(nextChapter, messages) : t.nextChapter}</span>
                   <ChevronRightIcon size={13} />
                 </button>
               </footer>

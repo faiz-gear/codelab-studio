@@ -4,7 +4,7 @@ import type {
   CourseCheckSpec,
   Locale,
 } from "../core/contracts";
-import { formatDomainError, type Messages } from "../i18n";
+import { formatCheckDiff, formatDomainError, type Messages } from "../i18n";
 
 export const MIN_SELECTION_CHARS = 2;
 
@@ -75,8 +75,9 @@ export function formatCheckFailureQuote(
     lines.push(formatDomainError(result.error, locale));
   }
   for (const diff of result.diffs) {
+    const localized = formatCheckDiff(diff, messages);
     lines.push(
-      `${diff.label}: ${messages.verification.expected} ${diff.expected} | ${messages.verification.actual} ${diff.actual}`
+      `${localized.label}: ${messages.verification.expected} ${localized.expected} | ${messages.verification.actual} ${localized.actual}`
     );
   }
   for (const testCase of result.testCases) {

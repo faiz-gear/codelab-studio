@@ -1032,3 +1032,49 @@ fn builtin_four_language_catalog_exposes_ts_python_and_java_course_packs() {
         }
     }
 }
+
+#[test]
+fn headingless_markdown_marks_fallback_title_while_explicit_overview_does_not() {
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().join("app-data"),
+    })
+    .expect("open app");
+
+    let headingless_path = dir.path().join("notes.md");
+    fs::write(
+        &headingless_path,
+        "Plain intro paragraph without headings.\n",
+    )
+    .unwrap();
+    let AppResponse::LoadedCourse(headingless) = app
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::LocalMarkdown {
+            path: headingless_path.to_string_lossy().into_owned(),
+        }))
+        .expect("open headingless markdown")
+    else {
+        panic!("expected LoadedCourse");
+    };
+    assert_eq!(headingless.chapters.len(), 1);
+    assert_eq!(headingless.chapters[0].chapter_id, "overview");
+    assert_eq!(headingless.chapters[0].title, "Overview");
+    assert!(headingless.chapters[0].has_fallback_title);
+
+    let explicit_path = dir.path().join("explicit.md");
+    fs::write(
+        &explicit_path,
+        "## Overview\n\nAuthored overview section.\n",
+    )
+    .unwrap();
+    let AppResponse::LoadedCourse(explicit) = app
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::LocalMarkdown {
+            path: explicit_path.to_string_lossy().into_owned(),
+        }))
+        .expect("open explicit overview markdown")
+    else {
+        panic!("expected LoadedCourse");
+    };
+    assert_eq!(explicit.chapters.len(), 1);
+    assert_eq!(explicit.chapters[0].title, "Overview");
+    assert!(!explicit.chapters[0].has_fallback_title);
+}

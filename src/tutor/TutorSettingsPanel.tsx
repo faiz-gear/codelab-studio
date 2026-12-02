@@ -11,7 +11,7 @@ import {
   type TutorHandshakeResult,
   type UpdateSettingsPatch,
 } from "../core/contracts";
-import { interpolate, type Messages } from "../i18n";
+import { interpolate, resolveAcpPresetShortLabel, type Messages } from "../i18n";
 import { domainError } from "../workspace/editorSession";
 import { TutorErrorNotice } from "./TutorErrorNotice";
 
@@ -118,11 +118,9 @@ export function TutorSettingsPanel({
     }
   };
 
-  const activePresetMeta = ACP_AGENT_PRESETS.find((item) => item.id === preset);
   const resolvedAgentLabel =
     handshakeResult?.agentName ??
-    activePresetMeta?.label ??
-    t.presets[preset];
+    resolveAcpPresetShortLabel(preset, messages);
 
   const handshakeBadgeTone = testing
     ? "neutral"
