@@ -6,3 +6,4 @@ import "./guided.css";
 import "./changeExplanations.css";
 import "./execution.css";
 import "./tutor.css";
+import "./walkthrough.css";

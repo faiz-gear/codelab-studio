@@ -40,6 +40,7 @@ export interface TopBarProps {
   runtimePanel: RuntimePanelProps;
   runtimeSettingsOpen: boolean;
   onOpenRuntimeSettings: (trigger: HTMLElement) => void;
+  onReplayWalkthrough: (trigger: HTMLElement | null) => void;
 }
 
 export function TopBar({
@@ -62,6 +63,7 @@ export function TopBar({
   runtimePanel,
   runtimeSettingsOpen,
   onOpenRuntimeSettings,
+  onReplayWalkthrough,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -209,6 +211,18 @@ export function TopBar({
             ) : null}
 
             <div className="dd-sep" role="separator" />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dd-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onReplayWalkthrough(courseTriggerRef.current);
+              }}
+            >
+              <span className="dd-item-title">{messages.topbar.replayWalkthroughAction}</span>
+            </button>
 
             <button
               type="button"

@@ -122,6 +122,7 @@ export interface Messages {
     tutorTooltip: string;
     settingsLabel: string;
     settingsTooltip: string;
+    replayWalkthroughAction: string;
   };
   welcome: {
     ariaLabel: string;
@@ -142,6 +143,35 @@ export interface Messages {
     newCoursePack: string;
     recentEmptyTitle: string;
     recentEmptyHint: string;
+  };
+  walkthrough: {
+    dialogLabel: string;
+    title: string;
+    intro: string;
+    demoWorkspace: string;
+    fileName: string;
+    stepSelection: string;
+    stepEdit: string;
+    stepRun: string;
+    stepProgress: string;
+    selectTitle: string;
+    selectTip: string;
+    editTitle: string;
+    editTip: string;
+    changedLine: string;
+    terminalTitle: string;
+    waitingForRun: string;
+    runAction: string;
+    outputLabel: string;
+    exitStatus: string;
+    skipAction: string;
+    backAction: string;
+    nextAction: string;
+    replayAction: string;
+    finishAction: string;
+    shortcutHint: string;
+    editorAriaLabel: string;
+    terminalAriaLabel: string;
   };
   importModal: {
     title: string;
@@ -543,6 +573,9 @@ export interface Messages {
       shortcutFocusMode: string;
       shortcutSaveFile: string;
       shortcutCloseOverlay: string;
+      walkthroughHeading: string;
+      walkthroughHint: string;
+      replayWalkthroughAction: string;
     };
     privacy: {
       bannerTitle: string;
@@ -712,6 +745,7 @@ export const zhCN: Messages = {
     tutorTooltip: "展开 / 收起本机 ACP 助教抽屉",
     settingsLabel: "设置",
     settingsTooltip: "设置（ACP 助教、四语言运行时、编辑器与桌面、隐私与本地数据）",
+    replayWalkthroughAction: "重播编辑器导览",
   },
   welcome: {
     ariaLabel: "课程主页",
@@ -734,6 +768,35 @@ export const zhCN: Messages = {
     recentEmptyTitle: "暂无最近打开的工作区",
     recentEmptyHint:
       "从上方选择内置课程或导入本地课程包后，你的工作区记录将显示在这里。",
+  },
+  walkthrough: {
+    dialogLabel: "快速导览",
+    title: "看看一次编辑如何改变输出",
+    intro: "沿着同一条 Go 欢迎语，从选中代码走到终端结果。",
+    demoWorkspace: "演示 Workspace",
+    fileName: "main.go",
+    stepSelection: "选中",
+    stepEdit: "编辑",
+    stepRun: "运行",
+    stepProgress: "第 {current} 步，共 {total} 步",
+    selectTitle: "选中欢迎语",
+    selectTip: "这一行会把欢迎语打印到终端。先选中它，再看看文字变化如何影响输出。",
+    editTitle: "修改欢迎语",
+    editTip: "在同一行加入 CodeLab。高亮行显示了这次改动。",
+    changedLine: "已修改行",
+    terminalTitle: "终端",
+    waitingForRun: "运行命令后，这里会显示模拟输出。",
+    runAction: "运行 go run main.go",
+    outputLabel: "输出",
+    exitStatus: "进程以状态码 0 退出",
+    skipAction: "跳过导览",
+    backAction: "上一步",
+    nextAction: "下一步",
+    replayAction: "重播导览",
+    finishAction: "完成导览",
+    shortcutHint: "快捷键：← / → 切换步骤，R 运行，Esc 跳过。",
+    editorAriaLabel: "模拟的 Go 编辑器",
+    terminalAriaLabel: "模拟的终端输出",
   },
   importModal: {
     title: "导入或创作课程包",
@@ -1288,6 +1351,9 @@ export const zhCN: Messages = {
       shortcutFocusMode: "折叠 / 展开左侧手册（专注模式）",
       shortcutSaveFile: "保存当前活跃文件",
       shortcutCloseOverlay: "关闭当前抽屉、弹窗或菜单",
+      walkthroughHeading: "编辑器导览",
+      walkthroughHint: "重播演示编辑器中的 Go 欢迎语如何改变终端输出。",
+      replayWalkthroughAction: "重播编辑器导览",
     },
     privacy: {
       bannerTitle: "100% 本地优先 · 零远程遥测",

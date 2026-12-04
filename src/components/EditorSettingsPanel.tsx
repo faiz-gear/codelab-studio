@@ -19,6 +19,7 @@ export interface EditorSettingsPanelProps {
   messages: Messages;
   onUpdateSettings: (patch: UpdateSettingsPatch) => Promise<void> | void;
   onCopyThemeConfig: () => void;
+  onReplayWalkthrough: () => void;
 }
 
 export function EditorSettingsPanel({
@@ -26,6 +27,7 @@ export function EditorSettingsPanel({
   messages,
   onUpdateSettings,
   onCopyThemeConfig,
+  onReplayWalkthrough,
 }: EditorSettingsPanelProps) {
   const id = useId();
   const a = messages.appearance;
@@ -170,6 +172,14 @@ export function EditorSettingsPanel({
             </dd>
           </div>
         </dl>
+      </section>
+
+      <section className="settings-card" aria-labelledby={`${id}-walkthrough`}>
+        <h3 id={`${id}-walkthrough`}>{e.walkthroughHeading}</h3>
+        <p className="field-hint">{e.walkthroughHint}</p>
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onReplayWalkthrough}>
+          {e.replayWalkthroughAction}
+        </button>
       </section>
     </div>
   );

@@ -29,6 +29,7 @@ fn cold_start_bootstrap_returns_default_settings_and_empty_collections() {
                     locale: Locale::ZhCn,
                     preferred_ide: Default::default(),
                     tutor: Default::default(),
+                    walkthrough_completed: false,
                 }
             );
             assert!(bootstrap.recents.is_empty());
@@ -54,6 +55,7 @@ fn updating_settings_emits_event_and_persists_across_restart() {
             accent: Some(AccentPreset::Violet),
             code_font_size: Some(15.0),
             locale: Some(Locale::EnUs),
+            walkthrough_completed: Some(true),
             ..Default::default()
         }))
         .expect("update settings");
@@ -65,6 +67,7 @@ fn updating_settings_emits_event_and_persists_across_restart() {
         locale: Locale::EnUs,
         preferred_ide: Default::default(),
         tutor: Default::default(),
+        walkthrough_completed: true,
     };
     assert_eq!(updated, AppResponse::Settings(expected.clone()));
     assert_eq!(
@@ -95,6 +98,30 @@ fn updating_settings_emits_event_and_persists_across_restart() {
             .expect("get settings"),
         AppResponse::Settings(expected)
     );
+}
+
+#[test]
+fn old_settings_without_walkthrough_state_load_with_incomplete_default() {
+    let dir = TempDir::new().expect("temp dir");
+    std::fs::write(
+        dir.path().join("settings.json"),
+        r#"{"schemaVersion":1,"data":{"theme":"dark","accent":"blue","codeFontSize":13.5,"locale":"en-US"}}"#,
+    )
+    .expect("write previous settings shape");
+
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app with previous settings");
+
+    let AppResponse::Settings(settings) = app.execute(AppCommand::GetSettings).expect("settings")
+    else {
+        panic!("expected settings");
+    };
+    assert!(!settings.walkthrough_completed);
+    assert_eq!(settings.theme, ThemeMode::Dark);
+    assert_eq!(settings.accent, AccentPreset::Blue);
+    assert_eq!(settings.locale, Locale::EnUs);
 }
 
 #[test]
