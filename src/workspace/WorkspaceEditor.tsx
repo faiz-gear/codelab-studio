@@ -1,14 +1,17 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { CloseIcon, FolderIcon } from "../components/Icons";
+import { CloseIcon, FolderIcon, MoreHorizontalIcon } from "../components/Icons";
 import type { ExternalIde, GlobalSettings } from "../core/contracts";
 import { formatDomainError, interpolate, type Messages } from "../i18n";
 import { editorText, type EditorTab, type WorkspaceEditorSession } from "./editorSession";
-import { WorkspaceComparisonTrigger } from "./WorkspaceComparison";
+import { WorkspaceComparisonDialog } from "./WorkspaceComparison";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { WorkspaceTree } from "./WorkspaceTree";
 
 const MonacoText = lazy(() => import("./MonacoSurface").then((module) => ({ default: module.MonacoTextSurface })));
 const MonacoDiff = lazy(() => import("./MonacoSurface").then((module) => ({ default: module.MonacoDiffSurface })));
+
+const EXTERNAL_IDE_STORAGE_KEY = "codelab.externalIde.v1";
 
 const IDES: Record<ExternalIde, string> = {
   vsCode: "VS Code",
@@ -16,6 +19,24 @@ const IDES: Record<ExternalIde, string> = {
   goLand: "GoLand",
   intelliJIdea: "IntelliJ IDEA",
 };
+
+function loadSavedIde(): ExternalIde {
+  try {
+    const saved = window.localStorage.getItem(EXTERNAL_IDE_STORAGE_KEY);
+    if (saved && saved in IDES) return saved as ExternalIde;
+  } catch {
+    // Ignore storage access restrictions.
+  }
+  return "vsCode";
+}
+
+function savePreferredIde(ide: ExternalIde) {
+  try {
+    window.localStorage.setItem(EXTERNAL_IDE_STORAGE_KEY, ide);
+  } catch {
+    // Ignore storage access restrictions.
+  }
+}
 
 export function WorkspaceEditor({
   session, settings, messages, onChangeWorkspace, onRevokeTrust, switching, workspaceActionLabel, workspaceLabel,
@@ -36,10 +57,15 @@ export function WorkspaceEditor({
     if (executionConflict > 0) conflictBanner.current?.focus();
   }, [executionConflict]);
   const [treeOpen, setTreeOpen] = useState(false);
-  const [ide, setIde] = useState<ExternalIde>("vsCode");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [starterCompareOpen, setStarterCompareOpen] = useState(false);
+  const [ide, setIde] = useState<ExternalIde>(() => loadSavedIde());
   const [fileForm, setFileForm] = useState<{ rename: string | null; value: string } | null>(null);
   const [closingFile, setClosingFile] = useState<string | null>(null);
   const [comparison, setComparison] = useState<{ left: string; right: string | null } | null>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuPopoverRef = useRef<HTMLDivElement>(null);
   const t = messages.workspace;
   const active = state.tabs.find(({ file }) => file.path === state.activePath);
   const path = active?.file.path ?? null;
@@ -55,6 +81,61 @@ export function WorkspaceEditor({
   const pickingComparison = Boolean(leftTab && !comparison?.right);
   const label = interpolate(t.editFile, { path: path ?? "" });
   const useMonaco = typeof ResizeObserver !== "undefined";
+  const hasWorkspaceSection = !workspaceActionLabel || Boolean(onRevokeTrust);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuPopoverRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuWrapRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.target instanceof HTMLSelectElement) return;
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
+      return;
+    }
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), select:not(:disabled)"
+      )
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : event.key === "ArrowDown"
+            ? (index + 1) % items.length
+            : index <= 0
+              ? items.length - 1
+              : index - 1;
+    items[next]?.focus();
+  }
 
   useEffect(() => {
     const handleSave = (event: globalThis.KeyboardEvent) => {
@@ -105,40 +186,114 @@ export function WorkspaceEditor({
 
   return (
     <div className="workspace-editor">
-      <div className="workspace-location">
+      <div className="workspace-header">
+        <ArcButton type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={() => setTreeOpen(!treeOpen)}>
+          <FolderIcon size={13} /><span>{t.files}</span>
+        </ArcButton>
+        <span className="workspace-header-sep" aria-hidden="true" />
         {workspaceLabel && <span className="badge badge--neutral">{workspaceLabel}</span>}
         <span className="mono workspace-root" title={session.workspace.root}>{session.workspace.root}</span>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onChangeWorkspace}>{workspaceActionLabel ?? t.change}</button>
-        {onRevokeTrust && <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onRevokeTrust}>{t.revokeTrust}</button>}
-      </div>
-      <div className="workspace-controls">
-        <button type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={() => setTreeOpen(!treeOpen)}>
-          <FolderIcon />{t.files}
-        </button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={() => setFileForm({ rename: null, value: "" })}>{t.newFile}</button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={!active || active.file.kind === "missing" || !!active.unavailable || busy}
-          onClick={() => path && setFileForm({ rename: path, value: path })}>{t.rename}</button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={text === null || busy}
-          aria-pressed={pickingComparison || comparing}
-          onClick={() => {
-            if (pickingComparison || comparing) setComparison(null);
-            else if (path) {
-              setComparison({ left: path, right: null });
-              setTreeOpen(true);
-            }
-          }}>{pickingComparison || comparing ? t.endCompare : t.compare}</button>
-        <WorkspaceComparisonTrigger session={session} settings={settings} messages={messages}
-          activePath={path} disabled={busy} />
-        <div className="workspace-controls-spacer" />
-        <div className="workspace-ide">
-          <select aria-label={t.chooseIde} value={ide} onChange={(event) => setIde(event.target.value as ExternalIde)}>
-            {Object.entries(IDES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-          <button type="button" className="btn btn--ghost btn--xs" disabled={busy || active?.file.kind === "missing" || !!active?.unavailable}
-            onClick={() => void session.openIde(path ?? "", ide)}>{t.openIde}</button>
+
+        <div className="workspace-header-actions">
+          {workspaceActionLabel && (
+            <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onChangeWorkspace}>
+              {workspaceActionLabel}
+            </ArcButton>
+          )}
+          {(pickingComparison || comparing) && (
+            <ArcButton type="button" className="btn btn--secondary btn--xs" aria-pressed="true"
+              onClick={() => setComparison(null)}>
+              {t.endCompare}
+            </ArcButton>
+          )}
+          <ArcButton type="button" className={dirty ? "btn btn--primary btn--xs" : "btn btn--ghost btn--xs"}
+            aria-keyshortcuts="Meta+S Control+S" disabled={!dirty || busy} onClick={() => void session.save()}>
+            {t.save}
+          </ArcButton>
+
+          <div ref={menuWrapRef} className="workspace-menu-wrap">
+            <ArcButton ref={menuTriggerRef} type="button" className="btn btn--ghost btn--icon btn--xs"
+              aria-haspopup="dialog" aria-expanded={menuOpen} aria-label={t.moreActions} title={t.moreActions}
+              onClick={() => setMenuOpen((open) => !open)}>
+              <MoreHorizontalIcon size={15} />
+            </ArcButton>
+
+            {menuOpen && (
+              <div ref={menuPopoverRef} className="workspace-menu" role="dialog" aria-label={t.moreActions} onKeyDown={handleMenuKeyDown}>
+                <div className="workspace-menu-label">{t.menuFilesSection}</div>
+                <ArcButton type="button" variant="ghost" className="workspace-menu-item"
+                  disabled={busy}
+                  onClick={() => { setMenuOpen(false); setFileForm({ rename: null, value: "" }); }}>
+                  <span>{t.newFile}</span>
+                </ArcButton>
+                <ArcButton type="button" variant="ghost" className="workspace-menu-item"
+                  disabled={!active || active.file.kind === "missing" || !!active.unavailable || busy}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    if (path) setFileForm({ rename: path, value: path });
+                  }}>
+                  <span>{t.rename}</span>
+                </ArcButton>
+                <ArcButton type="button" variant="ghost" className="workspace-menu-item"
+                  disabled={text === null || busy}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    if (pickingComparison || comparing) setComparison(null);
+                    else if (path) {
+                      setComparison({ left: path, right: null });
+                      setTreeOpen(true);
+                    }
+                  }}>
+                  <span>{pickingComparison || comparing ? t.endCompare : t.compare}</span>
+                </ArcButton>
+                <ArcButton type="button" variant="ghost" className="workspace-menu-item"
+                  disabled={busy}
+                  onClick={() => { setMenuOpen(false); setStarterCompareOpen(true); }}>
+                  <span>{messages.comparison.starterTrigger}</span>
+                </ArcButton>
+
+                <div className="workspace-menu-sep" role="separator" />
+                <div className="workspace-menu-label">{t.menuIdeSection}</div>
+                <div className="workspace-ide">
+                  <select aria-label={t.chooseIde} value={ide} onChange={(event) => {
+                    const nextIde = event.target.value as ExternalIde;
+                    setIde(nextIde);
+                    savePreferredIde(nextIde);
+                  }}>
+                    {Object.entries(IDES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                  </select>
+                  <ArcButton type="button" className="btn btn--secondary btn--xs"
+                    disabled={busy || active?.file.kind === "missing" || !!active?.unavailable}
+                    onClick={() => { setMenuOpen(false); void session.openIde(path ?? "", ide); }}>
+                    {t.openIde}
+                  </ArcButton>
+                </div>
+
+                {hasWorkspaceSection && (
+                  <>
+                    <div className="workspace-menu-sep" role="separator" />
+                    <div className="workspace-menu-label">{t.menuWorkspaceSection}</div>
+                    {!workspaceActionLabel && (
+                      <ArcButton type="button" variant="ghost" className="workspace-menu-item"
+                        disabled={busy}
+                        onClick={() => { setMenuOpen(false); onChangeWorkspace(); }}>
+                        <span>{t.change}</span>
+                      </ArcButton>
+                    )}
+                    {onRevokeTrust && (
+                      <ArcButton type="button" variant="ghost"
+                        className="workspace-menu-item workspace-menu-item--danger"
+                        disabled={busy}
+                        onClick={() => { setMenuOpen(false); onRevokeTrust(); }}>
+                        <span>{t.revokeTrust}</span>
+                      </ArcButton>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-        <button type="button" className="btn btn--secondary btn--xs" aria-keyshortcuts="Meta+S Control+S"
-          disabled={!dirty || busy} onClick={() => void session.save()}>{t.save}</button>
       </div>
 
       {fileForm && (
@@ -154,8 +309,8 @@ export function WorkspaceEditor({
         }}>
           <input aria-label={t.filePath} placeholder={t.filePath} className="mono" required value={fileForm.value}
             onChange={(event) => setFileForm({ ...fileForm, value: event.target.value })} />
-          <button className="btn btn--primary btn--xs" disabled={busy} type="submit">{fileForm.rename ? t.rename : t.newFile}</button>
-          <button className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => setFileForm(null)}>{t.cancel}</button>
+          <ArcButton className="btn btn--primary btn--xs" disabled={busy} type="submit">{fileForm.rename ? t.rename : t.newFile}</ArcButton>
+          <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => setFileForm(null)}>{t.cancel}</ArcButton>
         </form>
       )}
 
@@ -167,8 +322,8 @@ export function WorkspaceEditor({
             <strong>{conflicted.conflict.kind === "missing" ? t.deletedOnDisk : t.changedOnDisk}</strong>
             <span className="mono">{conflicted.file.path}</span>
           </div>
-          <button type="button" className="btn btn--secondary btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, true)}>{t.loadDisk}</button>
-          <button type="button" className="btn btn--ghost btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, false)}>{t.keepDraft}</button>
+          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, true)}>{t.loadDisk}</ArcButton>
+          <ArcButton type="button" className="btn btn--ghost btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, false)}>{t.keepDraft}</ArcButton>
         </div>
       )}
 
@@ -183,15 +338,15 @@ export function WorkspaceEditor({
                 const selected = filePath === path;
                 return (
                   <div className="workspace-tab" key={filePath} role="presentation" data-active={selected}>
-                    <button type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
+                    <ArcButton type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
                       className="mono" title={filePath} onClick={() => selectTab(tab)}
                       onKeyDown={(event) => handleTabKey(event, index)}>
                       <span>{filePath.slice(filePath.lastIndexOf("/") + 1)}</span>
                       {tab.draft !== null && <span className="workspace-draft" role="img" aria-label={t.unsaved} title={t.unsaved} />}
-                    </button>
-                    <button className="btn btn--ghost btn--icon btn--xs" type="button" disabled={busy}
+                    </ArcButton>
+                    <ArcButton className="btn btn--ghost btn--icon btn--xs" type="button" disabled={busy}
                       aria-label={interpolate(t.closeTab, { path: filePath })}
-                      onClick={() => tab.draft !== null ? setClosingFile(filePath) : closeTab(filePath)}><CloseIcon size={12} /></button>
+                      onClick={() => tab.draft !== null ? setClosingFile(filePath) : closeTab(filePath)}><CloseIcon size={12} /></ArcButton>
                   </div>
                 );
               })}
@@ -231,25 +386,38 @@ export function WorkspaceEditor({
                   {active.file.kind !== "missing" && <span className="mono">{interpolate(t.bytes, { size: active.file.sizeBytes })}</span>}
                 </>
               ) : (
-                <button type="button" className="btn btn--secondary btn--sm" onClick={() => setTreeOpen(true)}>{t.openFile}</button>
+                <ArcButton type="button" className="btn btn--secondary btn--sm" onClick={() => setTreeOpen(true)}>{t.openFile}</ArcButton>
               )}
             </div>
           )}
           {active && <div className="workspace-status" role="status">
             <span className="mono workspace-status-path" title={active.file.path}>{active.file.path}</span>
-            {editorText(active) !== null && <span className="workspace-status-message">{dirty ? t.unsaved : t.saved}</span>}
+            {editorText(active) !== null && <span className="workspace-status-message">{active.draft !== null ? t.unsaved : t.saved}</span>}
           </div>}
         </div>
       </div>
 
+      {starterCompareOpen && (
+        <WorkspaceComparisonDialog
+          session={session}
+          settings={settings}
+          messages={messages}
+          activePath={path}
+          close={() => {
+            setStarterCompareOpen(false);
+            menuTriggerRef.current?.focus();
+          }}
+        />
+      )}
+
       {closingFile && (
         <WorkspaceDialog title={t.closeTitle} detail={<span className="mono">{closingFile}</span>} cancel={t.cancel} busy={busy}
           onCancel={() => setClosingFile(null)}>
-          <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => closeTab(closingFile)}>{t.discard}</button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={async () => {
+          <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => closeTab(closingFile)}>{t.discard}</ArcButton>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={async () => {
             if (await session.save(closingFile)) closeTab(closingFile);
             else setClosingFile(null);
-          }}>{t.saveAndClose}</button>
+          }}>{t.saveAndClose}</ArcButton>
         </WorkspaceDialog>
       )}
     </div>

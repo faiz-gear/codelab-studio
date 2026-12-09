@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 export function WorkspaceDialog({
@@ -38,6 +39,9 @@ export function WorkspaceDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
+      onClick={(event) => {
+        if (!busy && event.target === event.currentTarget) onCancel();
+      }}
     >
       <div className="modal-head">
         <div className="modal-title-group">
@@ -47,7 +51,7 @@ export function WorkspaceDialog({
       </div>
       {body}
       <div className="modal-foot">
-        <button ref={cancelButton} className="btn btn--secondary btn--sm" type="button" disabled={busy} onClick={onCancel}>{cancel}</button>
+        <ArcButton ref={cancelButton} className="btn btn--secondary btn--sm" type="button" disabled={busy} onClick={onCancel}>{cancel}</ArcButton>
         {children}
       </div>
     </dialog>

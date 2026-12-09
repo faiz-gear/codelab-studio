@@ -1,11 +1,17 @@
+import { ArcButton } from "./arc/ArcButton";
 import { useEffect, useId, useRef, useState } from "react";
+import type { CourseLanguage } from "../core/contracts";
 import { interpolate } from "../i18n";
 import { RuntimePanel, type RuntimePanelProps } from "./RuntimePanel";
 
 export function PreflightPopover({
+  activeLanguage = null,
   onOpenSettings,
   ...panel
-}: RuntimePanelProps & { onOpenSettings: (trigger: HTMLElement) => void }) {
+}: RuntimePanelProps & {
+  activeLanguage?: CourseLanguage | null;
+  onOpenSettings: (trigger: HTMLElement) => void;
+}) {
   const { report, messages } = panel;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
@@ -36,6 +42,11 @@ export function PreflightPopover({
   const ready =
     report?.languages.filter((row) => row.status === "ok").length ?? 0;
   const installing = report?.installingCount ?? 0;
+  const activeRow =
+    activeLanguage && report?.checked
+      ? report.languages.find((row) => row.language === activeLanguage)
+      : undefined;
+
   const status = installing
     ? interpolate(messages.runtime.installingCount, { count: installing })
     : report?.checked && total > 0
@@ -45,9 +56,13 @@ export function PreflightPopover({
     ? "warn"
     : !status
       ? "muted"
-      : ready === total
-        ? "ok"
-        : "warn";
+      : activeRow
+        ? activeRow.status === "ok"
+          ? "ok"
+          : "warn"
+        : ready === total
+          ? "ok"
+          : "warn";
 
   return (
     <div
@@ -61,10 +76,10 @@ export function PreflightPopover({
         }
       }}
     >
-      <button
+      <ArcButton
         ref={trigger}
         type="button"
-        className="btn btn--ghost btn--sm btn--pill"
+        className="btn btn--ghost btn--sm btn--pill topbar-preflight-button"
         title={messages.topbar.envStatusTooltip}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -72,9 +87,11 @@ export function PreflightPopover({
         onClick={() => setOpen(!open)}
       >
         <span className={`dot dot--${tone}`} aria-hidden="true" />
-        <span>{messages.topbar.envStatusLabel}</span>
+        <span className="topbar-preflight-label">
+          {messages.topbar.envStatusLabel}
+        </span>
         {status && <span className="mono preflight-count">{status}</span>}
-      </button>
+      </ArcButton>
       {open && (
         <section
           id={id}
@@ -86,7 +103,7 @@ export function PreflightPopover({
             <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>
               {messages.topbar.envStatusLabel}
             </h2>
-            <button
+            <ArcButton
               type="button"
               className="btn btn--ghost btn--xs"
               onClick={() => {
@@ -95,7 +112,7 @@ export function PreflightPopover({
               }}
             >
               {messages.runtime.manage}
-            </button>
+            </ArcButton>
           </header>
           <RuntimePanel {...panel} />
         </section>

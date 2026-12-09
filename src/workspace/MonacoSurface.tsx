@@ -15,17 +15,68 @@ import { editorText, type EditorTab } from "./editorSession";
 
 globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
+// Calibrated hex equivalents of src/styles/tokens.css (--syn-* and achromatic surfaces)
 monaco.editor.defineTheme("arc-light", {
   base: "vs",
   inherit: true,
-  rules: [],
-  colors: { "editor.background": "#FFFFFF", "editor.lineHighlightBackground": "#F7F7F7" },
+  rules: [
+    { token: "comment", foreground: "6f6f6f", fontStyle: "italic" },
+    { token: "keyword", foreground: "ae2749" },
+    { token: "keyword.control", foreground: "ae2749" },
+    { token: "storage", foreground: "ae2749" },
+    { token: "string", foreground: "006a45" },
+    { token: "string.escape", foreground: "624ab3" },
+    { token: "number", foreground: "00669e" },
+    { token: "constant", foreground: "00669e" },
+    { token: "type", foreground: "944e00" },
+    { token: "type.identifier", foreground: "944e00" },
+    { token: "entity.name.type", foreground: "944e00" },
+    { token: "identifier.function", foreground: "624ab3" },
+    { token: "entity.name.function", foreground: "624ab3" },
+    { token: "delimiter", foreground: "383838" },
+    { token: "operator", foreground: "383838" },
+  ],
+  colors: {
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#0B0B0B",
+    "editor.lineHighlightBackground": "#F8F8F8",
+    "editorLineNumber.foreground": "#696969",
+    "editorLineNumber.activeForeground": "#0B0B0B",
+    "editorCursor.foreground": "#0B0B0B",
+    "editor.selectionBackground": "#E6E6E6",
+    "editorGutter.background": "#FFFFFF",
+  },
 });
 monaco.editor.defineTheme("arc-dark", {
   base: "vs-dark",
   inherit: true,
-  rules: [],
-  colors: { "editor.background": "#141414", "editor.lineHighlightBackground": "#222222" },
+  rules: [
+    { token: "comment", foreground: "8c8c8c", fontStyle: "italic" },
+    { token: "keyword", foreground: "f68390" },
+    { token: "keyword.control", foreground: "f68390" },
+    { token: "storage", foreground: "f68390" },
+    { token: "string", foreground: "77d4a8" },
+    { token: "string.escape", foreground: "b6aaff" },
+    { token: "number", foreground: "7bc8f6" },
+    { token: "constant", foreground: "7bc8f6" },
+    { token: "type", foreground: "f4bc74" },
+    { token: "type.identifier", foreground: "f4bc74" },
+    { token: "entity.name.type", foreground: "f4bc74" },
+    { token: "identifier.function", foreground: "b6aaff" },
+    { token: "entity.name.function", foreground: "b6aaff" },
+    { token: "delimiter", foreground: "c4c4c4" },
+    { token: "operator", foreground: "c4c4c4" },
+  ],
+  colors: {
+    "editor.background": "#191919",
+    "editor.foreground": "#F2F2F2",
+    "editor.lineHighlightBackground": "#202020",
+    "editorLineNumber.foreground": "#929292",
+    "editorLineNumber.activeForeground": "#F2F2F2",
+    "editorCursor.foreground": "#F2F2F2",
+    "editor.selectionBackground": "#333333",
+    "editorGutter.background": "#191919",
+  },
 });
 
 const editorOptions = {
@@ -111,7 +162,14 @@ export function MonacoTextSurface({ tabs, path, label, settings, readOnly, onEdi
         items.set(key, entry);
       } else if (text !== item.value) {
         item.value = text;
-        item.model.setValue(text);
+        // Preserve the undo stack across Reference Solution apply, Starter restore, and disk reloads.
+        item.model.pushStackElement();
+        item.model.pushEditOperations(
+          [],
+          [{ range: item.model.getFullModelRange(), text }],
+          () => null
+        );
+        item.model.pushStackElement();
       }
     }
 

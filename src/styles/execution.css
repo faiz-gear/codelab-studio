@@ -42,7 +42,7 @@
   align-items: center;
   gap: 6px;
   padding-inline-start: 4px;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .terminal-tabs {
@@ -62,7 +62,7 @@
   padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
-  color: var(--muted);
+  color: var(--text-muted);
   background: transparent;
   font: inherit;
   cursor: pointer;
@@ -99,8 +99,8 @@
 
 .terminal-exit {
   padding: 2px 8px;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
 }
 
 .terminal-pulse {
@@ -121,16 +121,27 @@
 
 .terminal-recovery {
   color: var(--warning);
-  background: color-mix(in oklch, var(--warning) 8%, var(--surface));
+  background: color-mix(in oklab, var(--warning) var(--badge-tint), var(--surface));
 }
 
 .execution-danger-dialog {
   border-color: var(--danger);
 }
 
-.execution-danger-dialog h2,
-.btn.execution-danger-button {
+.execution-danger-dialog h2 {
   color: var(--danger);
+}
+
+.arc-action-button.execution-danger-button {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
+.arc-action-button.execution-danger-button:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  opacity: 0.9;
 }
 
 .terminal-command-preview {
@@ -170,9 +181,8 @@
   outline-offset: -2px;
 }
 
-.cwd-pill--editable:focus-visible,
-.terminal-tab:focus-visible,
 .terminal-cwd-field input:focus-visible {
   outline: none;
-  box-shadow: var(--focus-outline);
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
 }

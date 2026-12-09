@@ -53,18 +53,86 @@
 
 .runtime-settings::backdrop {
   background: var(--overlay-scrim);
+  backdrop-filter: blur(8px);
 }
 
 .runtime-settings-tabs {
-  padding: 12px 20px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.runtime-settings-tabs [aria-selected="true"] {
-  background: var(--surface-muted);
+.arc-action-button.runtime-settings-tab {
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--text-muted);
+}
+
+.arc-action-button.runtime-settings-tab[aria-selected="true"] {
+  color: var(--foreground);
+  border-bottom-color: var(--foreground);
+  background: transparent;
 }
 
 .runtime-settings .modal-body {
   min-height: 0;
+}
+
+.settings-general {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-shortcuts {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.settings-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+}
+
+.settings-shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-shortcut-row dt {
+  color: var(--text-secondary);
+}
+
+.settings-shortcut-row dd {
+  margin: 0;
+}
+
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: var(--text-2xs);
 }
 
 .runtime-panel {

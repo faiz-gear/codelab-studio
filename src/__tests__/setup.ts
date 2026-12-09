@@ -1,5 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 
+if (typeof globalThis.PointerEvent === "undefined") {
+  Object.defineProperty(globalThis, "PointerEvent", {
+    configurable: true,
+    value: MouseEvent,
+  });
+}
+
 if (
   typeof window !== "undefined" &&
   typeof window.localStorage?.clear !== "function"

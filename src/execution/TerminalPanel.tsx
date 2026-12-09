@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useEffect, useId, useState, type KeyboardEvent } from "react";
 
 import { CloseIcon, TerminalIcon } from "../components/Icons";
@@ -88,28 +89,28 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
         {active ? (
           <div className="terminal-tabs" role="tablist" aria-label={t.terminals}>
             {state.terminals.map((item, index) => (
-              <button key={item.id} className="terminal-tab" type="button" role="tab"
+              <ArcButton key={item.id} className="terminal-tab" type="button" role="tab"
                 id={`${panelId}-tab-${item.id}`} aria-controls={panelId} aria-selected={item.id === active.id}
                 tabIndex={item.id === active.id ? 0 : -1} title={item.cwd}
                 onKeyDown={(event) => handleTabKey(event, index)}
                 onClick={() => workbench.select(item.id)}>
                 {item.mode === "daemon" && item.running && <span className="terminal-pulse" role="img" aria-label={t.running} />}
                 {terminalName(item)}
-              </button>
+              </ArcButton>
             ))}
           </div>
         ) : <span className="terminal-panel-title"><TerminalIcon size={14} />{t.terminal}</span>}
-        <button className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => void workbench.open().catch(onError)}>
+        <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => void workbench.open().catch(onError)}>
           <span aria-hidden="true">+</span> {t.newTerminal}
-        </button>
+        </ArcButton>
         {active && <>
-          <button className="btn btn--ghost btn--xs" type="button" onClick={() => setClearCount((count) => count + 1)}>{t.clear}</button>
-          <button className="btn btn--ghost btn--xs" type="button" aria-pressed={maximized}
-            onClick={() => setMaximized((value) => !value)}>{maximized ? t.restore : t.maximize}</button>
-          <button className="btn btn--ghost btn--xs" type="button" disabled={busy} aria-label={t.close} title={t.close}
+          <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={() => setClearCount((count) => count + 1)}>{t.clear}</ArcButton>
+          <ArcButton className="btn btn--ghost btn--xs" type="button" aria-pressed={maximized}
+            onClick={() => setMaximized((value) => !value)}>{maximized ? t.restore : t.maximize}</ArcButton>
+          <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} aria-label={t.close} title={t.close}
             onClick={() => void workbench.updateTerminal({ type: "closeTerminal", payload: workbench.target(active.id) }).catch(onError)}>
             <CloseIcon size={14} />
-          </button>
+          </ArcButton>
         </>}
       </div>
       {active && (
@@ -118,20 +119,20 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
             <span>{t.daemon}</span>
             {active.port !== null && <span className="mono">{interpolate(t.port, { port: active.port })}</span>}
             <time className="mono" dateTime={active.startedAt} title={active.startedAt}>{new Date(active.startedAt).toLocaleTimeString(settings.locale)}</time>
-            <button className="btn btn--ghost btn--xs" type="button" disabled={busy || !active.running} onClick={() =>
+            <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy || !active.running} onClick={() =>
               void workbench.updateTerminal({ type: "stopTerminal", payload: workbench.target(active.id) }).catch(onError)
-            }>{t.stop}</button>
-            {active.commandId && <button className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => {
+            }>{t.stop}</ArcButton>
+            {active.commandId && <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => {
               if (active.commandId) void workbench.run({ commandId: active.commandId, restartTerminalId: active.id }).catch(onError);
-            }}>{t.restart}</button>}
+            }}>{t.restart}</ArcButton>}
           </div>}
           {conflicted && (
             <div className="terminal-recovery" role="region" aria-label={t.portConflict}>
               <span>{t.portConflict}</span>
               {service && service.id !== active.id && (
-                <button className="btn btn--secondary btn--xs" type="button" onClick={() => workbench.select(service.id)}>{t.showService}</button>
+                <ArcButton className="btn btn--secondary btn--xs" type="button" onClick={() => workbench.select(service.id)}>{t.showService}</ArcButton>
               )}
-              <button className="btn btn--ghost btn--xs" type="button" onClick={() => void askAI()}>{t.askAI}</button>
+              <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={() => void askAI()}>{t.askAI}</ArcButton>
             </div>
           )}
           {canRender && <Suspense fallback={null}>
@@ -144,9 +145,9 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
       {errorContext !== null && (
         <WorkspaceDialog title={t.askAI} detail={<>{t.tutorUnavailable}{errorContext && <pre className="terminal-command-preview mono">{errorContext}</pre>}</>}
           cancel={messages.workspace.cancel} onCancel={() => setErrorContext(null)}>
-          {errorContext && <button type="button" className="btn btn--secondary btn--sm" onClick={() => {
+          {errorContext && <ArcButton type="button" className="btn btn--secondary btn--sm" onClick={() => {
             if (navigator.clipboard) void navigator.clipboard.writeText(errorContext).catch(onError);
-          }}>{t.copyErrors}</button>}
+          }}>{t.copyErrors}</ArcButton>}
         </WorkspaceDialog>
       )}
     </section>

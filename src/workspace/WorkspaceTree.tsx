@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { useEffect, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, FileCodeIcon, FolderIcon } from "../components/Icons";
 import type { Locale, WorkspaceEntry } from "../core/contracts";
@@ -47,7 +48,7 @@ function Branch({ path, ...props }: TreeProps & { path: string }) {
         <Directory key={entry.path} {...props} entry={entry} />
       ) : (
         <li key={entry.path}>
-          <button
+          <ArcButton
             className="workspace-tree-row mono"
             type="button"
             title={entry.path}
@@ -56,7 +57,7 @@ function Branch({ path, ...props }: TreeProps & { path: string }) {
           >
             <FileCodeIcon size={14} />
             <span>{entry.name}</span>
-          </button>
+          </ArcButton>
         </li>
       ))}
     </ul>
@@ -67,7 +68,7 @@ function Directory({ entry, ...props }: TreeProps & { entry: WorkspaceEntry }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <li>
-      <button
+      <ArcButton
         className="workspace-tree-row mono"
         type="button"
         title={entry.path}
@@ -77,7 +78,7 @@ function Directory({ entry, ...props }: TreeProps & { entry: WorkspaceEntry }) {
         {expanded ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
         <FolderIcon size={14} />
         <span>{entry.name}</span>
-      </button>
+      </ArcButton>
       {expanded && <Branch {...props} path={entry.path} />}
     </li>
   );

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { ArcButton } from "./arc/ArcButton";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import {
   courseSourceKey,
   type CourseSummary,
@@ -57,6 +58,8 @@ export function TopBar({
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const courseTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -70,7 +73,9 @@ export function TopBar({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setMenuOpen(false);
+        courseTriggerRef.current?.focus();
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -81,6 +86,49 @@ export function TopBar({
     };
   }, [menuOpen]);
 
+  function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!menuOpen) {
+        setMenuOpen(true);
+        window.requestAnimationFrame(() => {
+          const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
+          if (!items || items.length === 0) return;
+          const target = event.key === "ArrowUp" ? items[items.length - 1] : items[0];
+          target?.focus();
+        });
+      }
+    }
+  }
+
+  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
+      return;
+    }
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : event.key === "ArrowDown"
+            ? (index + 1) % items.length
+            : index <= 0
+              ? items.length - 1
+              : index - 1;
+    items[next]?.focus();
+  }
+
   const activeSourceKey = activeCourse && courseSourceKey(activeCourse.source);
   const builtinTitle = activeCourse?.isBuiltin
     ? messages.welcome.courseTexts[activeCourse.courseId]?.title
@@ -89,7 +137,7 @@ export function TopBar({
 
   return (
     <header className="topbar">
-      <button
+      <ArcButton
         type="button"
         className="brand"
         title={messages.topbar.homeTooltip}
@@ -99,16 +147,18 @@ export function TopBar({
           <BrandMarkIcon />
         </span>
         <span>{messages.brandTitle}</span>
-      </button>
+      </ArcButton>
 
       <div ref={dropdownRef} className="course-dd">
-        <button
+        <ArcButton
+          ref={courseTriggerRef}
           type="button"
           className="course-trigger"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label={messages.topbar.courseMenuLabel}
           onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={handleTriggerKeyDown}
         >
           {activeCourse?.language ? (
             <span className="lang-tag" data-lang={activeCourse.language}>
@@ -117,13 +167,15 @@ export function TopBar({
           ) : null}
           <span className="course-trigger-title">{activeTitle}</span>
           <ChevronDownIcon size={13} />
-        </button>
+        </ArcButton>
 
         {menuOpen ? (
           <div
+            ref={menuRef}
             className="dd-menu"
             role="menu"
             aria-label={messages.topbar.courseMenuLabel}
+            onKeyDown={handleMenuKeyDown}
           >
             {builtinCourses.length > 0 ? (
               <div className="dd-group">
@@ -136,7 +188,7 @@ export function TopBar({
                     course.title;
                   const isActive = activeSourceKey === courseSourceKey(course.source);
                   return (
-                    <button
+                    <ArcButton
                       key={course.courseId}
                       type="button"
                       role="menuitem"
@@ -155,7 +207,7 @@ export function TopBar({
                       <span className="mono muted dd-item-meta">
                         {course.totalExercises}
                       </span>
-                    </button>
+                    </ArcButton>
                   );
                 })}
               </div>
@@ -169,7 +221,7 @@ export function TopBar({
                 {importedCourses.map((course) => {
                   const isActive = activeSourceKey === courseSourceKey(course.source);
                   return (
-                    <button
+                    <ArcButton
                       key={courseSourceKey(course.source)}
                       type="button"
                       role="menuitem"
@@ -188,7 +240,7 @@ export function TopBar({
                       <span className="mono muted dd-item-meta">
                         {course.totalChapters}
                       </span>
-                    </button>
+                    </ArcButton>
                   );
                 })}
               </div>
@@ -196,7 +248,7 @@ export function TopBar({
 
             <div className="dd-sep" role="separator" />
 
-            <button
+            <ArcButton
               type="button"
               role="menuitem"
               className="dd-item"
@@ -209,10 +261,10 @@ export function TopBar({
               <span className="dd-item-title">
                 {messages.topbar.importLocalAction}
               </span>
-            </button>
+            </ArcButton>
 
             {activeCourse ? (
-              <button
+              <ArcButton
                 type="button"
                 role="menuitem"
                 className="dd-item"
@@ -225,7 +277,7 @@ export function TopBar({
                 <span className="dd-item-title">
                   {messages.topbar.backToHomeAction}
                 </span>
-              </button>
+              </ArcButton>
             ) : null}
           </div>
         ) : null}
@@ -243,9 +295,9 @@ export function TopBar({
 
       <div className="top-right">
         {activeCourse ? (
-          <button
+          <ArcButton
             type="button"
-            className="btn btn--ghost btn--sm btn--pill"
+            className="btn btn--ghost btn--sm btn--pill topbar-focus-button"
             aria-label={messages.topbar.focusModeLabel}
             aria-pressed={focusMode}
             title={messages.topbar.focusModeTooltip}
@@ -256,26 +308,30 @@ export function TopBar({
             ) : (
               <PanelLeftCloseIcon size={14} />
             )}
-            <span>{messages.topbar.focusModeLabel}</span>
-          </button>
+            <span className="topbar-action-label">{messages.topbar.focusModeLabel}</span>
+          </ArcButton>
         ) : null}
 
-        <PreflightPopover {...runtimePanel} onOpenSettings={onOpenRuntimeSettings} />
+        <PreflightPopover
+          {...runtimePanel}
+          activeLanguage={activeCourse?.language ?? null}
+          onOpenSettings={onOpenRuntimeSettings}
+        />
 
-        <button
+        <ArcButton
           ref={appearanceTriggerRef}
           type="button"
-          className="btn btn--ghost btn--sm btn--pill"
+          className="btn btn--ghost btn--sm btn--pill topbar-appearance-button"
           title={messages.topbar.appearanceTooltip}
           aria-expanded={appearanceOpen}
           aria-haspopup="dialog"
           onClick={onOpenAppearance}
         >
           <SlidersIcon />
-          <span>{messages.topbar.appearance}</span>
-        </button>
+          <span className="topbar-action-label">{messages.topbar.appearance}</span>
+        </ArcButton>
 
-        <button
+        <ArcButton
           type="button"
           className="btn btn--ghost btn--icon btn--sm btn--pill"
           aria-label={messages.topbar.settingsLabel}
@@ -285,7 +341,7 @@ export function TopBar({
           onClick={(event) => onOpenRuntimeSettings(event.currentTarget)}
         >
           <SettingsIcon />
-        </button>
+        </ArcButton>
       </div>
     </header>
   );

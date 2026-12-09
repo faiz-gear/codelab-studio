@@ -84,19 +84,20 @@ it("opens Git in preview, grants trust by URL, and refreshes in the same Workspa
   await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
   await user.click(screen.getByRole("button", { name: "Git repository" }));
   await user.type(screen.getByLabelText("Git repository URL"), repo);
-  await user.click(screen.getByRole("button", { name: "Open Read-Only Manual" }));
+  await user.click(screen.getByRole("button", { name: "Fetch Git Course Pack" }));
   expect(await screen.findByRole("heading", { name: "Original exercise" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Choose Workspace" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Trust this Course" }));
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Trust this Course" }));
   expect(client.commandLog).toContainEqual({ type: "grantTrust", payload: { sourceKind: "gitRepo", source: repo } });
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
-  expect(await screen.findByRole("button", { name: "Change Workspace" })).toBeVisible();
+  expect(await screen.findByText("/learner")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Workspace & file actions" })).toBeVisible();
 
   client.registerLocalCourse(repo, pack(source, "Upstream exercise"));
   await user.click(screen.getByRole("button", { name: "Pull upstream updates" }));
   expect(await screen.findByRole("heading", { name: "Upstream exercise" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Change Workspace" })).toBeVisible();
+  expect(screen.getByText("/learner")).toBeVisible();
 });
 
 it("prompts before trying an existing Course Pack and retries only after trust is granted", async () => {
@@ -105,8 +106,9 @@ it("prompts before trying an existing Course Pack and retries only after trust i
   render(<App client={client} />);
   await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
   await user.click(screen.getByRole("button", { name: "Author Course Pack" }));
-  await user.click(screen.getByRole("button", { name: "Browse folder" }));
   await user.click(screen.getByRole("button", { name: "Open existing draft" }));
+  await user.click(screen.getByRole("button", { name: "Browse folder" }));
+  await user.click(screen.getByRole("button", { name: "Open draft" }));
   const start = await screen.findByRole("button", { name: "Start trial" });
   await waitFor(() => expect(start).toBeEnabled());
   await user.click(start);

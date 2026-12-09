@@ -1,3 +1,4 @@
+import { ArcButton } from "./components/arc/ArcButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   closeActiveCourse,
@@ -47,15 +48,20 @@ import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
 import { formatDomainError, getMessages, interpolate } from "./i18n";
 import {
   applySettingsToDocument,
-  buildThemeConfigSnippet,
   readCachedSettings,
 } from "./theme/applyTheme";
+import {
+  computeCompletedSelfCheckChapterIds,
+  loadSelfCheckProgressIndex,
+  loadSelfCheckState,
+  toggleSelfCheckEntry,
+  type SelfCheckProgressIndex,
+  type SelfCheckState,
+} from "./components/selfCheckStore";
 
 export interface AppProps {
   client: CoreClient;
 }
-
-const TOAST_TTL_MS = 3800;
 
 function pickInitialChapterId(course: LoadedCourse): string {
   const firstExercise = course.chapters.find((ch) => ch.kind === "exercise");
@@ -104,6 +110,10 @@ export function App({ client }: AppProps) {
   const [importSubmitting, setImportSubmitting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [selfCheckState, setSelfCheckState] = useState<SelfCheckState>(() => loadSelfCheckState());
+  const [selfCheckProgress, setSelfCheckProgress] = useState<SelfCheckProgressIndex>(() =>
+    loadSelfCheckProgressIndex()
+  );
 
   const appearanceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const runtimeSettingsTrigger = useRef<HTMLElement | null>(null);
@@ -115,13 +125,37 @@ export function App({ client }: AppProps) {
     localeRef.current = settings.locale;
   }, [settings.locale]);
 
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   const pushToast = useCallback((text: string, tone: ToastTone = "info") => {
     const id = nextToastId.current++;
     setToasts((prev) => [...prev.slice(-1), { id, tone, text }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, TOAST_TTL_MS);
   }, []);
+
+  const handleToggleSelfCheck = useCallback(
+    (
+      course: LoadedCourse,
+      workspaceRoot: string | null,
+      chapterId: string,
+      checkId: string
+    ) => {
+      setSelfCheckState((currentState) => {
+        const { nextState, nextProgress } = toggleSelfCheckEntry(
+          currentState,
+          loadSelfCheckProgressIndex(),
+          course,
+          workspaceRoot,
+          chapterId,
+          checkId
+        );
+        setSelfCheckProgress(nextProgress);
+        return nextState;
+      });
+    },
+    []
+  );
 
   const handleExecutionError = useCallback((error: unknown) => {
     pushToast(formatDomainError(domainError(error), localeRef.current), "err");
@@ -306,30 +340,6 @@ export function App({ client }: AppProps) {
     },
     [client, pushToast]
   );
-
-  const handleCopyThemeConfig = useCallback(async () => {
-    const snippet = buildThemeConfigSnippet(settings);
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("clipboard unavailable");
-      }
-      await navigator.clipboard.writeText(snippet);
-      pushToast(
-        interpolate(messages.appearance.copiedToast, {
-          theme: settings.theme,
-          accent: settings.accent,
-        }),
-        "ok"
-      );
-    } catch {
-      pushToast(messages.appearance.copyFailedToast, "warn");
-    }
-  }, [
-    messages.appearance.copiedToast,
-    messages.appearance.copyFailedToast,
-    pushToast,
-    settings,
-  ]);
 
   const navigation = useWorkspaceNavigation(workspace ?? (authoring ? draftGuard : null), (error) => {
     pushToast(formatDomainError(domainError(error), localeRef.current), "err");
@@ -557,6 +567,26 @@ export function App({ client }: AppProps) {
     [messages.welcome.placeholderNotice, pushToast]
   );
 
+  const displayedCourse = authoring ? draft.preview.course : activeCourse;
+  const activeWorkspaceRoot = workspace?.workspace.root ?? null;
+  const recentCompleted = activeWorkspaceRoot
+    ? (recents.find((item) => item.workspacePath === activeWorkspaceRoot)?.completedExercises ?? 0)
+    : 0;
+  const localSelfCheckCompleted =
+    displayedCourse && !authoring
+      ? computeCompletedSelfCheckChapterIds(
+          displayedCourse,
+          activeWorkspaceRoot,
+          selfCheckState
+        ).length
+      : 0;
+  const completedExercises = displayedCourse
+    ? Math.min(
+        displayedCourse.totalExercises,
+        Math.max(recentCompleted, localSelfCheckCompleted)
+      )
+    : 0;
+
   return (
     <div className="app-shell">
       <a href="#mainView" className="skip-link">
@@ -567,8 +597,8 @@ export function App({ client }: AppProps) {
         messages={messages}
         builtinCourses={builtinCourses}
         importedCourses={importedCourses}
-        activeCourse={authoring ? draft.preview.course : activeCourse}
-        completedExercises={workspace ? recents.find((item) => item.workspacePath === workspace.workspace.root)?.completedExercises : undefined}
+        activeCourse={displayedCourse}
+        completedExercises={completedExercises}
         focusMode={focusMode}
         appearanceOpen={appearanceOpen}
         appearanceTriggerRef={appearanceTriggerRef}
@@ -609,6 +639,8 @@ export function App({ client }: AppProps) {
             pendingReload={pendingReload}
             reloading={reloadingCourse}
             messages={messages}
+            selfCheckState={selfCheckState}
+            onToggleSelfCheck={handleToggleSelfCheck}
             onSelectChapter={setActiveChapterId}
             onToggleFocusMode={() => setFocusMode((prev) => !prev)}
             onReloadCourse={() => void handleReloadCourse()}
@@ -620,7 +652,9 @@ export function App({ client }: AppProps) {
             messages={messages}
             locale={settings.locale}
             builtinCourses={builtinCourses}
+            importedCourses={importedCourses}
             recents={recents}
+            selfCheckProgress={selfCheckProgress}
             onOpenRecentWorkspace={handleOpenRecentWorkspace}
             onOpenBuiltinCourse={(courseId) =>
               void handleOpenCourseRequest(
@@ -628,6 +662,7 @@ export function App({ client }: AppProps) {
                 false
               )
             }
+            onSelectImportedCourse={handleSelectCourseSummary}
             onOpenImportModal={() => showImport("localMarkdown")}
             onOpenAuthorModal={() => showImport("author")}
             onPlaceholderAction={handlePlaceholderAction}
@@ -653,10 +688,10 @@ export function App({ client }: AppProps) {
       {navigation.pending && (
         <WorkspaceDialog title={messages.workspace.switchTitle} cancel={messages.workspace.cancel}
           busy={navigation.switching} onCancel={navigation.cancel}>
-          <button type="button" className="btn btn--secondary btn--sm" disabled={navigation.switching}
-            onClick={() => navigation.decide(false)}>{messages.workspace.discard}</button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={navigation.switching || (!authoring && !activeCourse?.trusted)}
-            onClick={() => navigation.decide(true)}>{messages.workspace.saveAndSwitch}</button>
+          <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={navigation.switching}
+            onClick={() => navigation.decide(false)}>{messages.workspace.discard}</ArcButton>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={navigation.switching || (!authoring && !activeCourse?.trusted)}
+            onClick={() => navigation.decide(true)}>{messages.workspace.saveAndSwitch}</ArcButton>
         </WorkspaceDialog>
       )}
 
@@ -668,8 +703,8 @@ export function App({ client }: AppProps) {
           busy={navigation.switching}
           onCancel={() => { setTrustPrompt(false); setTrialTrustPrompt(null); }}
         >
-          <button type="button" className="btn btn--primary btn--sm" disabled={navigation.switching}
-            onClick={() => trialTrustPrompt ? grantTrialTrust() : setCourseTrust(true)}>{messages.workspace.trust}</button>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={navigation.switching}
+            onClick={() => trialTrustPrompt ? grantTrialTrust() : setCourseTrust(true)}>{messages.workspace.trust}</ArcButton>
         </WorkspaceDialog>
       )}
 
@@ -679,14 +714,22 @@ export function App({ client }: AppProps) {
         messages={messages}
         onClose={handleCloseAppearance}
         onUpdateSettings={(patch) => void handleUpdateSettings(patch)}
-        onCopyThemeConfig={() => void handleCopyThemeConfig()}
       />
 
       {runtimeSettingsOpen && (
-        <RuntimeSettingsDialog {...runtimePanel} onClose={closeRuntimeSettings} />
+        <RuntimeSettingsDialog
+          {...runtimePanel}
+          settings={settings}
+          onUpdateSettings={(patch) => void handleUpdateSettings(patch)}
+          onClose={closeRuntimeSettings}
+        />
       )}
 
-      <ToastStack toasts={toasts} />
+      <ToastStack
+        toasts={toasts}
+        dismissLabel={messages.dismissToast}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 }

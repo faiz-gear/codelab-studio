@@ -75,10 +75,10 @@ it("shows the same global install progress in Settings and Preflight after switc
   });
   render(<App client={client} />);
 
-  const trigger = await screen.findByRole("button", { name: /Preflight/ });
+  const trigger = await screen.findByRole("button", { name: /Runtimes/ });
   await user.click(trigger);
   const popover = () =>
-    within(screen.getByRole("dialog", { name: "Preflight" }));
+    within(screen.getByRole("dialog", { name: "Runtimes" }));
   expect(
     popover().getByText("https://proxy.golang.org,direct"),
   ).toBeInTheDocument();
@@ -182,6 +182,15 @@ it("shows the same global install progress in Settings and Preflight after switc
   expect(
     reopened.getByText("Managed Runtime", { exact: true }),
   ).toBeInTheDocument();
+
+  // Switch to General tab in Settings to change UI language and view shortcuts
+  const generalTab = reopened.getByRole("tab", { name: "General" });
+  await user.click(generalTab);
+  expect(generalTab).toHaveAttribute("aria-selected", "true");
+  expect(reopened.getByText("Keyboard shortcuts")).toBeInTheDocument();
+  await user.click(reopened.getByRole("button", { name: "简体中文" }));
+  expect(document.documentElement.lang).toBe("zh-CN");
+  expect(reopened.getByText("常用快捷键")).toBeInTheDocument();
 });
 
 it("rechecks Preflight and offers a localized retry after installation fails", async () => {

@@ -1,5 +1,7 @@
+import { ArcButton } from "./arc/ArcButton";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  courseSourceKey,
   courseSourceLocation,
   type Chapter,
   type GlobalSettings,
@@ -16,6 +18,7 @@ import { TerminalPanel } from "../execution/TerminalPanel";
 import { CommandBlockCard } from "./CommandBlockCard";
 import {
   BookOpenIcon,
+  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   FileCodeIcon,
@@ -23,7 +26,15 @@ import {
   MenuIcon,
   PanelLeftOpenIcon,
   RefreshIcon,
+  TerminalIcon,
 } from "./Icons";
+import {
+  loadSelfCheckProgressIndex,
+  loadSelfCheckState,
+  selfCheckScope,
+  toggleSelfCheckEntry,
+  type SelfCheckState,
+} from "./selfCheckStore";
 
 import { WorkspaceComparisonTrigger } from "../workspace/WorkspaceComparison";
 import { WorkspaceEditor } from "../workspace/WorkspaceEditor";
@@ -60,6 +71,13 @@ export interface CourseWorkbenchProps {
   onCopyCommand: (commandText: string) => void;
   stage?: ReactNode;
   onReturnToDraft?: () => void;
+  selfCheckState?: SelfCheckState;
+  onToggleSelfCheck?: (
+    course: LoadedCourse,
+    workspaceRoot: string | null,
+    chapterId: string,
+    checkId: string
+  ) => void;
 }
 
 function getFileBasename(filePath: string): string {
@@ -89,11 +107,16 @@ export function CourseWorkbench({
   onCopyCommand,
   stage,
   onReturnToDraft,
+  selfCheckState: externalSelfCheckState,
+  onToggleSelfCheck,
 }: CourseWorkbenchProps) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [manualWidthPx, setManualWidthPx] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [cwdDialog, setCwdDialog] = useState<{ workbench: CommandWorkbench; command: CommandBlock } | null>(null);
+  const [localSelfCheckState, setLocalSelfCheckState] = useState<SelfCheckState>(() => loadSelfCheckState());
+  const selfCheckState = externalSelfCheckState ?? localSelfCheckState;
+  const outlineTriggerRef = useRef<HTMLButtonElement | null>(null);
   const workbench = useMemo(() => client && session && course.trusted ? new CommandWorkbench(client, session) : null,
     [client, course.trusted, session]);
   const execution = useSyncExternalStore(workbench?.subscribe ?? staticSubscribe, workbench?.snapshot ?? staticSnapshot);
@@ -244,9 +267,16 @@ export function CourseWorkbench({
     activeChapter?.presentation === "threeStep" && threeStep !== null;
   const chapterFile = threeStep?.step2EntryFile;
   const referenceTrigger = course.trusted && session && activeChapter ? (
-    <WorkspaceComparisonTrigger key={`${session.workspace.id}:${activeChapter.chapterId}`}
-      session={session} chapterId={activeChapter.chapterId} settings={settings} messages={messages}
-      disabled={switching} />
+    <WorkspaceComparisonTrigger
+      key={`${session.workspace.id}:${activeChapter.chapterId}`}
+      session={session}
+      chapterId={activeChapter.chapterId}
+      settings={settings}
+      messages={messages}
+      disabled={switching}
+      className="btn btn--ghost btn--xs manual-reference-trigger"
+      icon={<FileCodeIcon size={13} />}
+    />
   ) : null;
   const activeReflectionsHtml = isThreeStepMode
     ? threeStep.reflectionsHtml
@@ -281,6 +311,42 @@ export function CourseWorkbench({
     ? getFileBasename(pendingReload.changedPaths[0])
     : course.title;
 
+  const workspaceRoot = session?.workspace.root ?? null;
+  const activeCheckScope = selfCheckScope(
+    courseSourceKey(course.source),
+    workspaceRoot,
+    activeChapter?.chapterId ?? ""
+  );
+  const isSelfCheckDone = (checkId: string) => Boolean(selfCheckState[`${activeCheckScope}:${checkId}`]);
+  const toggleSelfCheck = (checkId: string) => {
+    if (!activeChapter) return;
+    if (onToggleSelfCheck) {
+      onToggleSelfCheck(course, workspaceRoot, activeChapter.chapterId, checkId);
+      return;
+    }
+    setLocalSelfCheckState((current) => {
+      const { nextState } = toggleSelfCheckEntry(
+        current,
+        loadSelfCheckProgressIndex(),
+        course,
+        workspaceRoot,
+        activeChapter.chapterId,
+        checkId
+      );
+      return nextState;
+    });
+  };
+
+  const chapterChecks = threeStep?.step3Checks ?? [];
+  const selfChecks = chapterChecks.filter((check) => check.kind === "selfCheck");
+  const checkedSelfCount = selfChecks.filter((check) => isSelfCheckDone(check.id)).length;
+  const allChecksAreCompletedSelfChecks =
+    chapterChecks.length > 0 &&
+    selfChecks.length === chapterChecks.length &&
+    checkedSelfCount === selfChecks.length;
+  const showZhContentTag =
+    settings.locale === "en-US" && Boolean(activeChapter && /[\u4e00-\u9fff]/.test(activeChapter.title));
+
   const pendingConfirmation = execution.confirmation;
   return (
     <section
@@ -297,7 +363,7 @@ export function CourseWorkbench({
         data-testid="manual-pane"
       >
         <div className="focus-rail">
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--icon btn--sm"
             aria-label={t.focusRailExpand}
@@ -305,14 +371,15 @@ export function CourseWorkbench({
             onClick={onToggleFocusMode}
           >
             <PanelLeftOpenIcon size={16} />
-          </button>
+          </ArcButton>
           <span className="focus-rail-text">
             {activeChapter?.title ?? t.focusRailLabel}
           </span>
         </div>
 
         <div className="manual-head manual-head-full">
-          <button
+          <ArcButton
+            ref={outlineTriggerRef}
             type="button"
             className="btn btn--ghost btn--icon btn--xs"
             aria-label={t.outlineToggle}
@@ -321,7 +388,7 @@ export function CourseWorkbench({
             onClick={() => setOutlineOpen((open) => !open)}
           >
             <MenuIcon size={15} />
-          </button>
+          </ArcButton>
 
           <span
             className={`manual-head-title${
@@ -333,6 +400,7 @@ export function CourseWorkbench({
           >
             {activeChapter?.kind === "exercise" && exerciseOrdinal !== null
               ? interpolate(t.exerciseCounter, {
+                  id: activeChapter.chapterId,
                   current: exerciseOrdinal,
                   total: course.totalExercises,
                 })
@@ -340,7 +408,7 @@ export function CourseWorkbench({
           </span>
 
           <div className="manual-nav-btns">
-            <button
+            <ArcButton
               type="button"
               className="btn btn--ghost btn--icon btn--xs"
               aria-label={t.prevChapter}
@@ -351,8 +419,8 @@ export function CourseWorkbench({
               }}
             >
               <ChevronLeftIcon size={14} />
-            </button>
-            <button
+            </ArcButton>
+            <ArcButton
               type="button"
               className="btn btn--ghost btn--icon btn--xs"
               aria-label={t.nextChapter}
@@ -363,7 +431,7 @@ export function CourseWorkbench({
               }}
             >
               <ChevronRightIcon size={14} />
-            </button>
+            </ArcButton>
           </div>
         </div>
 
@@ -373,17 +441,18 @@ export function CourseWorkbench({
           totalExercises={course.totalExercises}
           activeChapterId={activeChapter?.chapterId ?? ""}
           messages={messages}
+          triggerRef={outlineTriggerRef}
           onSelectChapter={onSelectChapter}
           onClose={() => setOutlineOpen(false)}
         />
 
         {course.source.kind === "gitPack" && (
           <div className="git-course-actions">
-            <button type="button" className="btn btn--secondary btn--xs"
+            <ArcButton type="button" className="btn btn--secondary btn--xs"
               disabled={reloading || switching} onClick={onReloadCourse}>
               <RefreshIcon size={12} />
               {reloading ? messages.coursePack.gitLoading : messages.coursePack.gitRefresh}
-            </button>
+            </ArcButton>
           </div>
         )}
 
@@ -400,7 +469,7 @@ export function CourseWorkbench({
               </span>
             </div>
             <div className="reload-actions">
-              <button
+              <ArcButton
                 type="button"
                 className="btn btn--primary btn--xs btn--pill"
                 disabled={reloading}
@@ -408,14 +477,14 @@ export function CourseWorkbench({
               >
                 <RefreshIcon size={12} />
                 <span>{t.reloadAction}</span>
-              </button>
-              <button
+              </ArcButton>
+              <ArcButton
                 type="button"
                 className="btn btn--ghost btn--xs"
                 onClick={onDismissReload}
               >
                 {t.reloadDismiss}
-              </button>
+              </ArcButton>
             </div>
           </div>
         ) : null}
@@ -445,9 +514,16 @@ export function CourseWorkbench({
                       ? t.chapterKindGuide
                       : t.chapterKindExercise}
                   </span>
-                  <span className="mono chapter-id-chip">
-                    #{activeChapter.chapterId}
-                  </span>
+                  {activeChapter.kind === "guide" ? (
+                    <span className="mono chapter-id-chip">
+                      #{activeChapter.chapterId}
+                    </span>
+                  ) : null}
+                  {showZhContentTag ? (
+                    <span className="badge badge--neutral">
+                      {t.contentLanguageZh}
+                    </span>
+                  ) : null}
                 </div>
                 <h2>{activeChapter.title}</h2>
                 {isThreeStepMode && activeChapter.summaryHtml ? (
@@ -506,17 +582,16 @@ export function CourseWorkbench({
                         <h3>{t.step2Title}</h3>
                         {chapterFile ? (
                           course.trusted && session ? (
-                            <button type="button" className="file-pill mono workspace-chapter-file"
+                            <ArcButton type="button" className="file-pill mono workspace-chapter-file"
                               aria-label={interpolate(w.openChapterFile, { path: chapterFile })}
                               disabled={switching}
                               onClick={() => void session.open(chapterFile)}>
                               <FileCodeIcon size={12} />
                               <span>{chapterFile}</span>
-                            </button>
+                            </ArcButton>
                           ) : <span className="file-pill mono">{chapterFile}</span>
                         ) : null}
                       </div>
-                      {referenceTrigger}
                       {threeStep.step2Html ? (
                         <div
                           className="md-prose"
@@ -525,6 +600,7 @@ export function CourseWorkbench({
                           }}
                         />
                       ) : null}
+                      {referenceTrigger}
                     </section>
                   ) : null}
 
@@ -540,6 +616,18 @@ export function CourseWorkbench({
                           {visibleStepNumbers.step3}
                         </span>
                         <h3>{t.step3Title}</h3>
+                        {selfChecks.length > 0 ? (
+                          <span
+                            className={`mono step-progress-pill${
+                              checkedSelfCount === selfChecks.length ? " is-done" : ""
+                            }`}
+                          >
+                            {interpolate(t.selfCheckProgress, {
+                              done: checkedSelfCount,
+                              total: selfChecks.length,
+                            })}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="verify-card">
@@ -564,17 +652,82 @@ export function CourseWorkbench({
                           />
                         ) : null}
 
-                        {threeStep.step3Checks.map((check) => (
-                          <div key={check.id} className="v-item">
-                            <div className="v-row">
-                              <span className="v-check" aria-hidden="true" />
-                              <span className="v-text">{check.title}</span>
-                              <span className="badge badge--neutral v-kind">
-                                {t.checkKinds[check.kind]}
-                              </span>
+                        {threeStep.step3Checks.map((check) => {
+                          if (check.kind === "selfCheck") {
+                            const checked = isSelfCheckDone(check.id);
+                            return (
+                              <div
+                                key={check.id}
+                                className={`v-item v-item--self${checked ? " is-checked" : ""}`}
+                              >
+                                <label className="v-row v-row--interactive">
+                                  <input
+                                    type="checkbox"
+                                    className="v-checkbox-input"
+                                    checked={checked}
+                                    onChange={() => toggleSelfCheck(check.id)}
+                                  />
+                                  <span
+                                    className={`v-check${checked ? " v-check--done" : ""}`}
+                                    aria-hidden="true"
+                                  >
+                                    {checked ? <CheckIcon size={10} /> : null}
+                                  </span>
+                                  <span className="v-text">{check.title}</span>
+                                  <span className="badge badge--neutral v-kind">
+                                    {t.checkKinds[check.kind]}
+                                  </span>
+                                </label>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div
+                              key={check.id}
+                              className="v-item v-item--auto"
+                              title={t.autoCheckHint}
+                            >
+                              <div className="v-row">
+                                <span
+                                  className="v-check v-check--auto"
+                                  aria-hidden="true"
+                                >
+                                  <TerminalIcon size={10} />
+                                </span>
+                                <span className="v-text">{check.title}</span>
+                                <span className="v-auto-meta">
+                                  {t.autoCheckStatus}
+                                </span>
+                                <span className="badge badge--neutral v-kind">
+                                  {t.checkKinds[check.kind]}
+                                </span>
+                              </div>
                             </div>
+                          );
+                        })}
+
+                        {allChecksAreCompletedSelfChecks ? (
+                          <div className="verify-done-bar" role="status">
+                            <span className="verify-done-copy">
+                              <CheckIcon size={13} />
+                              <span>{t.selfCheckDoneTitle}</span>
+                            </span>
+                            {nextChapter ? (
+                              <ArcButton
+                                type="button"
+                                className="btn btn--primary btn--xs"
+                                onClick={() => onSelectChapter(nextChapter.chapterId)}
+                              >
+                                <span>
+                                  {interpolate(t.selfCheckDoneNext, {
+                                    title: nextChapter.title,
+                                  })}
+                                </span>
+                                <ChevronRightIcon size={12} />
+                              </ArcButton>
+                            ) : null}
                           </div>
-                        ))}
+                        ) : null}
                       </div>
                     </section>
                   ) : null}
@@ -611,7 +764,6 @@ export function CourseWorkbench({
                     </div>
                   ) : null}
 
-                  {activeChapter.hasReferenceHint || (course.source.kind !== "localMarkdown" && activeChapter.kind === "exercise") ? referenceTrigger : null}
                   {activeChapter.blocks.map((block, blockIdx) => {
                     if (block.kind === "prose") {
                       return (
@@ -628,6 +780,7 @@ export function CourseWorkbench({
                       renderCommand(cmd)
                     );
                   })}
+                  {activeChapter.hasReferenceHint || (course.source.kind !== "localMarkdown" && activeChapter.kind === "exercise") ? referenceTrigger : null}
                 </div>
               )}
 
@@ -651,7 +804,7 @@ export function CourseWorkbench({
               ) : null}
 
               <footer className="manual-foot-nav">
-                <button
+                <ArcButton
                   type="button"
                   className="btn btn--secondary btn--sm manual-foot-btn"
                   disabled={!prevChapter}
@@ -661,18 +814,20 @@ export function CourseWorkbench({
                 >
                   <ChevronLeftIcon size={13} />
                   <span>{prevChapter ? prevChapter.title : t.prevChapter}</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm manual-foot-btn"
-                  disabled={!nextChapter}
-                  onClick={() => {
-                    if (nextChapter) onSelectChapter(nextChapter.chapterId);
-                  }}
-                >
-                  <span>{nextChapter ? nextChapter.title : t.nextChapter}</span>
-                  <ChevronRightIcon size={13} />
-                </button>
+                </ArcButton>
+                {!(allChecksAreCompletedSelfChecks && nextChapter) ? (
+                  <ArcButton
+                    type="button"
+                    className="btn btn--secondary btn--sm manual-foot-btn"
+                    disabled={!nextChapter}
+                    onClick={() => {
+                      if (nextChapter) onSelectChapter(nextChapter.chapterId);
+                    }}
+                  >
+                    <span>{nextChapter ? nextChapter.title : t.nextChapter}</span>
+                    <ChevronRightIcon size={13} />
+                  </ArcButton>
+                ) : null}
               </footer>
             </div>
           ) : null}
@@ -718,7 +873,7 @@ export function CourseWorkbench({
                 {!course.trusted && <span className="badge badge--warning">{t.readOnlyPreviewBadge}</span>}
               </div>
               {course.trusted && !course.isBuiltin && onRevokeTrust && (
-                <button type="button" className="btn btn--ghost btn--xs" disabled={switching} onClick={onRevokeTrust}>{w.revokeTrust}</button>
+                <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={switching} onClick={onRevokeTrust}>{w.revokeTrust}</ArcButton>
               )}
             </div>
             <div className="workspace-stage">
@@ -729,14 +884,14 @@ export function CourseWorkbench({
               <div className="workspace-stage-actions">
                 {course.trusted ? (
                   <>
-                    {recentWorkspacePath && <button type="button" className="btn btn--primary btn--sm"
-                      disabled={switching} onClick={onResumeWorkspace}>{w.resume}</button>}
-                    <button type="button" className={recentWorkspacePath ? "btn btn--secondary btn--sm" : "btn btn--primary btn--sm"}
-                      disabled={switching} onClick={onChooseWorkspace}>{w.choose}</button>
+                    {recentWorkspacePath && <ArcButton type="button" className="btn btn--primary btn--sm"
+                      disabled={switching} onClick={onResumeWorkspace}>{w.resume}</ArcButton>}
+                    <ArcButton type="button" className={recentWorkspacePath ? "btn btn--secondary btn--sm" : "btn btn--primary btn--sm"}
+                      disabled={switching} onClick={onChooseWorkspace}>{w.choose}</ArcButton>
                   </>
-                ) : <button type="button" className="btn btn--primary btn--sm" disabled={switching} onClick={onRequestTrust}>{w.trust}</button>}
-                {onReturnToDraft && <button type="button" className="btn btn--secondary btn--sm"
-                  disabled={switching} onClick={onReturnToDraft}>{messages.coursePack.returnDraft}</button>}
+                ) : <ArcButton type="button" className="btn btn--primary btn--sm" disabled={switching} onClick={onRequestTrust}>{w.trust}</ArcButton>}
+                {onReturnToDraft && <ArcButton type="button" className="btn btn--secondary btn--sm"
+                  disabled={switching} onClick={onReturnToDraft}>{messages.coursePack.returnDraft}</ArcButton>}
               </div>
             </div>
           </>

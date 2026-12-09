@@ -53,16 +53,21 @@ it("refreshes a clean file and requires a decision before replacing an edited dr
   expect(editor).toHaveValue("// disk wins\n");
 });
 
+async function openActionsMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Workspace & file actions" }));
+  return screen.getByRole("dialog", { name: "Workspace & file actions" });
+}
+
 it("keeps drafts on cancel and saves to the original Workspace before switching", async () => {
   const { client, user, editor } = await openWorkspace();
   fireEvent.change(editor, { target: { value: "// save me\n" } });
   client.setPickedPath("workspaceDir", secondRoot);
-  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
+  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
   let dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(editor).toHaveValue("// save me\n");
 
-  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
+  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
   dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Save and switch" }));
   expect(await screen.findByText(secondRoot)).toBeInTheDocument();
@@ -92,7 +97,7 @@ it("keeps a local Course in preview until confirmation and locks it again on rev
   render(<App client={client} />);
   await user.click(await screen.findByRole("button", { name: "Import Local Markdown / Course Pack" }));
   await user.type(screen.getByLabelText("Local Markdown file path"), source);
-  await user.click(screen.getByRole("button", { name: "Open Read-Only Manual" }));
+  await user.click(screen.getByRole("button", { name: "Open Markdown Manual" }));
 
   expect(await screen.findByText("Read-only preview")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Choose Workspace" })).not.toBeInTheDocument();
@@ -101,11 +106,12 @@ it("keeps a local Course in preview until confirmation and locks it again on rev
   expect(client.commandLog.some(({ type }) => type === "grantTrust")).toBe(false);
   await user.click(within(confirmation).getByRole("button", { name: "Trust this Course" }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
-  expect(await screen.findByRole("button", { name: "Open in IDE" })).toBeEnabled();
+  const menu = await openActionsMenu(user);
+  expect(within(menu).getByRole("button", { name: "Open in IDE" })).toBeEnabled();
 
-  await user.click(screen.getByRole("button", { name: "Revoke trust" }));
+  await user.click(within(menu).getByRole("button", { name: "Revoke trust" }));
   expect(await screen.findByText("Read-only preview")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Open in IDE" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Workspace & file actions" })).not.toBeInTheDocument();
 });
 
 it("discards the draft only after a Workspace switch succeeds and reopens the original from recents", async () => {
@@ -113,12 +119,12 @@ it("discards the draft only after a Workspace switch succeeds and reopens the or
   fireEvent.change(editor, { target: { value: "discard this" } });
   client.setPickedPath("workspaceDir", secondRoot);
   client.failNext("bindWorkspace", { code: "INVALID_WORKSPACE_PATH" });
-  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
+  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(editor).toHaveValue("discard this");
 
-  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
+  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
   expect(await screen.findByText(secondRoot)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
@@ -135,9 +141,9 @@ it("shows a conflict for a background tab and keeps one tab when its path is cre
   act(() => client.deleteDiskFile(firstRoot, "main.go"));
   expect(await screen.findByText("Deleted on disk")).toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: "New file" }));
+  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "New file" }));
   await user.type(screen.getByRole("textbox", { name: "Path within Workspace" }), "main.go");
-  await user.click(screen.getAllByRole("button", { name: "New file" })[1]);
+  await user.click(screen.getByRole("button", { name: "New file" }));
   expect(await screen.findByRole("textbox", { name: "Edit main.go" })).toHaveValue("keep this draft");
   expect(screen.getAllByRole("tab", { name: /main.go/ })).toHaveLength(1);
   expect(await screen.findByText("Changed on disk")).toBeInTheDocument();

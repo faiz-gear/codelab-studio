@@ -1,3 +1,4 @@
+import { ArcButton } from "./arc/ArcButton";
 import type { CommandBlock } from "../core/contracts";
 import type { Messages } from "../i18n";
 import { CopyIcon, PlayIcon, TerminalIcon } from "./Icons";
@@ -34,8 +35,8 @@ export function CommandBlockCard({
           <span>{command.shell}</span>
         </span>
         {onChangeCwd ? (
-          <button type="button" className="cwd-pill cwd-pill--editable" title={cwdLabel}
-            aria-label={execution.changeCwd} disabled={disabled} onClick={onChangeCwd}>{cwdLabel}</button>
+          <ArcButton type="button" className="cwd-pill cwd-pill--editable" title={cwdLabel}
+            aria-label={execution.changeCwd} disabled={disabled} onClick={onChangeCwd}>{cwdLabel}</ArcButton>
         ) : <span className="cwd-pill" title={cwdLabel}>{cwdLabel}</span>}
         <span
           className={`badge ${isDaemon ? "badge--info" : "badge--neutral"}`}
@@ -49,10 +50,10 @@ export function CommandBlockCard({
         ) : null}
         <div className="cmd-actions">
           {onRun && (
-            <button type="button" className="btn btn--secondary btn--xs" disabled={disabled}
-              aria-label={execution.run} title={execution.run} onClick={onRun}><PlayIcon size={12} />{execution.run}</button>
+            <ArcButton type="button" className="btn btn--secondary btn--xs" disabled={disabled}
+              aria-label={execution.run} title={execution.run} onClick={onRun}><PlayIcon size={12} />{execution.run}</ArcButton>
           )}
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--xs"
             aria-label={t.copyCommand}
@@ -61,7 +62,7 @@ export function CommandBlockCard({
           >
             <CopyIcon size={12} />
             {!onRun && <span>{t.copyCommand}</span>}
-          </button>
+          </ArcButton>
         </div>
       </div>
       <pre className="cmd-code">

@@ -31,6 +31,7 @@ export interface CoursePlaceholderText {
 export interface Messages {
   skipToMain: string;
   brandTitle: string;
+  dismissToast: string;
   topbar: {
     homeTooltip: string;
     courseMenuLabel: string;
@@ -60,10 +61,15 @@ export interface Messages {
     localFirstSummary: string;
     footerDesktop: string;
     footerLanguages: string;
-    footerTutor: string;
     coursesHeading: string;
     filterGroupLabel: string;
     filterAll: string;
+    comingSoonBadge: string;
+    comingSoonHint: string;
+    comingSoonFilterHint: string;
+    importForLanguageCta: string;
+    contentLanguageZhBadge: string;
+    importedBadge: string;
     recentHeading: string;
     newCoursePack: string;
     recentEmptyTitle: string;
@@ -87,7 +93,9 @@ export interface Messages {
     hintMarkdown: string;
     hintPack: string;
     cancel: string;
-    submit: string;
+    submitMarkdown: string;
+    submitPack: string;
+    submitGit: string;
     submitting: string;
     pathRequired: string;
   };
@@ -101,10 +109,16 @@ export interface Messages {
     gitTrustTitle: string;
     gitUrlRequired: string;
     authorMode: string;
+    authorActionLabel: string;
+    authorActionCreate: string;
+    authorActionOpen: string;
     courseName: string;
+    courseNamePlaceholder: string;
+    courseNameRequired: string;
     language: string;
     draftDirectory: string;
     draftHint: string;
+    draftOpenHint: string;
     referenceSolution: string;
     createDraft: string;
     openDraft: string;
@@ -204,6 +218,10 @@ export interface Messages {
     emptyFolder: string;
     openIde: string;
     chooseIde: string;
+    moreActions: string;
+    menuFilesSection: string;
+    menuIdeSection: string;
+    menuWorkspaceSection: string;
     cancel: string;
     discard: string;
     switchTitle: string;
@@ -253,9 +271,20 @@ export interface Messages {
     localMarkdownBadge: string;
     localPackBadge: string;
     checkKinds: Record<CheckKind, string>;
+    autoCheckStatus: string;
+    autoCheckHint: string;
+    selfCheckProgress: string;
+    selfCheckDoneTitle: string;
+    selfCheckDoneNext: string;
+    contentLanguageZh: string;
   };
   runtime: {
     settingsTab: string;
+    generalTab: string;
+    shortcutsHeading: string;
+    shortcutFocusMode: string;
+    shortcutSaveFile: string;
+    shortcutCloseOverlay: string;
     refresh: string;
     readyCount: string;
     installingCount: string;
@@ -288,9 +317,6 @@ export interface Messages {
     close: string;
     accentLabel: string;
     accentGroupLabel: string;
-    copyConfig: string;
-    copiedToast: string;
-    copyFailedToast: string;
     themeLabel: string;
     themeGroupLabel: string;
     themeLight: string;
@@ -318,6 +344,7 @@ export interface Messages {
 export const zhCN: Messages = {
   skipToMain: "跳到主内容",
   brandTitle: "CodeLab Studio",
+  dismissToast: "关闭提示",
   topbar: {
     homeTooltip: "返回课程主页",
     courseMenuLabel: "切换或导入 Course",
@@ -329,12 +356,12 @@ export const zhCN: Messages = {
     progressLabel: "实战 Exercise 进度",
     focusModeLabel: "专注模式",
     focusModeTooltip: "折叠 / 展开左侧手册（⌘/Ctrl + B）",
-    envStatusLabel: "环境体检",
+    envStatusLabel: "运行环境",
     envStatusTooltip: "本机环境与四语言 Managed Runtime 状态",
     appearance: "外观",
-    appearanceTooltip: "外观定制：双主题、8 组强调色、代码字号与界面语言",
+    appearanceTooltip: "外观定制：双主题、8 组强调色与代码字号",
     settingsLabel: "设置",
-    settingsTooltip: "运行时设置",
+    settingsTooltip: "设置：四语言运行时、界面语言与快捷键",
   },
   welcome: {
     ariaLabel: "课程主页",
@@ -348,15 +375,20 @@ export const zhCN: Messages = {
     localFirstSummary: "本地优先 · 零登录、离线完整可用",
     footerDesktop: "开源本地桌面端",
     footerLanguages: "支持 Go / JS·TS / Python / Java",
-    footerTutor: "支持本机 ACP 助教",
     coursesHeading: "选择一门 Course 开始",
     filterGroupLabel: "按语言筛选",
     filterAll: "全部",
+    comingSoonBadge: "即将上线",
+    comingSoonHint: "内置课程包规划中 · 当前可导入本地或 Git 课程包",
+    comingSoonFilterHint: "暂未内置 {language} 课程包，可直接导入本地或 Git 课程包开始练习。",
+    importForLanguageCta: "导入 {language} 课程包",
+    contentLanguageZhBadge: "中文手册",
+    importedBadge: "已导入",
     recentHeading: "最近的 Workspace",
-    newCoursePack: "+ 创作新 Course Pack",
+    newCoursePack: "+ 创作课程包",
     recentEmptyTitle: "暂无最近打开的 Workspace",
     recentEmptyHint:
-      "从上方选择内置 Course 或导入本地 Course Pack 后，你的 Workspace 记录将显示在这里。",
+      "打开内置 Course 或从上方导入本地 / Git 课程包后，你的 Workspace 记录将显示在这里。",
     placeholderNotice: "「{target}」将在下一里程碑接入完整工作台流程。",
     courseTexts: {
       "go-goframe-practice": {
@@ -393,7 +425,9 @@ export const zhCN: Messages = {
     hintMarkdown: "自动按 H2 切分 Chapter、推断 bash/sh/zsh Command Block，并严格清洗 HTML。",
     hintPack: "读取 codelab.json、入口 Markdown 与可选 .codelab-checks.json 验收清单。",
     cancel: "取消",
-    submit: "打开只读手册",
+    submitMarkdown: "打开 Markdown 手册",
+    submitPack: "导入课程包",
+    submitGit: "拉取 Git 课程包",
     submitting: "解析中…",
     pathRequired: "请先输入或选择一个有效的本地绝对路径。",
   },
@@ -407,13 +441,19 @@ export const zhCN: Messages = {
     gitTrustTitle: "信任此 Git Course Pack？",
     gitUrlRequired: "请输入 Git 仓库 URL。",
     authorMode: "创作课程包",
+    authorActionLabel: "草稿操作",
+    authorActionCreate: "新建草稿",
+    authorActionOpen: "打开已有草稿",
     courseName: "课程名称",
+    courseNamePlaceholder: "例如：Go 并发实战",
+    courseNameRequired: "请先填写课程名称再创建新草稿。",
     language: "语言",
     draftDirectory: "课程包目录",
     draftHint: "选择空目录或输入新目录路径。",
+    draftOpenHint: "选择包含 codelab.json 的已有课程包目录。",
     referenceSolution: "包含 Reference Solution",
     createDraft: "创建草稿",
-    openDraft: "打开已有草稿",
+    openDraft: "打开草稿",
     draftTitle: "课程包草稿",
     sourceFile: "源文件",
     sourceEditor: "源码编辑器",
@@ -518,6 +558,10 @@ export const zhCN: Messages = {
     emptyFolder: "空目录",
     openIde: "在 IDE 中打开",
     chooseIde: "外部 IDE",
+    moreActions: "工作区与文件操作",
+    menuFilesSection: "文件与对比",
+    menuIdeSection: "外部 IDE",
+    menuWorkspaceSection: "Workspace",
     cancel: "取消",
     discard: "放弃修改",
     switchTitle: "切换 Workspace 前如何处理未保存的修改？",
@@ -539,7 +583,7 @@ export const zhCN: Messages = {
     nextChapter: "下一节",
     chapterKindGuide: "概念导读",
     chapterKindExercise: "实战 Exercise",
-    exerciseCounter: "练习 {current} / {total}",
+    exerciseCounter: "#{id} · 第 {current} / {total} 题",
     guideHeaderBadge: "导读",
     splitterTitle: "拖拽调整手册宽度，双击复原默认分栏",
     splitterAriaLabel: "调整手册与右侧工作区宽度",
@@ -572,9 +616,20 @@ export const zhCN: Messages = {
       testSuite: "测试套件",
       selfCheck: "自查 Self-Check",
     },
+    autoCheckStatus: "命令验收",
+    autoCheckHint: "请在终端运行工作区命令或测试进行验收。",
+    selfCheckProgress: "已完成 {done} / {total}",
+    selfCheckDoneTitle: "本节自查项已全部完成",
+    selfCheckDoneNext: "继续下一节：{title}",
+    contentLanguageZh: "手册 · 中文",
   },
   runtime: {
     settingsTab: "四语言运行时",
+    generalTab: "通用与语言",
+    shortcutsHeading: "常用快捷键",
+    shortcutFocusMode: "折叠 / 展开左侧手册",
+    shortcutSaveFile: "保存已修改文件",
+    shortcutCloseOverlay: "关闭弹窗、抽屉或菜单",
     refresh: "重新探测",
     checking: "正在探测本机环境…",
     readyCount: "{ready}/{total}",
@@ -624,9 +679,6 @@ export const zhCN: Messages = {
     close: "关闭外观抽屉",
     accentLabel: "强调色",
     accentGroupLabel: "选择强调色",
-    copyConfig: "复制主题配置",
-    copiedToast: "已复制主题配置（{theme} · {accent}）",
-    copyFailedToast: "无法访问剪贴板，请手动复制配置。",
     themeLabel: "主题模式",
     themeGroupLabel: "切换主题模式",
     themeLight: "浅色 Light",

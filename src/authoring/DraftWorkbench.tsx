@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CourseWorkbench } from "../components/CourseWorkbench";
 import { expectResponse, type CoreClient } from "../core/client";
@@ -104,6 +105,29 @@ export function DraftWorkbench({
     return () => onGuard(null);
   }, [edits.length, onGuard, save]);
 
+  useEffect(() => {
+    const handleSaveShortcut = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.key.toLowerCase() !== "s"
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (
+        !disabled &&
+        edits.length > 0 &&
+        conflict === null &&
+        !document.querySelector("dialog[open]")
+      ) {
+        void save();
+      }
+    };
+    window.addEventListener("keydown", handleSaveShortcut, true);
+    return () => window.removeEventListener("keydown", handleSaveShortcut, true);
+  }, [conflict, disabled, edits.length, save]);
+
   function edit(filePath: string, text: string) {
     setTabs((current) => current.map((tab) => tab.file.path === filePath
       ? { ...tab, draft: tab.file.kind === "text" && tab.file.text === text ? null : text }
@@ -129,22 +153,23 @@ export function DraftWorkbench({
           onChange={(event) => { setPath(event.target.value); setError(null); }}>
           {draft.files.map((file) => <option key={file}>{file}</option>)}
         </select>
-        <button type="button" className="btn btn--secondary btn--sm"
+        <ArcButton type="button" className="btn btn--secondary btn--sm"
+          aria-keyshortcuts="Meta+S Control+S"
           disabled={disabled || edits.length === 0 || conflict !== null} onClick={() => void save()}>
           {messages.workspace.save}
-        </button>
-        <button type="button" className="btn btn--primary btn--sm" title={t.trialHint}
+        </ArcButton>
+        <ArcButton type="button" className="btn btn--primary btn--sm" title={t.trialHint}
           disabled={disabled || !previewCurrent || !course || preview.value.diagnostics.length > 0 || conflict !== null}
           onClick={() => void save().then((saved) => { if (saved) return onTrial(); })}>
           {t.trial}
-        </button>
+        </ArcButton>
       </div>
       {error && <div role="alert" className="inline-alert inline-alert--danger">{error}</div>}
       {conflict && (
         <div role="alert" className="inline-alert inline-alert--danger">
           {t.draftConflict}
-          <button type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(false)}>{messages.workspace.loadDisk}</button>
-          <button type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(true)}>{messages.workspace.keepDraft}</button>
+          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(false)}>{messages.workspace.loadDisk}</ArcButton>
+          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(true)}>{messages.workspace.keepDraft}</ArcButton>
         </div>
       )}
       {preview.value.diagnostics.length > 0 && (

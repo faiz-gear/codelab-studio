@@ -1,3 +1,4 @@
+import { ArcButton } from "./arc/ArcButton";
 import type {
   CourseLanguage,
   DomainError,
@@ -153,7 +154,7 @@ function RuntimeRow({
           )}
         </span>
         {row.canInstall && (
-          <button
+          <ArcButton
             type="button"
             className="btn btn--secondary btn--xs"
             aria-label={interpolate(failed ? copy.retryFor : copy.installFor, {
@@ -167,7 +168,7 @@ function RuntimeRow({
             }
           >
             {failed ? copy.retry : copy.install}
-          </button>
+          </ArcButton>
         )}
       </div>
 
@@ -238,14 +239,14 @@ export function RuntimePanel({
         {report?.probing || (!report && !error) ? (
           <p role="status">{copy.checking}</p>
         ) : null}
-        <button
+        <ArcButton
           type="button"
           className="btn btn--ghost btn--xs"
           disabled={report?.probing}
           onClick={() => onCommand({ type: "refreshPreflight" })}
         >
           {copy.refresh}
-        </button>
+        </ArcButton>
       </div>
       {error && (
         <p role="alert" className="runtime-error">

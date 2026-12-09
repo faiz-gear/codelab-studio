@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { formatDomainError } from "../i18n";
 import { APPEARANCE_CACHE_KEY } from "../theme/applyTheme";
@@ -45,9 +45,17 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       document.documentElement.style.getPropertyValue("--code-size")
     ).toBe("13.5px");
 
-    // 2x2 Course placeholder grid shows all 4 languages initially
+    // 2x2 Course grid shows 1 enabled built-in Go course and 3 disabled Coming soon cards
     const courseGrid = screen.getByTestId("course-grid");
     expect(within(courseGrid).getAllByRole("button")).toHaveLength(4);
+    expect(
+      within(courseGrid).getByRole("button", { name: /Go 与 GoFrame 开发实践/ })
+    ).toBeEnabled();
+    expect(
+      within(courseGrid).getByRole("button", { name: /TypeScript 数据流水线实战/ })
+    ).toBeDisabled();
+    expect(within(courseGrid).getAllByText("即将上线")).toHaveLength(3);
+    expect(screen.queryByText(/ACP/)).not.toBeInTheDocument();
 
     // Language filter narrows the grid
     const filterGroup = screen.getByRole("group", { name: "按语言筛选" });
@@ -65,10 +73,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(within(recentList).getByText("4/10")).toBeInTheDocument();
   });
 
-  it("switches theme, 8 accents, code font size, language, copies theme config, and persists via CoreClient", async () => {
+  it("switches theme, 8 accents, code font size, language, and persists via CoreClient", async () => {
     const client = new FakeCoreClient();
     const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText");
     const { unmount } = render(<App client={client} />);
 
     await screen.findByRole("heading", { level: 1 });
@@ -79,7 +86,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     const dialog = screen.getByRole("dialog", { name: "外观定制" });
 
-    // Verify all 8 Arc accent swatches exist and pick Rose
+    // Verify all 8 Arc accent swatches exist, no dev-only Copy config button, and pick Rose
+    expect(within(dialog).queryByRole("button", { name: /复制主题配置/ })).not.toBeInTheDocument();
     const accentGroup = within(dialog).getByRole("group", {
       name: "选择强调色",
     });
@@ -88,6 +96,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       within(accentGroup).getByRole("button", { name: "玫红 Rose" })
     );
     expect(document.documentElement.dataset.accent).toBe("rose");
+    expect(within(dialog).getByText("玫红 Rose")).toBeInTheDocument();
 
     // Switch to Dark theme
     await user.click(within(dialog).getByRole("button", { name: "深色 Dark" }));
@@ -99,31 +108,27 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       document.documentElement.style.getPropertyValue("--code-size")
     ).toBe("15px");
 
-    // Switch UI language to English (en-US)
-    await user.click(within(dialog).getByRole("button", { name: "English" }));
+    // Escape closes drawer and restores focus to Appearance button
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "外观定制" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "外观" })).toHaveFocus();
+
+    // Switch UI language canonically in Settings -> General
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+    });
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "通用与语言" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
     expect(document.documentElement.lang).toBe("en-US");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Start today's local practice."
     );
-
-    // Copy theme config in English
-    await user.click(
-      within(dialog).getByRole("button", { name: "Copy theme config" })
-    );
-    expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0]).toContain('data-theme="dark"');
-    expect(writeText.mock.calls[0][0]).toContain('data-accent="rose"');
-    expect(writeText.mock.calls[0][0]).toContain("--code-size: 15px;");
-    expect(
-      await screen.findByText("Copied theme config (dark · rose)")
-    ).toBeInTheDocument();
-
-    // Escape closes drawer and restores focus to Appearance button
-    await user.keyboard("{Escape}");
-    expect(
-      screen.queryByRole("dialog", { name: "Appearance customization" })
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    await user.click(within(settingsDialog).getByRole("button", { name: "Close" }));
 
     // Simulate app restart with same CoreClient persistence (no zh-CN flash on initial render)
     unmount();
@@ -144,7 +149,11 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(document.documentElement.lang).toBe("en-US");
   });
 
-  it("renders structured DomainError codes in zh-CN and en-US and reacts to CoreClient events", async () => {
+  it("renders structured DomainError codes in zh-CN and en-US, allows dismissing persistent alerts, and reacts to CoreClient events", async () => {
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+    });
     const client = new FakeCoreClient({
       recoveryNotices: [
         {
@@ -157,12 +166,18 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    // Startup corruption recovery toast localized in zh-CN
+    // Startup corruption recovery toast localized in zh-CN with manual dismiss
     expect(
       await screen.findByText(
         "检测到 最近 Workspace（recents） 配置文件损坏，已自动备份并恢复默认配置。"
       )
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "关闭提示" }));
+    expect(
+      screen.queryByText(
+        "检测到 最近 Workspace（recents） 配置文件损坏，已自动备份并恢复默认配置。"
+      )
+    ).not.toBeInTheDocument();
 
     // Inject structured DomainError on next updateSettings in zh-CN
     client.failNext("updateSettings", {
@@ -181,13 +196,21 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/STORAGE_WRITE_FAILED/)).not.toBeInTheDocument();
 
-    // Switch to en-US, then inject another DomainError and verify English rendering
-    await user.click(within(dialog).getByRole("button", { name: "English" }));
+    // Switch to en-US in Settings, then inject another DomainError and verify English rendering
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "通用与语言" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "Close" }));
+
+    await user.click(screen.getByRole("button", { name: "Appearance" }));
+    const enDialog = screen.getByRole("dialog", { name: "Appearance customization" });
     client.failNext("updateSettings", {
       code: "STORAGE_WRITE_FAILED",
       details: { store: "settings" },
     });
-    await user.click(within(dialog).getByRole("button", { name: "Dark" }));
+    await user.click(within(enDialog).getByRole("button", { name: "Dark" }));
 
     expect(
       await screen.findByText(
@@ -256,5 +279,96 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
       "Start today's local practice."
     );
+  });
+
+  it("traps keyboard focus inside ImportCourseModal and AppearanceDrawer, supports roving mode keys, and preserves per-mode paths", async () => {
+    const client = new FakeCoreClient({
+      settings: { locale: "en-US" },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await screen.findByRole("heading", { level: 1 });
+
+    // Open Import modal from Welcome Home CTA
+    const importTrigger = screen.getByRole("button", {
+      name: "Import Local Markdown / Course Pack",
+    });
+    importTrigger.focus();
+    await user.click(importTrigger);
+
+    const importDialog = screen.getByRole("dialog", {
+      name: "Import or Author a Course Pack",
+    });
+
+    // Type a Markdown path, switch via ArrowRight on ArcSegmentedControl, verify draft preservation
+    const mdInput = within(importDialog).getByLabelText("Local Markdown file path");
+    await user.type(mdInput, "/tmp/handbook.md");
+
+    const mdModeBtn = within(importDialog).getByRole("button", {
+      name: "Single Markdown File",
+    });
+    mdModeBtn.focus();
+    await user.keyboard("{ArrowRight}");
+    const packModeBtn = within(importDialog).getByRole("button", {
+      name: "Local Course Pack Directory",
+    });
+    expect(packModeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(packModeBtn).toHaveFocus();
+
+    const packInput = within(importDialog).getByLabelText("Local Course Pack directory path");
+    expect(packInput).toHaveValue("");
+    await user.type(packInput, "/tmp/pack-dir");
+
+    await user.click(mdModeBtn);
+    expect(within(importDialog).getByLabelText("Local Markdown file path")).toHaveValue(
+      "/tmp/handbook.md"
+    );
+
+    // Tab wraps cleanly inside ImportCourseModal (never leaves dialog)
+    const submitBtn = within(importDialog).getByRole("button", {
+      name: "Open Markdown Manual",
+    });
+    const closeBtn = within(importDialog).getByRole("button", {
+      name: "Close import dialog",
+    });
+    submitBtn.focus();
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(submitBtn).toHaveFocus();
+
+    // Author mode validates Course name independently and hides create-only fields on Open existing draft
+    await user.click(within(importDialog).getByRole("button", { name: "Author Course Pack" }));
+    await user.click(within(importDialog).getByRole("button", { name: "Create draft" }));
+    expect(within(importDialog).getByLabelText("Course name")).toHaveAttribute("aria-invalid", "true");
+    expect(within(importDialog).getByLabelText("Course Pack directory")).toHaveAttribute("aria-invalid", "false");
+    expect(within(importDialog).getByRole("alert")).toHaveTextContent(
+      "Enter a course name to create a new draft."
+    );
+    await user.click(within(importDialog).getByRole("button", { name: "Open existing draft" }));
+    expect(within(importDialog).queryByLabelText("Course name")).not.toBeInTheDocument();
+    expect(within(importDialog).getByRole("button", { name: "Open draft" })).toBeInTheDocument();
+
+    // Escape closes modal and restores focus to opener
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Import or Author a Course Pack" })
+    ).not.toBeInTheDocument();
+    expect(importTrigger).toHaveFocus();
+
+    // Open AppearanceDrawer and verify Tab wraps inside drawer
+    const appearanceTrigger = screen.getByRole("button", { name: "Appearance" });
+    await user.click(appearanceTrigger);
+    const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
+    const drawerClose = within(drawer).getByRole("button", {
+      name: "Close appearance drawer",
+    });
+    expect(drawerClose).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(drawerClose);
+    await user.tab();
+    expect(drawerClose).toHaveFocus();
   });
 });

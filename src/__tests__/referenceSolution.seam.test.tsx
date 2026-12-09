@@ -53,7 +53,8 @@ it("reviews a draft and applies only the selected Reference Solution file after 
 
 it("restores a deleted test file from Starter and opens the restored text in the editor", async () => {
   const { client, user } = await openWorkspace();
-  await user.click(screen.getByRole("button", { name: "Compare with Starter" }));
+  await user.click(screen.getByRole("button", { name: "Workspace & file actions" }));
+  await user.click(within(screen.getByRole("dialog", { name: "Workspace & file actions" })).getByRole("button", { name: "Compare with Starter" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Restore from Starter" }));
   await user.selectOptions(await dialog.findByRole("combobox", { name: "File to compare" }), "main_test.go");
   expect(await dialog.findByText("File is missing")).toBeInTheDocument();

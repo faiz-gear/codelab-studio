@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { ArcButton } from "../components/arc/ArcButton";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import type { GlobalSettings } from "../core/contracts";
 import { formatDomainError, type Messages } from "../i18n";
 import { domainError, type ComparisonReview, type WorkspaceEditorSession } from "./editorSession";
@@ -14,21 +15,27 @@ type ComparisonProps = {
   activePath?: string | null;
 };
 
-export function WorkspaceComparisonTrigger({ disabled, ...props }: ComparisonProps & { disabled: boolean }) {
+export function WorkspaceComparisonTrigger({
+  disabled,
+  className = "btn btn--secondary btn--xs",
+  icon,
+  ...props
+}: ComparisonProps & { disabled: boolean; className?: string; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { comparison } = props.messages;
   return (
     <>
-      <button type="button" className="btn btn--secondary btn--xs"
+      <ArcButton type="button" className={className}
         disabled={disabled} onClick={() => setOpen(true)}>
-        {props.chapterId === undefined ? comparison.starterTrigger : comparison.referenceTrigger}
-      </button>
-      {open && <ComparisonDialog {...props} close={() => setOpen(false)} />}
+        {icon}
+        <span>{props.chapterId === undefined ? comparison.starterTrigger : comparison.referenceTrigger}</span>
+      </ArcButton>
+      {open && <WorkspaceComparisonDialog {...props} close={() => setOpen(false)} />}
     </>
   );
 }
 
-function ComparisonDialog({ session, settings, messages, chapterId, activePath, close }: ComparisonProps & { close: () => void }) {
+export function WorkspaceComparisonDialog({ session, settings, messages, chapterId, activePath, close }: ComparisonProps & { close: () => void }) {
   const [reviews, setReviews] = useState<ComparisonReview[]>([]);
   const [paths, setPaths] = useState<string[] | null>(null);
   const [path, setPath] = useState("");
@@ -148,10 +155,10 @@ function ComparisonDialog({ session, settings, messages, chapterId, activePath, 
           )}
         </div>
       }>
-      <button type="button" className="btn btn--primary btn--sm"
+      <ArcButton type="button" className="btn btn--primary btn--sm"
         disabled={!canApply} onClick={() => void apply()}>
         {starter ? t.starterApply : t.referenceApply}
-      </button>
+      </ArcButton>
     </WorkspaceDialog>
   );
 }

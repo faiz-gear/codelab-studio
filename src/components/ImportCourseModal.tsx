@@ -1,12 +1,35 @@
+import { ArcButton } from "./arc/ArcButton";
+import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  COURSE_LANGUAGES, type AppCommand, type CourseLanguage, type LocalPathPickKind, type OpenCourseRequest,
+  COURSE_LANGUAGES,
+  type AppCommand,
+  type CourseLanguage,
+  type LocalPathPickKind,
+  type OpenCourseRequest,
 } from "../core/contracts";
 import type { Messages } from "../i18n";
 import { CloseIcon, FolderDownIcon, FolderIcon } from "./Icons";
+import { useDialogFocusTrap } from "./useDialogFocusTrap";
 
 export type ImportMode = "localMarkdown" | "localPack" | "gitPack" | "author";
-export type DraftOpenCommand = Extract<AppCommand, { type: "createCourseDraft" | "openCourseDraft" }>;
+export type AuthorAction = "create" | "open";
+export type DraftOpenCommand = Extract<
+  AppCommand,
+  { type: "createCourseDraft" | "openCourseDraft" }
+>;
+
+type FieldError = {
+  field: "title" | "path";
+  message: string;
+};
+
+const EMPTY_PATHS: Record<ImportMode, string> = {
+  localMarkdown: "",
+  localPack: "",
+  gitPack: "",
+  author: "",
+};
 
 export interface ImportCourseModalProps {
   initialMode: ImportMode;
@@ -31,24 +54,42 @@ export function ImportCourseModal({
   onOpenDraft,
   onClearError,
 }: ImportCourseModalProps) {
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState<ImportMode>(initialMode);
+  const [authorAction, setAuthorAction] = useState<AuthorAction>("create");
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<CourseLanguage>("Go");
   const [referenceSolution, setReferenceSolution] = useState(false);
-  const [pathValue, setPathValue] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [pathsByMode, setPathsByMode] =
+    useState<Record<ImportMode, string>>(EMPTY_PATHS);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
   const inputId = useId();
+  const courseNameId = useId();
+  const hintId = useId();
+  const errorId = useId();
   const titleId = useId();
+
+  useDialogFocusTrap(dialogRef, true);
 
   const handleClose = useCallback(() => {
     if (!submitting) onClose();
   }, [onClose, submitting]);
 
+  // Focus the first visible input on dialog open (Course name in Author create, else path/URL).
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+    const frame = window.requestAnimationFrame(() => {
+      if (initialMode === "author") {
+        titleInputRef.current?.focus();
+      } else {
+        inputRef.current?.focus();
+      }
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [initialMode]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -67,55 +108,107 @@ export function ImportCourseModal({
   const p = messages.coursePack;
   const git = mode === "gitPack";
   const author = mode === "author";
+  const authorCreate = author && authorAction === "create";
+  const authorOpen = author && authorAction === "open";
   const markdown = mode === "localMarkdown";
-  const activeError = localError ?? errorText;
-  const labels = {
-    localMarkdown: t.modeMarkdown,
-    localPack: t.modePack,
-    gitPack: p.gitMode,
-    author: p.authorMode,
+  const pathValue = pathsByMode[mode];
+  const activeError = fieldError?.message ?? errorText;
+  const titleInvalid = fieldError?.field === "title";
+  const pathInvalid =
+    fieldError?.field === "path" || (!fieldError && Boolean(errorText));
+
+  const modeOptions: readonly { value: ImportMode; label: string }[] = [
+    { value: "localMarkdown", label: t.modeMarkdown },
+    { value: "localPack", label: t.modePack },
+    { value: "gitPack", label: p.gitMode },
+    { value: "author", label: p.authorMode },
+  ];
+
+  const authorActionOptions: readonly { value: AuthorAction; label: string }[] = [
+    { value: "create", label: p.authorActionCreate },
+    { value: "open", label: p.authorActionOpen },
+  ];
+
+  const updateCurrentPath = (nextValue: string) => {
+    setPathsByMode((current) => ({ ...current, [mode]: nextValue }));
   };
 
   const handleModeChange = (nextMode: ImportMode) => {
     setMode(nextMode);
-    setPathValue("");
-    setLocalError(null);
+    setFieldError(null);
+    onClearError();
+  };
+
+  const handleAuthorActionChange = (nextAction: AuthorAction) => {
+    setAuthorAction(nextAction);
+    setFieldError(null);
     onClearError();
   };
 
   const handleBrowse = async () => {
-    setLocalError(null);
+    setFieldError(null);
     onClearError();
     const pickKind: LocalPathPickKind =
       mode === "localMarkdown" ? "markdownFile" : "coursePackDir";
     const picked = await onBrowsePath(pickKind);
     if (picked) {
-      setPathValue(picked);
+      updateCurrentPath(picked);
     }
   };
-
-  function currentPath() {
-    const path = pathValue.trim();
-    setLocalError(path ? null : git ? p.gitUrlRequired : t.pathRequired);
-    return path;
-  }
 
   async function handleFormSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (submitting) return;
-    const path = currentPath();
-    if (!path) return;
-    if (author) {
-      await onOpenDraft({ type: "createCourseDraft", payload: { path, title, language, referenceSolution } });
+
+    if (authorCreate) {
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        setFieldError({ field: "title", message: p.courseNameRequired });
+        titleInputRef.current?.focus();
+        return;
+      }
+    }
+
+    const path = pathValue.trim();
+    if (!path) {
+      setFieldError({
+        field: "path",
+        message: git ? p.gitUrlRequired : t.pathRequired,
+      });
+      inputRef.current?.focus();
+      return;
+    }
+
+    setFieldError(null);
+    if (mode === "author") {
+      if (authorAction === "create") {
+        await onOpenDraft({
+          type: "createCourseDraft",
+          payload: { path, title: title.trim(), language, referenceSolution },
+        });
+      } else {
+        await onOpenDraft({ type: "openCourseDraft", payload: { path } });
+      }
+    } else if (mode === "gitPack") {
+      await onSubmit({ kind: "gitPack", url: path });
     } else {
-      await onSubmit(git ? { kind: mode, url: path } : { kind: mode, path });
+      await onSubmit({ kind: mode, path });
     }
   }
 
-  async function openExistingDraft() {
-    const path = currentPath();
-    if (path) await onOpenDraft({ type: "openCourseDraft", payload: { path } });
-  }
+  const submitLabel = submitting
+    ? git
+      ? p.gitLoading
+      : t.submitting
+    : authorCreate
+      ? p.createDraft
+      : authorOpen
+        ? p.openDraft
+        : git
+          ? t.submitGit
+          : markdown
+            ? t.submitMarkdown
+            : t.submitPack;
 
   return (
     <div
@@ -128,6 +221,7 @@ export function ImportCourseModal({
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
@@ -138,105 +232,178 @@ export function ImportCourseModal({
             <h2 id={titleId}>{t.title}</h2>
             <p className="modal-sub">{t.subtitle}</p>
           </div>
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--icon btn--xs"
             aria-label={t.close}
+            disabled={submitting}
             onClick={handleClose}
           >
             <CloseIcon />
-          </button>
+          </ArcButton>
         </div>
 
-        <form onSubmit={(event) => void handleFormSubmit(event)}>
+        <form noValidate onSubmit={(event) => void handleFormSubmit(event)}>
           <div className="modal-body">
-            <div
-              className="seg seg--full"
-              role="group"
-              aria-label={t.modeGroupLabel}
-            >
-              {(Object.keys(labels) as ImportMode[]).map((option) => (
-                <button key={option} type="button" disabled={submitting}
-                  aria-pressed={mode === option} onClick={() => handleModeChange(option)}>
-                  {labels[option]}
-                </button>
-              ))}
-            </div>
+            <ArcSegmentedControl
+              className="import-mode-segmented"
+              options={modeOptions}
+              value={mode}
+              label={t.modeGroupLabel}
+              fullWidth
+              mobileGrid
+              disabled={submitting}
+              onValueChange={handleModeChange}
+            />
 
             {author && (
-              <>
-                <label className="field">
-                  <span>{p.courseName}</span>
-                  <input className="text-input" value={title} required disabled={submitting}
-                    onChange={(event) => setTitle(event.target.value)} />
-                </label>
+              <ArcSegmentedControl
+                className="author-action-segmented"
+                options={authorActionOptions}
+                value={authorAction}
+                label={p.authorActionLabel}
+                fullWidth
+                disabled={submitting}
+                onValueChange={handleAuthorActionChange}
+              />
+            )}
+
+            {authorCreate && (
+              <div className="author-meta-grid">
+                <div className="field">
+                  <label htmlFor={courseNameId}>{p.courseName}</label>
+                  <input
+                    ref={titleInputRef}
+                    id={courseNameId}
+                    type="text"
+                    className="text-input"
+                    value={title}
+                    disabled={submitting}
+                    placeholder={p.courseNamePlaceholder}
+                    aria-invalid={titleInvalid}
+                    aria-describedby={titleInvalid ? errorId : undefined}
+                    onChange={(event) => {
+                      setTitle(event.target.value);
+                      if (fieldError?.field === "title") setFieldError(null);
+                      if (errorText) onClearError();
+                    }}
+                  />
+                </div>
                 <label className="field">
                   <span>{p.language}</span>
-                  <select className="text-input" value={language} disabled={submitting}
-                    onChange={(event) => setLanguage(event.target.value as CourseLanguage)}>
-                    {COURSE_LANGUAGES.map((value) => <option key={value}>{value}</option>)}
+                  <select
+                    className="text-input"
+                    value={language}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      setLanguage(event.target.value as CourseLanguage)
+                    }
+                  >
+                    {COURSE_LANGUAGES.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
                   </select>
                 </label>
-              </>
+              </div>
             )}
 
             <div className="field">
               <label htmlFor={inputId}>
-                {git ? p.gitUrl : author ? p.draftDirectory : markdown ? t.pathLabelMarkdown : t.pathLabelPack}
+                {git
+                  ? p.gitUrl
+                  : author
+                    ? p.draftDirectory
+                    : markdown
+                      ? t.pathLabelMarkdown
+                      : t.pathLabelPack}
               </label>
               <div className="field-row">
-                <input ref={inputRef} id={inputId} type="text" className="text-input mono"
-                  value={pathValue} disabled={submitting}
-                  placeholder={git ? "https://example.org/team/course.git" : markdown ? t.pathPlaceholderMarkdown : t.pathPlaceholderPack}
+                <input
+                  ref={inputRef}
+                  id={inputId}
+                  type="text"
+                  className="text-input mono"
+                  value={pathValue}
+                  disabled={submitting}
+                  aria-invalid={pathInvalid}
+                  aria-describedby={pathInvalid ? `${hintId} ${errorId}` : hintId}
+                  placeholder={
+                    git
+                      ? "https://example.org/team/course.git"
+                      : markdown
+                        ? t.pathPlaceholderMarkdown
+                        : t.pathPlaceholderPack
+                  }
                   onChange={(event) => {
-                    setPathValue(event.target.value);
-                    if (localError) setLocalError(null);
+                    updateCurrentPath(event.target.value);
+                    if (fieldError?.field === "path") setFieldError(null);
                     if (errorText) onClearError();
                   }}
                 />
                 {!git && (
-                  <button type="button" className="btn btn--secondary btn--md" disabled={submitting}
-                    onClick={() => void handleBrowse()}>
+                  <ArcButton
+                    type="button"
+                    className="btn btn--secondary btn--md"
+                    disabled={submitting}
+                    onClick={() => void handleBrowse()}
+                  >
                     {markdown ? <FolderDownIcon /> : <FolderIcon />}
                     <span>{markdown ? t.browseFile : t.browseDir}</span>
-                  </button>
+                  </ArcButton>
                 )}
               </div>
-              <p className="field-hint">{git ? p.gitHint : author ? p.draftHint : markdown ? t.hintMarkdown : t.hintPack}</p>
+              <p id={hintId} className="field-hint">
+                {git
+                  ? p.gitHint
+                  : authorOpen
+                    ? p.draftOpenHint
+                    : authorCreate
+                      ? p.draftHint
+                      : markdown
+                        ? t.hintMarkdown
+                        : t.hintPack}
+              </p>
             </div>
-            {author && (
+
+            {authorCreate && (
               <label className="draft-checkbox">
-                <input type="checkbox" checked={referenceSolution} disabled={submitting}
-                  onChange={(event) => setReferenceSolution(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={referenceSolution}
+                  disabled={submitting}
+                  onChange={(event) => setReferenceSolution(event.target.checked)}
+                />
                 {p.referenceSolution}
               </label>
             )}
 
             {activeError ? (
-              <div className="inline-alert inline-alert--danger" role="alert">
+              <div
+                id={errorId}
+                className="inline-alert inline-alert--danger"
+                role="alert"
+              >
                 {activeError}
               </div>
             ) : null}
           </div>
 
           <div className="modal-foot">
-            <button
+            <ArcButton
               type="button"
               className="btn btn--secondary btn--pill"
               onClick={handleClose}
               disabled={submitting}
             >
               {t.cancel}
-            </button>
-            {author && <button type="button" className="btn btn--secondary btn--pill"
-              disabled={submitting} onClick={() => void openExistingDraft()}>{p.openDraft}</button>}
-            <button
+            </ArcButton>
+            <ArcButton
               type="submit"
               className="btn btn--primary btn--pill"
               disabled={submitting}
             >
-              {submitting ? (git ? p.gitLoading : t.submitting) : author ? p.createDraft : t.submit}
-            </button>
+              {submitLabel}
+            </ArcButton>
           </div>
         </form>
       </div>

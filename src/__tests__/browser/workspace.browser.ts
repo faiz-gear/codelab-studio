@@ -34,7 +34,8 @@ test("Monaco preserves a draft after a disk change and renders a side-by-side di
     .toBe("package main // learner draft\n");
   await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Compare files" }).click();
+  await page.getByRole("button", { name: "Workspace & file actions" }).click();
+  await page.getByRole("dialog", { name: "Workspace & file actions" }).getByRole("button", { name: "Compare files" }).click();
   await tree.getByRole("button", { name: "other.go", exact: true }).click();
   const comparison = page.getByRole("region", { name: "main.go and other.go" });
   const diff = comparison.locator(".monaco-diff-editor.side-by-side");

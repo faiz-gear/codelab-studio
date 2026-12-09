@@ -159,7 +159,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       code: "COURSE_MARKDOWN_TOO_LARGE",
       details: { maxMb: "5" },
     });
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "打开 Markdown 手册" }));
     expect(
       await within(dialog).findByText(
         "Markdown 文件超过 5 MB 上限，已拒绝加载。"
@@ -167,7 +167,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
     ).toBeInTheDocument();
 
     // Retry succeeds and loads the local Markdown course into the workbench
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "打开 Markdown 手册" }));
     expect(
       screen.queryByRole("dialog", { name: "导入或创作课程包" })
     ).not.toBeInTheDocument();
@@ -196,12 +196,30 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       })
     ).toBeInTheDocument();
     expect(screen.getByTestId("manual-chapter-pos")).toHaveClass("mono");
+    expect(screen.getByTestId("manual-chapter-pos")).toHaveTextContent("#ex-0 · 第 1 / 10 题");
     expect(screen.queryByTestId("step-1-section")).not.toBeInTheDocument();
     expect(screen.getByTestId("step-2-section")).toBeInTheDocument();
     expect(screen.getByTestId("step-3-section")).toBeInTheDocument();
 
-    // Navigate to next chapter (ex-1) via top manual nav button
-    await user.click(screen.getByRole("button", { name: "下一节" }));
+    // Interactive Self-Check toggles, persists, syncs TopBar progress (0 / 10 -> 1 / 10), and deduplicates Next CTA
+    const selfCheck = screen.getByRole("checkbox", {
+      name: /POST \/tasks 正常创建返回 201/,
+    });
+    expect(selfCheck).not.toBeChecked();
+    expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent("0 / 10");
+    await user.click(selfCheck);
+    expect(selfCheck).toBeChecked();
+    expect(screen.getByText("已完成 1 / 1")).toBeInTheDocument();
+    expect(screen.getByText("本节自查项已全部完成")).toBeInTheDocument();
+    expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent("1 / 10");
+    expect(
+      screen.getAllByRole("button", { name: /练习 1：让一个请求完成往返/ })
+    ).toHaveLength(1);
+
+    // Navigate to next chapter (ex-1) via the completion bar CTA
+    await user.click(
+      screen.getByRole("button", { name: /继续下一节：练习 1：让一个请求完成往返/ })
+    );
     expect(
       await screen.findByRole("heading", {
         level: 2,
@@ -309,7 +327,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       within(dialog).getByRole("button", { name: "本地 Course Pack 目录" })
     );
     await user.click(within(dialog).getByRole("button", { name: "浏览目录" }));
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "导入课程包" }));
 
     expect(client.commandLog).toContainEqual({
       type: "openCourse",
