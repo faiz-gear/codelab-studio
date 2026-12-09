@@ -1884,11 +1884,6 @@ p {
   max-width: 130px;
 }
 
-.arc-action-button.cwd-pill {
-  display: inline-flex;
-  align-items: center;
-}
-
 .cmd-label {
   flex: 0 1 auto;
   font-size: 11.5px;
@@ -2163,14 +2158,6 @@ p {
 }
 
 .manual-foot-btn span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.arc-action-button.cwd-pill > span {
-  display: block;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

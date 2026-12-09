@@ -79,7 +79,7 @@ function LabelPhase({ children, icon, reduced, ref }: { children: ReactNode; ico
   return <motion.span ref={ref} className={styles.labelPhase} aria-hidden={present ? undefined : true} initial={reduced ? fadeIn : icon ? iconIn : textIn} animate={rest} exit={reduced ? fadeOut : icon ? iconOut : textOut} transition={reduced ? { duration: motionTokens.duration.instant } : icon ? iconEnter : { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] }}>{children}</motion.span>;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+const MotionButton = forwardRef<HTMLButtonElement, ButtonProps>(function MotionButton(
   { className, variant = "primary", size = "md", pill = false, loading = false, morph = true, disabled, children, onClick, ...props },
   ref,
 ) {
@@ -132,6 +132,41 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         </span>
       )}
     </motion.button>
+  );
+});
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { className, variant = "primary", size = "md", pill = false, loading = false, morph = true, disabled, children, onClick, ...props },
+  ref,
+) {
+  if (!morph && !loading) {
+    const classes = [styles.button, styles.staticPress, styles[variant], styles[size], pill ? styles.pill : "", className].filter(Boolean).join(" ");
+    return (
+      <button
+        ref={ref}
+        tabIndex={props.tabIndex ?? 0}
+        className={classes}
+        disabled={disabled}
+        {...props}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+    );
+  }
+  return (
+    <MotionButton
+      ref={ref}
+      className={className}
+      variant={variant}
+      size={size}
+      pill={pill}
+      loading={loading}
+      morph={morph}
+      disabled={disabled}
+      onClick={onClick}
+      {...props}
+    />
   );
 });
 

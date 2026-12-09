@@ -215,7 +215,9 @@ export function TerminalPanel({
               aria-label={terminalName(active)}
               data-testid="terminal-fallback-output"
               onMouseUp={handleFallbackSelection}
-              onKeyUp={handleFallbackSelection}
+              onKeyUp={(event) => {
+                if (event.key !== "Escape") handleFallbackSelection();
+              }}
               onScroll={() => onSelectionChange?.(null)}
             >
               {fallbackOutputs[active.id] ?? ""}

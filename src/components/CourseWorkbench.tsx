@@ -1274,7 +1274,9 @@ export function CourseWorkbench({
             manualDraggingRef.current = false;
             handleManualSelection();
           }}
-          onKeyUp={handleManualSelection}
+          onKeyUp={(event) => {
+            if (event.key !== "Escape") handleManualSelection();
+          }}
           onScroll={() => handleSelectionChange(null)}
         >
           {activeChapter ? (
@@ -1735,7 +1737,9 @@ export function CourseWorkbench({
                         targetStartLine={guidedRange.startLine}
                         targetEndLine={guidedRange.endLine}
                         messages={messages}
-                        onReturnFocus={() => void focusGuidedTarget()}
+                        onReturnFocus={() => {
+                          fallbackTextareaRef.current?.focus();
+                        }}
                       />
                     )
                   ) : null}

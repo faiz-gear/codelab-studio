@@ -257,6 +257,11 @@ describe("Guided Exercise 1 Workspace seam", () => {
     expect(screen.queryByTestId("guided-note-popover")).not.toBeInTheDocument();
     expect(screen.queryByTestId("selection-ask-pill")).not.toBeInTheDocument();
     expect(editor).toHaveFocus();
+    // Regression: keyup(Escape) on the refocused fallback textarea must not re-open SelectionAskPill after the 35ms debounce
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(screen.queryByTestId("selection-ask-pill")).not.toBeInTheDocument();
 
     // Wrong edit (age > 18 misses boundary 18) -> Verify runs through existing runChecks seam
     const wrongEdit = BUILTIN_TS_EX1_STARTER.replace(

@@ -763,191 +763,186 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(within(recentList).queryByText("TypeScript 数据流水线实战")).toBeNull();
   });
 
-  it("keeps TopBar course title synced on live locale switch in DraftWorkbench and after returning from Trial Workspace", async () => {
-    const draftPath = "/author/bilingual-pack";
+  const bilingualDraftPath = "/author/bilingual-pack";
 
-    function buildBilingualDraftCourse(locale: Locale, trusted: boolean): LoadedCourse {
-      const base = createBuiltinGoCourseFixture(locale);
-      const isEn = locale === "en-US";
-      return {
-        ...base,
-        courseId: "bilingual-draft",
-        title: isEn ? "Bilingual Draft Course" : "双语草稿课程",
-        description: isEn ? "English draft description." : "中文草稿描述。",
-        language: "JS/TS",
-        source: { kind: "localPack", path: draftPath },
-        isBuiltin: false,
-        trusted,
-        chapters: [
-          {
-            ...base.chapters[2],
-            chapterId: "ex-1",
-            title: isEn ? "Exercise 1: Draft Task" : "练习 1：草稿任务",
-          },
-        ],
-        totalExercises: 1,
-      };
-    }
+  function buildBilingualDraftCourse(locale: Locale, trusted: boolean): LoadedCourse {
+    const base = createBuiltinGoCourseFixture(locale);
+    const isEn = locale === "en-US";
+    return {
+      ...base,
+      courseId: "bilingual-draft",
+      title: isEn ? "Bilingual Draft Course" : "双语草稿课程",
+      description: isEn ? "English draft description." : "中文草稿描述。",
+      language: "JS/TS",
+      source: { kind: "localPack", path: bilingualDraftPath },
+      isBuiltin: false,
+      trusted,
+      chapters: [
+        {
+          ...base.chapters[2],
+          chapterId: "ex-1",
+          title: isEn ? "Exercise 1: Draft Task" : "练习 1：草稿任务",
+        },
+      ],
+      totalExercises: 1,
+    };
+  }
 
-    class BilingualDraftClient extends FakeCoreClient {
-      private inTrial = false;
-      private currentLocale: Locale = "zh-CN";
+  class BilingualDraftClient extends FakeCoreClient {
+    private inTrial = false;
+    private currentLocale: Locale = "zh-CN";
 
-      override async dispatch(command: AppCommand): Promise<AppResponse> {
-        switch (command.type) {
-          case "openCourseDraft":
-            this.writeDiskFile(draftPath, "README.md", "# 双语草稿课程\n\n## 练习 1：草稿任务 {#ex-1}\n");
-            this.writeDiskFile(draftPath, "README.en-US.md", "# Bilingual Draft Course\n\n## Exercise 1: Draft Task {#ex-1}\n");
-            return {
-              type: "courseDraft",
-              payload: {
-                id: 88,
-                root: draftPath,
-                files: ["README.md", "README.en-US.md", "codelab.json"],
-                preview: {
-                  course: buildBilingualDraftCourse(this.currentLocale, false),
-                  diagnostics: [],
-                },
-                requiresRegistryTrust: false,
-              },
-            };
-          case "readCourseDraftFile":
-            return {
-              type: "workspaceFile",
-              payload: this.readDiskFile(draftPath, command.payload.path)!,
-            };
-          case "previewCourseDraft":
-            return {
-              type: "draftPreview",
-              payload: {
+    override async dispatch(command: AppCommand): Promise<AppResponse> {
+      switch (command.type) {
+        case "openCourseDraft":
+          this.writeDiskFile(bilingualDraftPath, "README.md", "# 双语草稿课程\n\n## 练习 1：草稿任务 {#ex-1}\n");
+          this.writeDiskFile(bilingualDraftPath, "README.en-US.md", "# Bilingual Draft Course\n\n## Exercise 1: Draft Task {#ex-1}\n");
+          return {
+            type: "courseDraft",
+            payload: {
+              id: 88,
+              root: bilingualDraftPath,
+              files: ["README.md", "README.en-US.md", "codelab.json"],
+              preview: {
                 course: buildBilingualDraftCourse(this.currentLocale, false),
                 diagnostics: [],
               },
-            };
-          case "startTrialWorkspace":
-            this.inTrial = true;
-            return {
-              type: "trialWorkspaceOpened",
-              payload: {
-                workspace: { id: 91, root: "/trial/bilingual-isolated", recoveryNotices: [] },
-                course: buildBilingualDraftCourse(this.currentLocale, true),
-              },
-            };
-          case "closeActiveCourse":
-            this.inTrial = false;
-            return super.dispatch(command);
-          case "updateSettings": {
-            const prevLocale = this.currentLocale;
-            const response = await super.dispatch(command);
-            if (response.type === "settings") {
-              this.currentLocale = response.payload.locale;
-            }
-            if (this.inTrial && this.currentLocale !== prevLocale) {
-              this.emitEvent({
-                type: "courseLoaded",
-                payload: buildBilingualDraftCourse(this.currentLocale, true),
-              });
-            }
-            return response;
+              requiresRegistryTrust: false,
+            },
+          };
+        case "readCourseDraftFile":
+          return {
+            type: "workspaceFile",
+            payload: this.readDiskFile(bilingualDraftPath, command.payload.path)!,
+          };
+        case "previewCourseDraft":
+          return {
+            type: "draftPreview",
+            payload: {
+              course: buildBilingualDraftCourse(this.currentLocale, false),
+              diagnostics: [],
+            },
+          };
+        case "startTrialWorkspace":
+          this.inTrial = true;
+          return {
+            type: "trialWorkspaceOpened",
+            payload: {
+              workspace: { id: 91, root: "/trial/bilingual-isolated", recoveryNotices: [] },
+              course: buildBilingualDraftCourse(this.currentLocale, true),
+            },
+          };
+        case "closeActiveCourse":
+          this.inTrial = false;
+          return super.dispatch(command);
+        case "updateSettings": {
+          const prevLocale = this.currentLocale;
+          const response = await super.dispatch(command);
+          if (response.type === "settings") {
+            this.currentLocale = response.payload.locale;
           }
-          default:
-            return super.dispatch(command);
+          if (this.inTrial && this.currentLocale !== prevLocale) {
+            this.emitEvent({
+              type: "courseLoaded",
+              payload: buildBilingualDraftCourse(this.currentLocale, true),
+            });
+          }
+          return response;
         }
+        default:
+          return super.dispatch(command);
       }
     }
+  }
 
-    // Case A: Open bilingual draft in zh-CN -> live switch to en-US inside DraftWorkbench -> TopBar updates to English title
-    {
-      const client = new BilingualDraftClient({
-        settings: { locale: "zh-CN" },
-        pickedPaths: { coursePackDir: draftPath },
-      });
-      const user = userEvent.setup();
-      const view = render(<App client={client} />);
+  it("keeps TopBar course title synced on live locale switch in DraftWorkbench", async () => {
+    const client = new BilingualDraftClient({
+      settings: { locale: "zh-CN" },
+      pickedPaths: { coursePackDir: bilingualDraftPath },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
 
-      await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
-      await user.click(screen.getByRole("button", { name: "创作课程包" }));
-      await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
-      await user.click(screen.getByRole("button", { name: "浏览目录" }));
-      await user.click(screen.getByRole("button", { name: "打开草稿" }));
+    await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
+    await user.click(screen.getByRole("button", { name: "创作课程包" }));
+    await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
+    await user.click(screen.getByRole("button", { name: "浏览目录" }));
+    await user.click(screen.getByRole("button", { name: "打开草稿" }));
 
-      expect(
-        await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
-      ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "切换或导入课程" })).toHaveTextContent(
-        "双语草稿课程"
-      );
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "切换或导入课程" })).toHaveTextContent(
+      "双语草稿课程"
+    );
 
-      await user.click(screen.getByRole("button", { name: "外观" }));
-      const drawer = screen.getByRole("dialog", { name: "外观定制" });
-      await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.click(screen.getByRole("button", { name: "外观" }));
+    const drawer = screen.getByRole("dialog", { name: "外观定制" });
+    await user.click(within(drawer).getByRole("button", { name: "English" }));
 
-      expect(
-        await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Switch or import Course" })
-      ).toHaveTextContent("Bilingual Draft Course");
-      expect(
-        screen.getByRole("button", { name: "Switch or import Course" }).textContent
-      ).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Switch or import Course" })
+    ).toHaveTextContent("Bilingual Draft Course");
+    expect(
+      screen.getByRole("button", { name: "Switch or import Course" }).textContent
+    ).not.toMatch(/[\u4e00-\u9fff]/);
 
-      // Switching back to zh-CN inside DraftWorkbench restores the Chinese title in TopBar too
-      await user.click(within(drawer).getByRole("button", { name: "简体中文" }));
-      expect(
-        await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "切换或导入课程" })
-      ).toHaveTextContent("双语草稿课程");
-      view.unmount();
-    }
+    // Switching back to zh-CN inside DraftWorkbench restores the Chinese title in TopBar too
+    await user.click(within(drawer).getByRole("button", { name: "简体中文" }));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "切换或导入课程" })
+    ).toHaveTextContent("双语草稿课程");
+  });
 
-    // Case B: Open bilingual draft in zh-CN -> enter Trial Workspace -> live switch to en-US -> Return to draft -> TopBar stays English
-    {
-      const client = new BilingualDraftClient({
-        settings: { locale: "zh-CN" },
-        pickedPaths: { coursePackDir: draftPath },
-      });
-      const user = userEvent.setup();
-      render(<App client={client} />);
+  it("keeps TopBar course title synced on live locale switch after returning from Trial Workspace", async () => {
+    const client = new BilingualDraftClient({
+      settings: { locale: "zh-CN" },
+      pickedPaths: { coursePackDir: bilingualDraftPath },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
 
-      await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
-      await user.click(screen.getByRole("button", { name: "创作课程包" }));
-      await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
-      await user.click(screen.getByRole("button", { name: "浏览目录" }));
-      await user.click(screen.getByRole("button", { name: "打开草稿" }));
+    await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
+    await user.click(screen.getByRole("button", { name: "创作课程包" }));
+    await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
+    await user.click(screen.getByRole("button", { name: "浏览目录" }));
+    await user.click(screen.getByRole("button", { name: "打开草稿" }));
 
-      const trialBtn = await screen.findByRole("button", { name: "试跑" });
-      await waitFor(() => expect(trialBtn).toBeEnabled());
-      await user.click(trialBtn);
-      expect(await screen.findByRole("button", { name: "返回草稿" })).toBeVisible();
+    const trialBtn = await screen.findByRole("button", { name: "试跑" });
+    await waitFor(() => expect(trialBtn).toBeEnabled());
+    await user.click(trialBtn);
+    expect(await screen.findByRole("button", { name: "返回草稿" })).toBeVisible();
 
-      await user.click(screen.getByRole("button", { name: "外观" }));
-      const drawer = screen.getByRole("dialog", { name: "外观定制" });
-      await user.click(within(drawer).getByRole("button", { name: "English" }));
-      await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "外观" }));
+    const drawer = screen.getByRole("dialog", { name: "外观定制" });
+    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.keyboard("{Escape}");
 
-      expect(
-        await screen.findByRole("button", { name: "Switch or import Course" })
-      ).toHaveTextContent("Bilingual Draft Course");
+    expect(
+      await screen.findByRole("button", { name: "Switch or import Course" })
+    ).toHaveTextContent("Bilingual Draft Course");
 
-      await user.click(screen.getByRole("button", { name: "Return to draft" }));
-      // Immediately upon returning to DraftWorkbench (even before debounced previewCourseDraft),
-      // TopBar must stay on the English title with zero stale zh-CN flash.
-      expect(await screen.findByRole("textbox", { name: "Source editor" })).toBeVisible();
-      expect(
-        screen.getByRole("button", { name: "Switch or import Course" })
-      ).toHaveTextContent("Bilingual Draft Course");
-      expect(
-        screen.getByRole("button", { name: "Switch or import Course" }).textContent
-      ).not.toMatch(/[\u4e00-\u9fff]/);
-      expect(
-        await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Switch or import Course" })
-      ).toHaveTextContent("Bilingual Draft Course");
-    }
+    await user.click(screen.getByRole("button", { name: "Return to draft" }));
+    // Immediately upon returning to DraftWorkbench (even before debounced previewCourseDraft),
+    // TopBar must stay on the English title with zero stale zh-CN flash.
+    expect(await screen.findByRole("textbox", { name: "Source editor" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Switch or import Course" })
+    ).toHaveTextContent("Bilingual Draft Course");
+    expect(
+      screen.getByRole("button", { name: "Switch or import Course" }).textContent
+    ).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Switch or import Course" })
+    ).toHaveTextContent("Bilingual Draft Course");
   });
 });

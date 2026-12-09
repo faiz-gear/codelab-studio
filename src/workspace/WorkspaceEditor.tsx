@@ -219,7 +219,10 @@ export function WorkspaceEditor({
   const label = interpolate(t.editFile, { path: path ?? "" });
   const useMonaco = typeof ResizeObserver !== "undefined";
 
+  const lastFallbackSelectionRef = useRef<string | null>(null);
+
   useEffect(() => {
+    lastFallbackSelectionRef.current = null;
     onCursorContextChange?.({ filePath: path, startLine: null, endLine: null });
     onSelectionChange?.(null);
   }, [onCursorContextChange, onSelectionChange, path]);
@@ -228,6 +231,9 @@ export function WorkspaceEditor({
     if (!path) return;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
+    const selectionKey = end > start ? `${path}:${start}:${end}` : null;
+    if (selectionKey === lastFallbackSelectionRef.current) return;
+    lastFallbackSelectionRef.current = selectionKey;
     const lineOf = (offset: number) => el.value.slice(0, offset).split("\n").length;
     const startLine = lineOf(Math.min(start, end));
     const endLine = lineOf(Math.max(start, end));
@@ -459,9 +465,14 @@ export function WorkspaceEditor({
               ) : (
                 <textarea ref={fallbackTextareaRef} aria-label={label} className="workspace-fallback mono" value={text} spellCheck={false} readOnly={switching}
                   onChange={(event) => session.change(path, event.target.value)}
+                  onMouseDown={() => {
+                    lastFallbackSelectionRef.current = null;
+                  }}
                   onSelect={(event) => syncFallbackSelection(event.currentTarget)}
                   onMouseUp={(event) => syncFallbackSelection(event.currentTarget)}
-                  onKeyUp={(event) => syncFallbackSelection(event.currentTarget)}
+                  onKeyUp={(event) => {
+                    if (event.key !== "Escape") syncFallbackSelection(event.currentTarget);
+                  }}
                   onScroll={() => onSelectionChange?.(null)} />
               )}
               {!comparing && editorOverlay}
