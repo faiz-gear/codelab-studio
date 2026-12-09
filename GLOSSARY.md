@@ -4,6 +4,36 @@
 
 ## Language
 
+### UI 术语映射（`en-US` ↔ `zh-CN`）
+
+代码标识符、IPC 契约、ADR 与 `en-US` 界面统一使用英文领域术语；`zh-CN` 界面统一使用下列自然中文术语，避免混排冗余双语后缀。技术专有名词、语言、工具与协议缩写（如 `CodeLab Studio`、`Go`、`TypeScript`、`Python`、`Java`、`ACP`、`LSP`、`IDE`、`Git`、`Markdown`、`JSON`、`HTTP`、`Diff`、`Schema`、`URL`、`CLI`、`PATH`）保持原样。
+
+| English Term | `zh-CN` UI 术语 | Avoid |
+| --- | --- | --- |
+| Course | 课程 | Tutorial, Project, Repo |
+| Course Pack | 课程包 | Package, Bundle, Template |
+| Starter | 初始模板 | Boilerplate, Seed, Scaffold |
+| Workspace | 工作区 | Project, Course Directory, Sandbox |
+| Trial Workspace | 试跑工作区 | Preview Sandbox, Draft Folder |
+| Module Root | 模块根目录 | Project Root, Package Dir |
+| Chapter | 章节 | Section, Lesson, Module |
+| Exercise | 练习 | Problem, Task, Challenge |
+| Command Block | 命令块 | Code Block, Script, Snippet |
+| Reference Solution | 参考解答 | Answer, Patch, RefPatch |
+| Managed Runtime | 托管运行时 | Bundled SDK, Local Compiler |
+| Managed Daemon | 常驻服务 | Background Job, Server Tab, Worker |
+| Check | 验收项 | Rule, Assertion (for full check item) |
+| Test Suite | 测试套件 | — |
+| Command Test | 命令测试 | — |
+| Self-Check | 自查项 | Manual Test, Checklist Note |
+| Check Result | 验收结果 | Grade, Score, Test Output |
+| Trust State | 信任状态 | Sandbox Mode, Approved Pack |
+| Tutor Session | 助教会话 | Chat Thread, Agent Process, LLM Session |
+| Context Snapshot | 上下文快照 | Prompt Context, Memory, Attachment |
+| Permission Policy | 权限策略 | Sandbox Policy, Security Mode |
+| Desktop Release | 桌面版发布 | Build |
+| Public Preview | 公开预览版 | Release Draft |
+
 ### 内容与工作区
 
 **Course**:
@@ -60,6 +90,12 @@ _Avoid_: Background Job, Server Tab, Worker
 隶属于某个 Exercise 的单条验收条件，包括可自动判定的客观校验与由学习者手动勾选的 Self-Check。
 _Avoid_: Rule, Assertion (when referring to the full check item)
 
+**Test Suite**:
+运行 Workspace 内可见的测试文件的自动化 Check。通过要求真实测试框架产出可解析的有效报告、至少一个用例通过，且 Course 指定的必选用例全部通过。
+
+**Command Test**:
+根据命令退出码和 Course 声明的输出条件判定的自动化 Check。
+
 **Self-Check**:
 由学习者自主评估勾选的非自动化 Check，默认作为引导提示而不阻塞自动验收达成 Exercise 完成态（除非课程显式标为必选）。
 _Avoid_: Manual Test, Checklist Note
@@ -85,3 +121,13 @@ _Avoid_: Prompt Context, Memory, Attachment
 **Permission Policy**:
 约束本地 ACP 编码 Agent 访问能力的授权策略；默认放行工作区内非敏感只读，对文件写入、越界读取及命令执行强制弹窗审批。
 _Avoid_: Sandbox Policy, Security Mode
+
+### 桌面分发
+
+**Desktop Release**:
+CodeLab Studio 桌面应用的一个版本，包含相同版本号的各平台安装包，经维护者验收发布后向用户提供下载。
+_Avoid_: Build
+
+**Public Preview**:
+面向早期用户公开下载的 Desktop Release，发布说明会注明适用平台和当前的安装限制。
+_Avoid_: Release Draft

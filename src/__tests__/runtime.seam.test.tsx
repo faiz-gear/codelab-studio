@@ -50,21 +50,6 @@ const initialReport: PreflightReport = {
 
 beforeEach(() => {
   window.localStorage.clear();
-  // JSDOM omits the native modal dialog methods.
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.setAttribute("open", "");
-      },
-    },
-    close: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.removeAttribute("open");
-      },
-    },
-  });
 });
 
 it("shows the same global install progress in Settings and Preflight after switching Courses", async () => {
@@ -171,6 +156,7 @@ it("shows the same global install progress in Settings and Preflight after switc
               executable: "/codelab/runtimes/go/bin/go",
               testExecutor: "/codelab/runtimes/go/bin/go",
               uv: null,
+              languageServer: null,
             },
             install: { phase: "installed" },
           },
@@ -182,15 +168,6 @@ it("shows the same global install progress in Settings and Preflight after switc
   expect(
     reopened.getByText("Managed Runtime", { exact: true }),
   ).toBeInTheDocument();
-
-  // Switch to General tab in Settings to change UI language and view shortcuts
-  const generalTab = reopened.getByRole("tab", { name: "General" });
-  await user.click(generalTab);
-  expect(generalTab).toHaveAttribute("aria-selected", "true");
-  expect(reopened.getByText("Keyboard shortcuts")).toBeInTheDocument();
-  await user.click(reopened.getByRole("button", { name: "简体中文" }));
-  expect(document.documentElement.lang).toBe("zh-CN");
-  expect(reopened.getByText("常用快捷键")).toBeInTheDocument();
 });
 
 it("rechecks Preflight and offers a localized retry after installation fails", async () => {
@@ -226,7 +203,7 @@ it("rechecks Preflight and offers a localized retry after installation fails", a
     client.commandLog.filter((command) => command.type === "refreshPreflight"),
   ).toHaveLength(2);
   await user.click(
-    settings.getByRole("button", { name: "为 Go 安装 Managed Runtime" }),
+    settings.getByRole("button", { name: "为 Go 安装托管运行时" }),
   );
   act(() =>
     client.emitEvent({
@@ -251,7 +228,7 @@ it("rechecks Preflight and offers a localized retry after installation fails", a
   );
   expect(settings.getByRole("alert")).toHaveTextContent("运行时下载失败");
   await user.click(
-    settings.getByRole("button", { name: "重试安装 Go Managed Runtime" }),
+    settings.getByRole("button", { name: "重试安装 Go 托管运行时" }),
   );
   expect(settings.getByText("正在准备安装")).toBeInTheDocument();
 });

@@ -46,6 +46,10 @@ export const ERROR_CODES = [
   "COURSE_MARKDOWN_INVALID",
   "COURSE_MANIFEST_INVALID",
   "COURSE_CHECKS_INVALID",
+  "TEST_SUITE_ADAPTER_UNAVAILABLE",
+  "JAVA_TOOLCHAIN_UNAVAILABLE",
+  "JAVA_JUNIT_LAUNCHER_UNAVAILABLE",
+  "JAVA_SOURCES_NOT_FOUND",
   "GIT_COURSE_FETCH_FAILED",
   "GIT_COURSE_CACHE_FAILED",
   "NO_ACTIVE_GIT_COURSE",
@@ -76,10 +80,25 @@ export const ERROR_CODES = [
   "RUNTIME_INTEGRITY_FAILED",
   "RUNTIME_INSTALL_FAILED",
   "EXECUTION_FAILED",
+  "VERIFICATION_BUSY",
+  "CHECK_NOT_FOUND",
+  "EXERCISE_COMPLETION_BLOCKED",
+  "DAEMON_PORT_CONFLICT",
+  "DAEMON_NOT_READY",
   "COMMAND_BLOCK_NOT_FOUND",
   "COMMAND_CWD_INVALID",
   "COMMAND_SHELL_UNAVAILABLE",
   "TERMINAL_NOT_FOUND",
+  "ACP_COMMAND_INVALID",
+  "ACP_ADAPTER_NOT_FOUND",
+  "ACP_AGENT_START_FAILED",
+  "ACP_AUTH_REQUIRED",
+  "ACP_HANDSHAKE_FAILED",
+  "ACP_PROTOCOL_ERROR",
+  "ACP_PROCESS_EXITED",
+  "TUTOR_PROMPT_EMPTY",
+  "TUTOR_BUSY",
+  "TUTOR_PERMISSION_NOT_FOUND",
   "SHUTDOWN_FAILED",
   "IPC_UNAVAILABLE",
   "UNEXPECTED_ERROR",
@@ -94,11 +113,68 @@ export interface DomainError {
   details?: Record<string, string>;
 }
 
+export type AcpAgentPreset =
+  | "claudeCode"
+  | "geminiCli"
+  | "codexCli"
+  | "openCode"
+  | "custom";
+
+export const ACP_AGENT_PRESETS: readonly {
+  id: AcpAgentPreset;
+  label: string;
+  defaultCommand: string;
+}[] = [
+  { id: "claudeCode", label: "Claude Code", defaultCommand: "claude-agent-acp" },
+  { id: "geminiCli", label: "Gemini CLI", defaultCommand: "gemini --acp" },
+  { id: "codexCli", label: "Codex CLI", defaultCommand: "codex-acp" },
+  { id: "openCode", label: "OpenCode", defaultCommand: "opencode acp" },
+  { id: "custom", label: "Custom", defaultCommand: "" },
+] as const;
+
+export type PermissionPolicy = "guided_readonly" | "strict_ask_all";
+export type TeachingStyle = "socratic" | "direct";
+
+export interface TutorSettings {
+  preset: AcpAgentPreset;
+  command: string;
+  permissionPolicy: PermissionPolicy;
+  teachingStyle: TeachingStyle;
+}
+
+export const DEFAULT_TUTOR_SETTINGS: TutorSettings = {
+  preset: "claudeCode",
+  command: "claude-agent-acp",
+  permissionPolicy: "guided_readonly",
+  teachingStyle: "socratic",
+};
+
+export interface TutorSettingsPatch {
+  preset?: AcpAgentPreset;
+  command?: string;
+  permissionPolicy?: PermissionPolicy;
+  teachingStyle?: TeachingStyle;
+}
+
+export type ExternalIde = "vsCode" | "cursor" | "goLand" | "intelliJIdea";
+
+export const EXTERNAL_IDES: readonly {
+  id: ExternalIde;
+  label: string;
+}[] = [
+  { id: "vsCode", label: "VS Code" },
+  { id: "cursor", label: "Cursor" },
+  { id: "goLand", label: "GoLand" },
+  { id: "intelliJIdea", label: "IntelliJ IDEA" },
+] as const;
+
 export interface GlobalSettings {
   theme: ThemeMode;
   accent: AccentPreset;
   codeFontSize: number;
   locale: Locale;
+  preferredIde: ExternalIde;
+  tutor: TutorSettings;
 }
 
 export const DEFAULT_SETTINGS: GlobalSettings = {
@@ -106,6 +182,8 @@ export const DEFAULT_SETTINGS: GlobalSettings = {
   accent: "neutral",
   codeFontSize: 13.5,
   locale: "zh-CN",
+  preferredIde: "vsCode",
+  tutor: DEFAULT_TUTOR_SETTINGS,
 };
 
 export interface UpdateSettingsPatch {
@@ -113,6 +191,8 @@ export interface UpdateSettingsPatch {
   accent?: AccentPreset;
   codeFontSize?: number;
   locale?: Locale;
+  preferredIde?: ExternalIde;
+  tutor?: TutorSettingsPatch;
 }
 
 export interface RecentWorkspace {
@@ -176,6 +256,7 @@ export interface ManagedRuntime {
   executable: string;
   testExecutor: string;
   uv: string | null;
+  languageServer: string | null;
 }
 
 export type InstallProgress =
@@ -211,7 +292,17 @@ export interface PreflightReport {
   installDir: string;
 }
 
-export type StoreKind = "settings" | "runtimePreferences" | "recents" | "trust" | "workspace" | "progress" | "metrics";
+export type StoreKind =
+  | "settings"
+  | "runtimePreferences"
+  | "recents"
+  | "trust"
+  | "workspace"
+  | "progress"
+  | "metrics"
+  | "tutorHistory";
+
+export type StoreDetailKey = StoreKind | "dataDir";
 
 export interface StorageRecoveryNotice {
   store: StoreKind;
@@ -326,6 +417,13 @@ export interface CourseCheckSpec {
   command: string | null;
   method: string | null;
   url: string | null;
+  headers?: Record<string, string>;
+  body?: string | null;
+  expect?: { status?: number | null; headers: Record<string, string>; bodyContains?: string | null; bodyEquals?: string | null };
+  timeoutSec?: number | null;
+  expectExitCode?: number | null;
+  forbidOutput?: string[];
+  requireTests?: string[];
 }
 
 export type ContentBlock =
@@ -344,9 +442,34 @@ export interface ThreeStepProjection {
   reflectionsHtml: string | null;
 }
 
+export interface ReferenceCodeRange {
+  file: string;
+  startLine: number;
+  endLine: number;
+}
+
+export interface ChangeExplanation {
+  id: string;
+  title: string;
+  target: ReferenceCodeRange;
+  what: string;
+  why: string;
+  resultingBehavior: string;
+}
+
+export interface ExerciseGuidance {
+  objective: string;
+  instruction: string;
+  target: ReferenceCodeRange;
+  what: string;
+  why: string;
+  resultingBehavior?: string | null;
+}
+
 export interface Chapter {
   chapterId: string;
   title: string;
+  hasFallbackTitle?: boolean;
   kind: ChapterKind;
   presentation: ChapterPresentation;
   hasReferenceHint?: boolean;
@@ -357,6 +480,8 @@ export interface Chapter {
   commands: CommandBlock[];
   threeStep: ThreeStepProjection | null;
   reflectionsHtml: string | null;
+  guidance?: ExerciseGuidance | null;
+  changeExplanations?: ChangeExplanation[];
 }
 
 export interface CourseSummary {
@@ -424,9 +549,19 @@ export type WorkspaceFile = {
   revision: string | null;
 } & ({ kind: "text"; text: string } | { kind: "binary" | "tooLarge" | "missing" });
 
+export interface ReferenceRangeAssociation {
+  id: string;
+  referenceStartLine: number;
+  referenceEndLine: number;
+  workspaceStartLine: number;
+  workspaceEndLine: number;
+  overlapsDiff: boolean;
+}
+
 export interface WorkspaceComparison {
   current: WorkspaceFile;
   proposed: string;
+  rangeAssociations?: ReferenceRangeAssociation[];
 }
 
 export interface WorkspaceFilesChanged {
@@ -434,7 +569,96 @@ export interface WorkspaceFilesChanged {
   paths: string[];
 }
 
-export type ExternalIde = "vsCode" | "cursor" | "goLand" | "intelliJIdea";
+export const METRIC_EVENT_NAMES = [
+  "app_launched",
+  "course_opened",
+  "preflight_executed",
+  "runtime_installed",
+  "cmd_block_clicked",
+  "cmd_risk_modal_action",
+  "cmd_finished",
+  "file_tree_open",
+  "selection_ai_clicked",
+  "ai_mode_switched",
+  "acp_permission_decision",
+  "verify_chapter_clicked",
+  "chapter_marked_done",
+] as const;
+
+export type MetricEventName = (typeof METRIC_EVENT_NAMES)[number];
+
+export type MetricCourseKind = "builtin" | "localMarkdown" | "localPack" | "gitPack";
+export type MetricRiskSource = "commandBlock" | "verification";
+export type MetricRiskDecision = "confirm" | "cancel";
+export type MetricSelectionZone =
+  | "manual"
+  | "editor"
+  | "terminal"
+  | "checkFailure"
+  | "verificationPanel"
+  | "reflection"
+  | "portConflict";
+export type MetricSelectionAction =
+  | "explainConcept"
+  | "explainCode"
+  | "checkIssues"
+  | "diagnoseError"
+  | "ask";
+export type MetricPermissionDecision =
+  | "approved"
+  | "denied"
+  | "autoAllowed"
+  | "blockedSensitive";
+export type MetricCompletionTrigger = "verification" | "selfCheck" | "manual";
+
+export type MetricEventDetail =
+  | { detailKind: "appLaunched" }
+  | { detailKind: "courseOpened"; courseKind: MetricCourseKind; language: CourseLanguage | null }
+  | { detailKind: "preflightExecuted"; readyCount: number; totalLanguages: number }
+  | { detailKind: "runtimeInstalled"; language: CourseLanguage; succeeded: boolean; errorCode?: ErrorCode | null }
+  | { detailKind: "cmdBlockClicked"; mode: CommandMode; isRestart: boolean }
+  | { detailKind: "cmdRiskModalAction"; source: MetricRiskSource; decision: MetricRiskDecision }
+  | { detailKind: "cmdFinished"; mode: CommandMode | null; exitCode: number; stopped: boolean; durationMs: number }
+  | { detailKind: "fileTreeOpen" }
+  | { detailKind: "selectionAiClicked"; zone: MetricSelectionZone; action: MetricSelectionAction }
+  | { detailKind: "aiModeSwitched"; from: TeachingStyle; to: TeachingStyle }
+  | {
+      detailKind: "acpPermissionDecision";
+      kind: TutorPermissionKind;
+      decision: MetricPermissionDecision;
+      policy: PermissionPolicy;
+      outsideWorkspace: boolean;
+      highRisk: boolean;
+      sensitive: boolean;
+    }
+  | { detailKind: "verifyChapterClicked"; checkCount: number; requiresDaemon: boolean }
+  | {
+      detailKind: "chapterMarkedDone";
+      trigger: MetricCompletionTrigger;
+      completedExercises: number;
+      totalExercises: number;
+    };
+
+export type LocalMetricEvent =
+  | { kind: "fileTreeOpen" }
+  | { kind: "selectionAiClicked"; zone: MetricSelectionZone; action: MetricSelectionAction }
+  | { kind: "cmdRiskModalCancelled"; source: MetricRiskSource };
+
+export interface RecordLocalMetric {
+  workspaceId: number;
+  event: LocalMetricEvent;
+}
+
+export type LocalMetricRecord = {
+  event: MetricEventName;
+  recordedAt: string;
+} & MetricEventDetail;
+
+export interface WorkspaceMetrics {
+  courseOpened: number;
+  counts: Partial<Record<MetricEventName, number>>;
+  events: LocalMetricRecord[];
+}
 
 
 export interface WorkspaceTerminalRequest {
@@ -492,6 +716,277 @@ export interface TerminalUpdates {
 
 export type CommandCwdOverrides = Record<string, string>;
 
+export interface ExerciseTarget extends WorkspaceTerminalRequest { chapterId: string }
+export interface RunChecks extends ExerciseTarget { drafts: CommandDraft[]; confirmation?: number }
+export type CheckStatus = "running" | "passed" | "failed" | "timedOut" | "skipped";
+export type CompletionState = "not_started" | "in_progress" | "completed";
+export interface CheckDiff {
+  label: string;
+  expected: string;
+  actual: string;
+}
+export interface CheckResult {
+  checkId: string; status: CheckStatus; durationMs: number;
+  diffs: CheckDiff[];
+  rawOutput: string;
+  testCases: { name: string; status: CheckStatus; durationMs: number; output: string }[];
+  error: DomainError | null;
+}
+export interface ChapterProgress {
+  completionState: CompletionState;
+  lastCheckResults: CheckResult[];
+  selfChecks: Record<string, boolean>;
+}
+export interface LearningProgress {
+  workspaceId: number; completedExercises: number; totalExercises: number;
+  runningChapterId: string | null; chapters: Record<string, ChapterProgress>;
+}
+
+export type TutorRole = "user" | "assistant";
+export type TutorMessageStatus = "streaming" | "completed" | "cancelled" | "failed";
+export type TutorPermissionKind = "read" | "write" | "execute";
+export type TutorPermissionStatus =
+  | "pending"
+  | "autoAllowed"
+  | "approved"
+  | "denied"
+  | "blockedSensitive"
+  | "cancelled";
+
+export interface TutorPermissionRequest {
+  id: string;
+  turnId: string;
+  kind: TutorPermissionKind;
+  title: string;
+  targetPath: string | null;
+  command: string | null;
+  outsideWorkspace: boolean;
+  sensitive: boolean;
+  highRisk: boolean;
+  status: TutorPermissionStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface TutorFileChange {
+  path: string;
+  beforeText: string | null;
+  afterText: string;
+  createdAt: string;
+}
+
+export const MAX_CONTEXT_INPUT_TOKENS = 6_000;
+
+export type ContextDimension =
+  | "chapter"
+  | "activeFile"
+  | "terminalErrors"
+  | "verification";
+
+export type ContextQuoteSource =
+  | "manual"
+  | "editor"
+  | "terminal"
+  | "checkFailure"
+  | "verificationPanel"
+  | "reflection"
+  | "portConflict";
+
+export interface ContextQuote {
+  source: ContextQuoteSource;
+  filePath?: string | null;
+  startLine?: number | null;
+  endLine?: number | null;
+  label?: string | null;
+  text: string;
+}
+
+export interface ContextSnapshotInput {
+  workspaceId: number;
+  chapterId?: string | null;
+  activeFilePath?: string | null;
+  activeFileText?: string | null;
+  activeFileStartLine?: number | null;
+  activeFileEndLine?: number | null;
+  quote?: ContextQuote | null;
+  excludedDimensions?: ContextDimension[];
+  prompt?: string | null;
+  teachingStyle?: TeachingStyle | null;
+}
+
+export interface ContextVerificationFailedTest {
+  name: string;
+  lines?: string[];
+}
+
+export interface ContextVerificationPreviewItem {
+  title: string;
+  status?: CheckStatus | null;
+  durationMs?: number | null;
+  diffs?: CheckDiff[];
+  failedTests?: ContextVerificationFailedTest[];
+}
+
+export interface ContextVerificationRawOutput {
+  title: string;
+  lines: string[];
+}
+
+export type ContextChipPreview =
+  | {
+      dimension: "chapter";
+      chapterId: string;
+      title: string;
+      hasFallbackTitle?: boolean;
+      kind: ChapterKind;
+      entryFile?: string | null;
+      body: string;
+      checks?: string[];
+      dropped?: boolean;
+    }
+  | {
+      dimension: "activeFile";
+      path: string;
+      lineRange?: string | null;
+      lines: string;
+      dropped?: boolean;
+    }
+  | {
+      dimension: "terminalErrors";
+      lineCount: number;
+      lines: string;
+    }
+  | {
+      dimension: "verification";
+      chapterId: string;
+      completionState: CompletionState;
+      items: ContextVerificationPreviewItem[];
+      rawOutputs?: ContextVerificationRawOutput[];
+      dropped?: boolean;
+    };
+
+export interface ContextChip {
+  dimension: ContextDimension;
+  label: string;
+  detail?: string | null;
+  preview: string;
+  previewData?: ContextChipPreview | null;
+  estimatedTokens: number;
+  truncated: boolean;
+}
+
+export interface ContextSnapshot {
+  workspaceId: number;
+  chapterId: string | null;
+  quote: ContextQuote | null;
+  chips: ContextChip[];
+  excludedDimensions: ContextDimension[];
+  estimatedTokens: number;
+  maxTokens: number;
+  truncated: boolean;
+  sensitiveFiltered: boolean;
+  renderedPreamble: string;
+}
+
+export interface TutorMessage {
+  id: string;
+  turnId: string;
+  role: TutorRole;
+  content: string;
+  teachingStyle: TeachingStyle;
+  status: TutorMessageStatus;
+  error: DomainError | null;
+  quote?: ContextQuote | null;
+  contextDimensions?: ContextDimension[];
+  permissions: TutorPermissionRequest[];
+  fileChanges: TutorFileChange[];
+  createdAt: string;
+}
+
+export type TutorSessionStatus =
+  | "idle"
+  | "starting"
+  | "ready"
+  | "streaming"
+  | "awaitingPermission"
+  | "error";
+
+export interface TutorSessionSnapshot {
+  workspaceId: number;
+  status: TutorSessionStatus;
+  processRunning: boolean;
+  sessionReused: boolean;
+  preset: AcpAgentPreset;
+  command: string;
+  agentName: string | null;
+  permissionPolicy: PermissionPolicy;
+  teachingStyle: TeachingStyle;
+  activeTurnId: string | null;
+  lastError: DomainError | null;
+  canRetry: boolean;
+  messages: TutorMessage[];
+}
+
+export interface TutorHandshakeRequest {
+  preset: AcpAgentPreset;
+  command: string;
+}
+
+export interface TutorHandshakeResult {
+  preset: AcpAgentPreset;
+  command: string;
+  protocolVersion: string | null;
+  agentName: string | null;
+  agentVersion: string | null;
+}
+
+export interface SendTutorPrompt {
+  workspaceId: number;
+  prompt: string;
+  teachingStyle?: TeachingStyle;
+  contextPreamble?: string;
+  context?: ContextSnapshotInput;
+}
+
+export interface RespondTutorPermission {
+  workspaceId: number;
+  requestId: string;
+  allow: boolean;
+}
+
+export interface WorkspaceTutorRequest {
+  workspaceId: number;
+}
+
+export type LanguageDocument = { path: string; text: string };
+export type LanguageDocumentVersion = WorkspacePath & { version: number };
+export type LanguageStatus = "starting" | "ready" | "missing" | "degraded";
+export type LanguageStatusChanged = LanguageDocumentVersion & { language: CourseLanguage; status: LanguageStatus };
+export type LanguageDiagnostics = LanguageDocumentVersion & { diagnostics: LanguageDiagnostic[] };
+export type LanguageFeature = "completion" | "hover";
+
+export type LanguagePosition = { line: number; character: number };
+export type LanguageRange = { start: LanguagePosition; end: LanguagePosition };
+export type LanguageMarkup = string | { kind: string; value: string } | { language: string; value: string };
+export type LanguageDiagnostic = {
+  range: LanguageRange; message: string; severity?: number | null; source?: string | null; code?: string | number | null;
+};
+export type LanguageCompletionItem = {
+  label: string;
+  kind?: number | null;
+  detail?: string | null;
+  documentation?: LanguageMarkup | null;
+  filterText?: string | null;
+  sortText?: string | null;
+  insertText?: string | null;
+  insertTextFormat?: number | null;
+  textEdit?: { newText: string; range?: LanguageRange | null; insert?: LanguageRange | null; replace?: LanguageRange | null } | null;
+  additionalTextEdits?: { range: LanguageRange; newText: string }[];
+};
+export type LanguageFeatureResult =
+  | { kind: "completion"; value: { items: LanguageCompletionItem[]; isIncomplete?: boolean } }
+  | { kind: "hover"; value: { contents: LanguageMarkup[]; range?: LanguageRange | null } };
+
 export type AppCommand =
   | { type: "bootstrap" }
   | { type: "getSettings" }
@@ -518,6 +1013,8 @@ export type AppCommand =
   | { type: "openRecentWorkspace"; payload: { path: string } }
   | { type: "listWorkspaceFiles"; payload: WorkspacePath }
   | { type: "readWorkspaceFile"; payload: WorkspacePath }
+  | { type: "syncLanguageDocument"; payload: { workspaceId: number; version: number; document: LanguageDocument | null } }
+  | { type: "requestLanguageFeature"; payload: { workspaceId: number; version: number; feature: LanguageFeature; line: number; character: number } }
   | { type: "writeWorkspaceFile"; payload: WorkspacePath & { text: string; expectedRevision: string | null } }
   | { type: "previewChapterSolution"; payload: { workspaceId: number; chapterId: string } }
   | { type: "listStarterFiles"; payload: { workspaceId: number } }
@@ -535,10 +1032,26 @@ export type AppCommand =
   | { type: "runCommandBlock"; payload: RunCommandBlock }
   | { type: "getCommandCwdOverrides"; payload: WorkspaceTerminalRequest }
   | { type: "setCommandCwdOverride"; payload: WorkspaceTerminalRequest & { commandId: string; cwd: string | null } }
+  | { type: "runChecks"; payload: RunChecks }
+  | { type: "getProgress"; payload: WorkspaceTerminalRequest }
+  | { type: "resetProgress"; payload: WorkspaceTerminalRequest }
+  | { type: "exportLearningRecord"; payload: WorkspaceTerminalRequest }
+  | { type: "setSelfCheck"; payload: ExerciseTarget & { checkId: string; checked: boolean } }
+  | { type: "completeExercise"; payload: ExerciseTarget }
   | { type: "getPreflight" }
   | { type: "refreshPreflight" }
   | { type: "setRuntimePreference"; payload: RuntimePreference }
   | { type: "installManagedRuntime"; payload: { language: CourseLanguage } }
+  | { type: "testTutorHandshake"; payload: TutorHandshakeRequest }
+  | { type: "getTutorSession"; payload: WorkspaceTutorRequest }
+  | { type: "buildTutorContext"; payload: ContextSnapshotInput }
+  | { type: "sendTutorPrompt"; payload: SendTutorPrompt }
+  | { type: "stopTutorTurn"; payload: WorkspaceTutorRequest }
+  | { type: "retryTutorTurn"; payload: WorkspaceTutorRequest }
+  | { type: "respondTutorPermission"; payload: RespondTutorPermission }
+  | { type: "clearTutorSession"; payload: WorkspaceTutorRequest }
+  | { type: "getWorkspaceMetrics"; payload: WorkspaceTerminalRequest }
+  | { type: "recordLocalMetric"; payload: RecordLocalMetric }
   | { type: "shutdown" };
 
 export type PreflightCommand = Extract<
@@ -563,6 +1076,8 @@ export type AppResponse =
   | { type: "recentWorkspaceOpened"; payload: { course: LoadedCourse; workspace: WorkspaceSummary | null } }
   | { type: "workspaceEntries"; payload: WorkspaceEntry[] }
   | { type: "workspaceFile"; payload: WorkspaceFile }
+  | { type: "languageDocumentSynced" }
+  | { type: "languageFeature"; payload: LanguageFeatureResult | null }
   | { type: "workspaceFileConflict"; payload: WorkspaceFile }
   | { type: "workspaceComparisons"; payload: WorkspaceComparison[] }
   | { type: "starterFiles"; payload: string[] }
@@ -575,18 +1090,30 @@ export type AppResponse =
   | { type: "commandSaveConflict"; payload: { file: WorkspaceFile; saved: WorkspaceFile[] } }
   | { type: "commandFailed"; payload: { error: DomainError; saved: WorkspaceFile[] } }
   | { type: "commandStarted"; payload: { terminal: TerminalSummary; saved: WorkspaceFile[] } }
+  | { type: "verificationStarted"; payload: { progress: LearningProgress; saved: WorkspaceFile[] } }
+  | { type: "progress"; payload: LearningProgress }
+  | { type: "learningRecord"; payload: Record<string, unknown> }
   | { type: "preflight"; payload: PreflightReport }
+  | { type: "tutorHandshake"; payload: TutorHandshakeResult }
+  | { type: "tutorContext"; payload: ContextSnapshot }
+  | { type: "tutorSession"; payload: TutorSessionSnapshot }
+  | { type: "workspaceMetrics"; payload: WorkspaceMetrics }
   | { type: "shutdown"; payload: ShutdownReport };
 
 export type AppEvent =
+  | { type: "progressUpdated"; payload: LearningProgress }
   | { type: "settingsUpdated"; payload: GlobalSettings }
   | { type: "recentsUpdated"; payload: RecentWorkspace[] }
   | { type: "trustUpdated"; payload: TrustEntry[] }
+  | { type: "builtinCoursesUpdated"; payload: CourseSummary[] }
   | { type: "courseLoaded"; payload: LoadedCourse }
   | { type: "courseSourceChanged"; payload: CourseSourceChangedEvent }
   | { type: "courseTrustChanged"; payload: { source: CourseSource; trusted: boolean } }
   | { type: "workspaceFilesChanged"; payload: WorkspaceFilesChanged }
+  | { type: "languageStatusChanged"; payload: LanguageStatusChanged }
+  | { type: "languageDiagnostics"; payload: LanguageDiagnostics }
   | { type: "preflightUpdated"; payload: PreflightReport }
+  | { type: "tutorSessionUpdated"; payload: TutorSessionSnapshot }
   | { type: "shutdownCompleted"; payload: ShutdownReport };
 
 export type LocalPathPickKind = "markdownFile" | "coursePackDir" | "workspaceDir";

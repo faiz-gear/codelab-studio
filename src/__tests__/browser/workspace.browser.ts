@@ -34,8 +34,7 @@ test("Monaco preserves a draft after a disk change and renders a side-by-side di
     .toBe("package main // learner draft\n");
   await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Workspace & file actions" }).click();
-  await page.getByRole("dialog", { name: "Workspace & file actions" }).getByRole("button", { name: "Compare files" }).click();
+  await page.getByRole("button", { name: "Compare files" }).click();
   await tree.getByRole("button", { name: "other.go", exact: true }).click();
   const comparison = page.getByRole("region", { name: "main.go and other.go" });
   const diff = comparison.locator(".monaco-diff-editor.side-by-side");
@@ -63,4 +62,27 @@ test("shows the reviewed Reference Solution in Monaco before enabling confirmati
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("tabpanel").getByText("// reference implementation", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.workspaceSmoke.readMainFile())).toBe("package main\n// reference implementation\n");
+});
+
+test("Monaco shows completion, hover documentation and diagnostic markers from CoreClient", async ({ page }) => {
+  await page.goto("/src/__tests__/browser/workspace.html?language-server");
+  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Choose Workspace" }).click();
+  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.getByRole("navigation", { name: "Files" }).getByRole("button", { name: "main.go", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Go LSP ready" })).toBeVisible();
+
+  const editor = page.locator(".workspace-text-editor .monaco-editor");
+  const line = editor.locator(".view-line").first();
+  await expect(line).toHaveText("package main");
+  await expect(editor.locator(".squiggly-warning")).toBeVisible();
+  await line.hover({ position: { x: 8, y: 7 } });
+  await expect(editor.locator(".monaco-hover").getByText("Fixture documentation")).toBeVisible();
+  await expect(editor.locator(".monaco-hover").getByText("Fixture diagnostic")).toBeVisible();
+  await line.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+Space");
+  await expect(editor.locator(".suggest-widget").getByText("mainFixture")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(line).toHaveText("package mainFixture");
 });

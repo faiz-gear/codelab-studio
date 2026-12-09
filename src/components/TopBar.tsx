@@ -1,11 +1,12 @@
 import { ArcButton } from "./arc/ArcButton";
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   courseSourceKey,
   type CourseSummary,
   type LoadedCourse,
 } from "../core/contracts";
 import type { Messages } from "../i18n";
+import { moveVerticalListFocus } from "./focusTrap";
 import { PreflightPopover } from "./PreflightPopover";
 import type { RuntimePanelProps } from "./RuntimePanel";
 import {
@@ -17,6 +18,7 @@ import {
   PanelLeftOpenIcon,
   SettingsIcon,
   SlidersIcon,
+  SparklesIcon,
 } from "./Icons";
 
 export interface TopBarProps {
@@ -26,12 +28,15 @@ export interface TopBarProps {
   activeCourse: LoadedCourse | null;
   completedExercises?: number;
   focusMode: boolean;
+  tutorOpen?: boolean;
+  tutorTriggerRef?: RefObject<HTMLButtonElement | null>;
   appearanceOpen: boolean;
   appearanceTriggerRef: RefObject<HTMLButtonElement | null>;
   onGoHome: () => void;
   onSelectCourse: (course: CourseSummary) => void;
-  onOpenImportModal: () => void;
+  onOpenImportModal: (trigger?: HTMLElement | null) => void;
   onToggleFocusMode: () => void;
+  onToggleTutor?: () => void;
   onOpenAppearance: () => void;
   runtimePanel: RuntimePanelProps;
   runtimeSettingsOpen: boolean;
@@ -45,12 +50,15 @@ export function TopBar({
   activeCourse,
   completedExercises = 0,
   focusMode,
+  tutorOpen = false,
+  tutorTriggerRef,
   appearanceOpen,
   appearanceTriggerRef,
   onGoHome,
   onSelectCourse,
   onOpenImportModal,
   onToggleFocusMode,
+  onToggleTutor,
   onOpenAppearance,
   runtimePanel,
   runtimeSettingsOpen,
@@ -63,6 +71,13 @@ export function TopBar({
 
   useEffect(() => {
     if (!menuOpen) return;
+    queueMicrotask(() => {
+      const activeItem = menuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"].is-active'
+      );
+      const firstItem = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+      (activeItem ?? firstItem)?.focus();
+    });
     const handlePointerDown = (event: MouseEvent) => {
       if (
         dropdownRef.current &&
@@ -75,7 +90,9 @@ export function TopBar({
       if (event.key === "Escape") {
         event.preventDefault();
         setMenuOpen(false);
-        courseTriggerRef.current?.focus();
+        queueMicrotask(() => courseTriggerRef.current?.focus());
+      } else if (event.key === "Tab") {
+        setMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -86,54 +103,8 @@ export function TopBar({
     };
   }, [menuOpen]);
 
-  function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (!menuOpen) {
-        setMenuOpen(true);
-        window.requestAnimationFrame(() => {
-          const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
-          if (!items || items.length === 0) return;
-          const target = event.key === "ArrowUp" ? items[items.length - 1] : items[0];
-          target?.focus();
-        });
-      }
-    }
-  }
-
-  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (
-      event.key !== "ArrowDown" &&
-      event.key !== "ArrowUp" &&
-      event.key !== "Home" &&
-      event.key !== "End"
-    ) {
-      return;
-    }
-    const items = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
-    );
-    if (items.length === 0) return;
-    event.preventDefault();
-    const index = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? items.length - 1
-          : event.key === "ArrowDown"
-            ? (index + 1) % items.length
-            : index <= 0
-              ? items.length - 1
-              : index - 1;
-    items[next]?.focus();
-  }
-
   const activeSourceKey = activeCourse && courseSourceKey(activeCourse.source);
-  const builtinTitle = activeCourse?.isBuiltin
-    ? messages.welcome.courseTexts[activeCourse.courseId]?.title
-    : undefined;
-  const activeTitle = builtinTitle ?? activeCourse?.title ?? messages.topbar.courseMenuEmpty;
+  const activeTitle = activeCourse?.title ?? messages.topbar.courseMenuEmpty;
 
   return (
     <header className="topbar">
@@ -158,7 +129,12 @@ export function TopBar({
           aria-expanded={menuOpen}
           aria-label={messages.topbar.courseMenuLabel}
           onClick={() => setMenuOpen((open) => !open)}
-          onKeyDown={handleTriggerKeyDown}
+          onKeyDown={(event) => {
+            if (!menuOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              event.preventDefault();
+              setMenuOpen(true);
+            }
+          }}
         >
           {activeCourse?.language ? (
             <span className="lang-tag" data-lang={activeCourse.language}>
@@ -175,7 +151,9 @@ export function TopBar({
             className="dd-menu"
             role="menu"
             aria-label={messages.topbar.courseMenuLabel}
-            onKeyDown={handleMenuKeyDown}
+            onKeyDown={(event) =>
+              moveVerticalListFocus(event.currentTarget, '[role="menuitem"]', event)
+            }
           >
             {builtinCourses.length > 0 ? (
               <div className="dd-group">
@@ -183,9 +161,6 @@ export function TopBar({
                   {messages.topbar.builtinGroupLabel}
                 </div>
                 {builtinCourses.map((course) => {
-                  const displayTitle =
-                    messages.welcome.courseTexts[course.courseId]?.title ??
-                    course.title;
                   const isActive = activeSourceKey === courseSourceKey(course.source);
                   return (
                     <ArcButton
@@ -203,7 +178,7 @@ export function TopBar({
                           {course.language}
                         </span>
                       ) : null}
-                      <span className="dd-item-title">{displayTitle}</span>
+                      <span className="dd-item-title">{course.title}</span>
                       <span className="mono muted dd-item-meta">
                         {course.totalExercises}
                       </span>
@@ -254,7 +229,7 @@ export function TopBar({
               className="dd-item"
               onClick={() => {
                 setMenuOpen(false);
-                onOpenImportModal();
+                onOpenImportModal(courseTriggerRef.current);
               }}
             >
               <FolderDownIcon size={14} />
@@ -309,6 +284,21 @@ export function TopBar({
               <PanelLeftCloseIcon size={14} />
             )}
             <span className="topbar-action-label">{messages.topbar.focusModeLabel}</span>
+          </ArcButton>
+        ) : null}
+
+        {activeCourse && onToggleTutor ? (
+          <ArcButton
+            ref={tutorTriggerRef}
+            type="button"
+            className={`btn btn--sm btn--pill ${tutorOpen ? "btn--ai-soft" : "btn--ghost"}`}
+            aria-expanded={tutorOpen}
+            aria-controls="tutor-drawer"
+            title={messages.topbar.tutorTooltip}
+            onClick={onToggleTutor}
+          >
+            <SparklesIcon size={14} />
+            <span className="topbar-action-label">{messages.topbar.tutorLabel}</span>
           </ArcButton>
         ) : null}
 

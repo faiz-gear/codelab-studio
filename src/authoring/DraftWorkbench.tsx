@@ -1,8 +1,9 @@
 import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CourseWorkbench } from "../components/CourseWorkbench";
+import { Select } from "../components/Select";
 import { expectResponse, type CoreClient } from "../core/client";
-import type { CourseDraft, DraftPreview, GlobalSettings, WorkspaceFile } from "../core/contracts";
+import type { CourseDraft, DraftPreview, GlobalSettings, Locale, WorkspaceFile } from "../core/contracts";
 import { formatDomainError, type Messages } from "../i18n";
 import { domainError, editorText, type EditorTab } from "../workspace/editorSession";
 const MonacoText = lazy(() => import("../workspace/MonacoSurface").then((module) => ({ default: module.MonacoTextSurface })));
@@ -14,7 +15,7 @@ export interface DraftNavigation {
 
 export function DraftWorkbench({
   client, draft, messages, settings, switching, focusMode, onToggleFocusMode,
-  onGuard, onTrial, onCopyCommand,
+  onGuard, onPreviewChange, onTrial, onCopyCommand,
 }: {
   client: CoreClient;
   draft: CourseDraft;
@@ -24,6 +25,7 @@ export function DraftWorkbench({
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onGuard: (guard: DraftNavigation | null) => void;
+  onPreviewChange?: (draftId: number, preview: DraftPreview) => void;
   onTrial: () => Promise<void>;
   onCopyCommand: (text: string) => void;
 }) {
@@ -38,8 +40,8 @@ export function DraftWorkbench({
   const selected = tabs.find(({ file }) => file.path === path);
   const text = selected ? editorText(selected) : null;
   const edits = useMemo(() => tabs.flatMap(({ file, draft }) => draft === null ? [] : [{ path: file.path, text: draft }]), [tabs]);
-  const [preview, setPreview] = useState<{ value: DraftPreview; edits: typeof edits }>({ value: draft.preview, edits });
-  const previewCurrent = preview.edits === edits;
+  const [preview, setPreview] = useState<{ value: DraftPreview; edits: typeof edits; locale: Locale }>({ value: draft.preview, edits, locale: settings.locale });
+  const previewCurrent = preview.edits === edits && preview.locale === settings.locale;
   const course = preview.value.course;
   const disabled = busy || switching;
 
@@ -61,7 +63,11 @@ export function DraftWorkbench({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void client.dispatch({ type: "previewCourseDraft", payload: { draftId: draft.id, edits } }).then((response) => {
-        if (!cancelled) setPreview({ value: expectResponse(response, "draftPreview").payload, edits });
+        if (!cancelled) {
+          const value = expectResponse(response, "draftPreview").payload;
+          setPreview({ value, edits, locale: settings.locale });
+          onPreviewChange?.(draft.id, value);
+        }
       }).catch((error) => {
         if (!cancelled) setError(formatDomainError(domainError(error), settings.locale));
       });
@@ -70,7 +76,7 @@ export function DraftWorkbench({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [client, draft.id, edits, settings.locale]);
+  }, [client, draft.id, edits, onPreviewChange, settings.locale]);
 
   const save = useCallback(async () => {
     if (busy || conflict) return false;
@@ -119,7 +125,7 @@ export function DraftWorkbench({
         !disabled &&
         edits.length > 0 &&
         conflict === null &&
-        !document.querySelector("dialog[open]")
+        !document.querySelector("dialog[open], .modal-scrim")
       ) {
         void save();
       }
@@ -149,10 +155,19 @@ export function DraftWorkbench({
       </div>
       <div className="workspace-controls draft-controls">
         <label htmlFor={fileId}>{t.sourceFile}</label>
-        <select className="text-input mono" id={fileId} value={path} disabled={disabled}
-          onChange={(event) => { setPath(event.target.value); setError(null); }}>
-          {draft.files.map((file) => <option key={file}>{file}</option>)}
-        </select>
+        <Select
+          id={fileId}
+          size="sm"
+          mono
+          className="draft-file-select"
+          value={path}
+          disabled={disabled}
+          options={draft.files.map((file) => ({ value: file, label: file }))}
+          onChange={(nextPath) => {
+            setPath(nextPath);
+            setError(null);
+          }}
+        />
         <ArcButton type="button" className="btn btn--secondary btn--sm"
           aria-keyshortcuts="Meta+S Control+S"
           disabled={disabled || edits.length === 0 || conflict !== null} onClick={() => void save()}>
@@ -181,7 +196,11 @@ export function DraftWorkbench({
               return <li key={path}>
                 <span className="mono">{path}{line && line !== "0" ? `:${line}:${column}` : ""}</span>
                 {field && <> <code>{field}</code></>}
-                <div>{t.diagnosticReasons[reasonCode] ?? formatDomainError(error, settings.locale)}</div>
+                <div>
+                  {reasonCode && Object.prototype.hasOwnProperty.call(t.diagnosticReasons, reasonCode)
+                    ? t.diagnosticReasons[reasonCode]
+                    : formatDomainError(error, settings.locale)}
+                </div>
               </li>;
             })}
           </ul>

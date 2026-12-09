@@ -1,4 +1,5 @@
 import { ArcButton } from "./arc/ArcButton";
+import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { useState } from "react";
 import {
   COURSE_LANGUAGES,
@@ -9,17 +10,11 @@ import {
   type RecentWorkspace,
 } from "../core/contracts";
 import {
-  COURSE_PLACEHOLDER_META,
   formatRelativeTime,
   interpolate,
   type Messages,
 } from "../i18n";
-import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { FolderDownIcon, FolderIcon, PlayIcon } from "./Icons";
-import {
-  getSelfCheckCompletedCount,
-  type SelfCheckProgressIndex,
-} from "./selfCheckStore";
 
 export type LanguageFilter = "all" | CourseLanguage;
 
@@ -29,13 +24,11 @@ export interface WelcomeHomeProps {
   builtinCourses: CourseSummary[];
   importedCourses?: CourseSummary[];
   recents: RecentWorkspace[];
-  selfCheckProgress?: SelfCheckProgressIndex;
   onOpenBuiltinCourse: (courseId: string) => void;
   onSelectImportedCourse?: (course: CourseSummary) => void;
   onOpenRecentWorkspace: (workspacePath: string) => void;
   onOpenImportModal: () => void;
   onOpenAuthorModal: () => void;
-  onPlaceholderAction: (target: string) => void;
 }
 
 export function WelcomeHome({
@@ -44,30 +37,30 @@ export function WelcomeHome({
   builtinCourses,
   importedCourses = [],
   recents,
-  selfCheckProgress = {},
   onOpenBuiltinCourse,
   onSelectImportedCourse,
   onOpenRecentWorkspace,
   onOpenImportModal,
   onOpenAuthorModal,
-  onPlaceholderAction,
 }: WelcomeHomeProps) {
   const [languageFilter, setLanguageFilter] = useState<LanguageFilter>("all");
   const latestRecent = recents[0] ?? null;
 
-  const builtinById = new Map<string, CourseSummary>();
-  for (const course of builtinCourses) {
-    builtinById.set(course.courseId, course);
-  }
+  const isBuiltinRecent = (recent: RecentWorkspace): boolean =>
+    !recent.courseSource || recent.courseSource.kind === "builtin";
 
   const progressByCourse = new Map<string, RecentWorkspace>();
   for (const recent of recents) {
-    if (!progressByCourse.has(recent.courseId)) {
+    if (isBuiltinRecent(recent) && !progressByCourse.has(recent.courseId)) {
       progressByCourse.set(recent.courseId, recent);
     }
   }
 
-  const visibleBuiltinMeta = COURSE_PLACEHOLDER_META.filter(
+  const builtinById = new Map<string, CourseSummary>(
+    builtinCourses.map((course) => [course.courseId, course])
+  );
+
+  const visibleCourses = builtinCourses.filter(
     (course) => languageFilter === "all" || course.language === languageFilter
   );
 
@@ -77,33 +70,21 @@ export function WelcomeHome({
       (course.language !== null && course.language === languageFilter)
   );
 
-  const playableVisibleCount =
-    visibleBuiltinMeta.filter((course) => builtinById.has(course.id)).length +
-    visibleImported.length;
+  const resolveRecentTitle = (recent: RecentWorkspace): string => {
+    if (isBuiltinRecent(recent)) {
+      const builtin = builtinById.get(recent.courseId);
+      if (builtin) {
+        return builtin.title;
+      }
+    }
+    return recent.courseTitle;
+  };
 
   const primaryCtaLabel = latestRecent
     ? interpolate(messages.welcome.primaryCtaContinue, {
-        title: latestRecent.courseTitle,
+        title: resolveRecentTitle(latestRecent),
       })
     : messages.welcome.primaryCtaStart;
-
-  const latestRecentCompleted = latestRecent
-    ? (() => {
-        const matchedBuiltin = builtinById.get(latestRecent.courseId);
-        const sourceKey = matchedBuiltin
-          ? courseSourceKey(matchedBuiltin.source)
-          : `builtin:${latestRecent.courseId}`;
-        const localCount = getSelfCheckCompletedCount(
-          selfCheckProgress,
-          sourceKey,
-          latestRecent.workspacePath
-        );
-        return Math.min(
-          latestRecent.totalExercises,
-          Math.max(latestRecent.completedExercises, localCount)
-        );
-      })()
-    : 0;
 
   const handlePrimaryCta = () => {
     if (latestRecent) {
@@ -113,9 +94,7 @@ export function WelcomeHome({
     const firstBuiltin = builtinCourses[0];
     if (firstBuiltin) {
       onOpenBuiltinCourse(firstBuiltin.courseId);
-      return;
     }
-    onPlaceholderAction(primaryCtaLabel);
   };
 
   return (
@@ -152,10 +131,10 @@ export function WelcomeHome({
             {latestRecent ? (
               <span>
                 {interpolate(messages.welcome.resumeSummaryPrefix, {
-                  title: latestRecent.courseTitle,
+                  title: resolveRecentTitle(latestRecent),
                 })}{" "}
                 <span className="mono">
-                  ({latestRecentCompleted} / {latestRecent.totalExercises})
+                  ({latestRecent.completedExercises} / {latestRecent.totalExercises})
                 </span>
               </span>
             ) : (
@@ -165,7 +144,10 @@ export function WelcomeHome({
 
           <div className="hero-foot">
             <span>{messages.welcome.footerDesktop}</span>
+            <span aria-hidden="true">·</span>
             <span>{messages.welcome.footerLanguages}</span>
+            <span aria-hidden="true">·</span>
+            <span>{messages.welcome.footerTutor}</span>
           </div>
         </section>
 
@@ -199,27 +181,11 @@ export function WelcomeHome({
           <div className="course-grid" data-testid="course-grid">
             {visibleImported.map((course) => {
               const sourceKey = courseSourceKey(course.source);
-              const matchedRecent = progressByCourse.get(course.courseId);
-              const localCount = getSelfCheckCompletedCount(
-                selfCheckProgress,
-                sourceKey,
-                matchedRecent?.workspacePath ?? null
-              );
-              const total =
-                matchedRecent?.totalExercises ?? course.totalExercises;
-              const completed = Math.min(
-                total,
-                Math.max(matchedRecent?.completedExercises ?? 0, localCount)
-              );
-              const pct =
-                total > 0
-                  ? Math.min(100, Math.round((completed / total) * 100))
-                  : 0;
+              const total = course.totalExercises;
               const sourceLabel =
                 course.source.kind === "gitPack"
                   ? messages.coursePack.gitBadge
                   : messages.welcome.importedBadge;
-
               return (
                 <button
                   key={sourceKey}
@@ -238,129 +204,54 @@ export function WelcomeHome({
                     </div>
                     {total > 0 ? (
                       <span className="mono muted course-card-progress">
-                        {completed} / {total}
+                        0 / {total}
                       </span>
                     ) : null}
                   </div>
                   <h3>{course.title}</h3>
                   {course.description ? <p>{course.description}</p> : null}
-                  {total > 0 ? (
-                    <div className="course-card-foot">
-                      <div className="prog-track" aria-hidden="true">
-                        <div className="prog-fill" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  ) : null}
                 </button>
               );
             })}
 
-            {visibleBuiltinMeta.map((course) => {
-              const builtin = builtinById.get(course.id);
-              const available = Boolean(builtin);
-              const copy = messages.welcome.courseTexts[course.id];
-              const matchedRecent = progressByCourse.get(course.id);
-              const sourceKey = builtin
-                ? courseSourceKey(builtin.source)
-                : `builtin:${course.id}`;
-              const localCount = available
-                ? getSelfCheckCompletedCount(
-                    selfCheckProgress,
-                    sourceKey,
-                    matchedRecent?.workspacePath ?? null
-                  )
-                : 0;
+            {visibleCourses.map((course) => {
+              const matchedRecent = progressByCourse.get(course.courseId);
+              const completed = matchedRecent?.completedExercises ?? 0;
               const total =
-                matchedRecent?.totalExercises ??
-                builtin?.totalExercises ??
-                course.totalExercises;
-              const completed = Math.min(
-                total,
-                Math.max(matchedRecent?.completedExercises ?? 0, localCount)
-              );
+                matchedRecent?.totalExercises ?? course.totalExercises;
               const pct =
                 total > 0
                   ? Math.min(100, Math.round((completed / total) * 100))
                   : 0;
-              const showZhManualBadge =
-                available &&
-                locale === "en-US" &&
-                course.id === "go-goframe-practice";
 
               return (
                 <button
-                  key={course.id}
+                  key={course.courseId}
                   type="button"
-                  disabled={!available}
-                  className={
-                    available ? "course-card" : "course-card course-card--upcoming"
-                  }
-                  onClick={() => {
-                    if (builtin) {
-                      onOpenBuiltinCourse(builtin.courseId);
-                    }
-                  }}
+                  className="course-card"
+                  onClick={() => onOpenBuiltinCourse(course.courseId)}
                 >
                   <div className="course-card-top">
-                    <div className="course-card-badges">
+                    {course.language ? (
                       <span className="lang-tag" data-lang={course.language}>
                         {course.language}
                       </span>
-                      {showZhManualBadge ? (
-                        <span className="badge badge--neutral">
-                          {messages.welcome.contentLanguageZhBadge}
-                        </span>
-                      ) : null}
-                    </div>
-                    {available ? (
-                      <span className="mono muted course-card-progress">
-                        {completed} / {total}
-                      </span>
-                    ) : (
-                      <span className="badge badge--neutral">
-                        {messages.welcome.comingSoonBadge}
-                      </span>
-                    )}
+                    ) : null}
+                    <span className="mono muted course-card-progress">
+                      {completed} / {total}
+                    </span>
                   </div>
-                  <h3>{copy.title}</h3>
-                  <p>{copy.description}</p>
+                  <h3>{course.title}</h3>
+                  <p>{course.description}</p>
                   <div className="course-card-foot">
-                    {available ? (
-                      <div className="prog-track" aria-hidden="true">
-                        <div className="prog-fill" style={{ width: `${pct}%` }} />
-                      </div>
-                    ) : (
-                      <span className="course-card-upcoming-note">
-                        {messages.welcome.comingSoonHint}
-                      </span>
-                    )}
+                    <div className="prog-track" aria-hidden="true">
+                      <div className="prog-fill" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
                 </button>
               );
             })}
           </div>
-
-          {languageFilter !== "all" && playableVisibleCount === 0 ? (
-            <div className="course-filter-cta">
-              <span>
-                {interpolate(messages.welcome.comingSoonFilterHint, {
-                  language: languageFilter,
-                })}
-              </span>
-              <ArcButton
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={onOpenImportModal}
-              >
-                <FolderDownIcon size={13} />
-                <span>
-                  {interpolate(messages.welcome.importForLanguageCta, {
-                    language: languageFilter,
-                  })}
-                </span>
-              </ArcButton>
-            </div>
-          ) : null}
         </section>
 
         <section className="home-section">
@@ -379,43 +270,28 @@ export function WelcomeHome({
                 </p>
               </div>
             ) : (
-              recents.map((item) => {
-                const matchedBuiltin = builtinById.get(item.courseId);
-                const sourceKey = matchedBuiltin
-                  ? courseSourceKey(matchedBuiltin.source)
-                  : `builtin:${item.courseId}`;
-                const localCount = getSelfCheckCompletedCount(
-                  selfCheckProgress,
-                  sourceKey,
-                  item.workspacePath
-                );
-                const completed = Math.min(
-                  item.totalExercises,
-                  Math.max(item.completedExercises, localCount)
-                );
-                return (
-                  <button
-                    key={item.workspacePath}
-                    type="button"
-                    className="recent-row"
-                    onClick={() => onOpenRecentWorkspace(item.workspacePath)}
-                  >
-                    <span className="muted" aria-hidden="true">
-                      <FolderIcon />
-                    </span>
-                    <span className="recent-title">{item.courseTitle}</span>
-                    <span className="mono recent-path" title={item.workspacePath}>
-                      {item.workspacePath}
-                    </span>
-                    <span className="mono recent-meta">
-                      {completed}/{item.totalExercises}
-                    </span>
-                    <span className="recent-meta">
-                      {formatRelativeTime(item.lastOpenedAt, locale)}
-                    </span>
-                  </button>
-                );
-              })
+              recents.map((item) => (
+                <button
+                  key={item.workspacePath}
+                  type="button"
+                  className="recent-row"
+                  onClick={() => onOpenRecentWorkspace(item.workspacePath)}
+                >
+                  <span className="muted" aria-hidden="true">
+                    <FolderIcon />
+                  </span>
+                  <span className="recent-title">{resolveRecentTitle(item)}</span>
+                  <span className="mono recent-path" title={item.workspacePath}>
+                    {item.workspacePath}
+                  </span>
+                  <span className="mono recent-meta">
+                    {item.completedExercises}/{item.totalExercises}
+                  </span>
+                  <span className="recent-meta">
+                    {formatRelativeTime(item.lastOpenedAt, locale)}
+                  </span>
+                </button>
+              ))
             )}
           </div>
         </section>

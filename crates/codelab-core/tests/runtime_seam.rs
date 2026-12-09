@@ -100,7 +100,7 @@ fn preflight_probes_concurrently_and_applies_version_floors_without_requiring_ls
         javascript.lsp.as_ref().unwrap().status,
         ProbeStatus::Missing
     );
-    assert!(!javascript.can_install);
+    assert!(javascript.can_install);
 
     let go = language(&checked, CourseLanguage::Go);
     assert_eq!(go.status, ProbeStatus::Warn);
@@ -132,6 +132,76 @@ fn preflight_probes_concurrently_and_applies_version_floors_without_requiring_ls
         proxy.value.as_deref(),
         Some("https://proxy.example.invalid,direct")
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn app_shutdown_terminates_an_in_flight_language_server_install() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
+
+    struct MissingToolchains;
+
+    impl HostToolchainProbe for MissingToolchains {
+        fn probe(&self, _: HostTool, _: Duration) -> HostProbeResult {
+            HostProbeResult::Missing
+        }
+    }
+
+    let dir = TempDir::new().unwrap();
+    let data_dir = dir.path().join("data");
+    let go = data_dir.join("runtimes/go-1.23.12/toolchain/bin/go");
+    let pid_file = dir.path().join("installer.pid");
+    fs::create_dir_all(go.parent().unwrap()).unwrap();
+    fs::write(
+        &go,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\ninstall) echo $$ > {}; exec /bin/sleep 60 ;;\n*) exit 0 ;;\nesac\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&go, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let app = App::open_with_runtime_adapters(
+        AppConfig { data_dir },
+        RuntimeAdapters {
+            host: Arc::new(MissingToolchains),
+            ..RuntimeAdapters::default()
+        },
+    )
+    .unwrap();
+    let events = app.subscribe();
+    report(&app, AppCommand::RefreshPreflight);
+    let checked = wait_for_report(&events, |report| report.checked);
+    assert!(language(&checked, CourseLanguage::Go).can_install);
+
+    report(
+        &app,
+        AppCommand::InstallManagedRuntime {
+            language: CourseLanguage::Go,
+        },
+    );
+    let started = Instant::now();
+    while !pid_file.is_file() {
+        assert!(started.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let pid: i32 = fs::read_to_string(pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(pid > 0);
+    assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
+
+    app.shutdown().unwrap();
+    let alive = unsafe { libc::kill(pid, 0) } == 0;
+    if alive {
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    assert!(!alive, "installer child remained alive after App::shutdown");
 }
 
 struct DownloadFixture {
@@ -216,8 +286,8 @@ fn preferred_managed_runtime_downloads_once_and_survives_a_course_switch() {
     let install = AppCommand::InstallManagedRuntime {
         language: CourseLanguage::JsTs,
     };
-    let system = report(&app, install.clone());
-    assert!(language(&system, CourseLanguage::JsTs).install.is_none());
+    let system = report(&app, AppCommand::GetPreflight);
+    assert!(language(&system, CourseLanguage::JsTs).can_install);
 
     let preference = |prefer_managed| {
         AppCommand::SetRuntimePreference(RuntimePreference {
@@ -708,16 +778,15 @@ fn isolated_install_stages_every_runner_and_retries_a_failed_download() {
 
 #[cfg(unix)]
 #[test]
-fn native_preflight_checks_version_and_times_out_a_stalled_executable() {
+fn native_preflight_checks_versions_and_lsp_installation_without_starting_a_server() {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     if let Some(data_dir) = std::env::var_os("CODELAB_PREFLIGHT_TEST_DATA") {
-        let app = App::open(AppConfig {
-            data_dir: data_dir.into(),
-        })
-        .unwrap();
+        let data_dir = std::path::PathBuf::from(data_dir);
+        let marker = data_dir.join("gopls-started");
+        let app = App::open(AppConfig { data_dir }).unwrap();
         let events = app.subscribe();
         report(&app, AppCommand::RefreshPreflight);
         let checked = wait_for_report(&events, |report| report.checked);
@@ -727,8 +796,10 @@ fn native_preflight_checks_version_and_times_out_a_stalled_executable() {
         let go = language(&checked, CourseLanguage::Go);
         assert_eq!(go.status, ProbeStatus::Ok);
         let lsp = go.lsp.as_ref().unwrap();
-        assert_eq!(lsp.status, ProbeStatus::Warn);
-        assert_eq!(lsp.problem, Some(ProbeProblem::Failed));
+        assert_eq!(lsp.status, ProbeStatus::Ok);
+        assert!(lsp.executable.is_some());
+        assert_eq!(lsp.problem, None);
+        assert!(!marker.exists());
         assert_eq!(checked.tools[1].problem, Some(ProbeProblem::TimedOut));
         return;
     }
@@ -741,7 +812,10 @@ fn native_preflight_checks_version_and_times_out_a_stalled_executable() {
     fs::create_dir_all(&java_bin).unwrap();
     for (path, script) in [
         (bin.join("go"), "printf 'go version go1.22.0\n'"),
-        (bin.join("gopls"), "exit 1"),
+        (
+            bin.join("gopls"),
+            r#"/usr/bin/touch "$CODELAB_PREFLIGHT_TEST_DATA/gopls-started"; exit 1"#,
+        ),
         (bin.join("curl"), "exec /bin/sleep 15"),
         (bin.join("java"), "exit 0"),
         (bin.join("javac"), "printf 'javac 17.0.1\n' >&2"),
@@ -755,7 +829,7 @@ fn native_preflight_checks_version_and_times_out_a_stalled_executable() {
     let child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "native_preflight_checks_version_and_times_out_a_stalled_executable",
+            "native_preflight_checks_versions_and_lsp_installation_without_starting_a_server",
         ])
         .env("CODELAB_PREFLIGHT_TEST_DATA", dir.path().join("data"))
         .env("PATH", bin)

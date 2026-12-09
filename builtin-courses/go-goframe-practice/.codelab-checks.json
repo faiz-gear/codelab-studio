@@ -56,8 +56,12 @@
           },
           "expect": {
             "status": 200,
-            "bodyContains": "\"status\":\"ok\""
-          }
+            "bodyContains": "\"status\":\"ok\"",
+            "headers": {
+              "content-type": "application/json; charset=utf-8"
+            }
+          },
+          "timeoutSec": 10
         },
         {
           "id": "v2",
@@ -69,7 +73,8 @@
           },
           "expect": {
             "status": 405
-          }
+          },
+          "timeoutSec": 10
         },
         {
           "id": "v3",
@@ -81,7 +86,8 @@
           },
           "expect": {
             "status": 404
-          }
+          },
+          "timeoutSec": 10
         }
       ]
     },
@@ -103,7 +109,8 @@
           },
           "expect": {
             "status": 200
-          }
+          },
+          "timeoutSec": 10
         },
         {
           "id": "v2",
@@ -119,7 +126,38 @@
           },
           "expect": {
             "status": 201,
-            "bodyContains": "\"status\":\"pending\""
+            "bodyContains": "\"status\":\"pending\"",
+            "headers": {
+              "content-type": "application/json; charset=utf-8"
+            }
+          },
+          "timeoutSec": 10
+        },
+        {
+          "id": "v3",
+          "title": "POST /tasks 拒绝空标题并返回 400",
+          "type": "http_assert",
+          "request": {
+            "method": "POST",
+            "url": "http://127.0.0.1:8080/tasks",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"title\":\"\"}"
+          },
+          "expect": {
+            "status": 400
+          }
+        },
+        {
+          "id": "v4",
+          "title": "GET /tasks/999999 返回 404",
+          "type": "http_assert",
+          "request": {
+            "url": "http://127.0.0.1:8080/tasks/999999"
+          },
+          "expect": {
+            "status": 404
           }
         },
         {
@@ -135,13 +173,19 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestTitleRules",
+            "TestCompleteIsIdempotent",
+            "TestConcurrentCreatesAssignDistinctIDs",
+            "TestTaskHTTPContract"
           ]
         }
       ]
@@ -152,13 +196,16 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestTasksSurviveReopeningSQLite"
           ]
         },
         {
@@ -174,13 +221,17 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestTasksSurviveReopeningSQLite",
+            "TestCompletionRollsBackAndFiresOnlyOnce"
           ]
         },
         {
@@ -196,13 +247,17 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestCanceledContextStopsTheStore",
+            "TestCompletionRollsBackAndFiresOnlyOnce"
           ]
         },
         {
@@ -230,7 +285,23 @@
           },
           "expect": {
             "status": 200
-          }
+          },
+          "timeoutSec": 10
+        },
+        {
+          "id": "go-contract",
+          "title": "GoFrame HTTP 合同测试与竞态检测通过",
+          "type": "test_suite",
+          "cwd": "task-api-gf",
+          "command": "go test -json -race ./...",
+          "timeoutSec": 120,
+          "expectExitCode": 0,
+          "forbidOutput": [
+            "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestGoFrameTaskHTTPContract"
+          ]
         },
         {
           "id": "s1",
@@ -245,13 +316,17 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api-gf",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestTasksSurviveReopeningORM",
+            "TestCompletionRollsBackAndFiresOnlyOnce"
           ]
         },
         {
@@ -267,14 +342,26 @@
         {
           "id": "v1",
           "title": "go test -json -race ./... 零竞态通过",
-          "type": "command_test",
+          "type": "test_suite",
           "cwd": "task-api-gf",
           "command": "go test -json -race ./...",
-          "timeoutSec": 10,
+          "timeoutSec": 120,
           "expectExitCode": 0,
           "forbidOutput": [
             "WARNING: DATA RACE"
+          ],
+          "requireTests": [
+            "TestTasksSurviveReopeningORM",
+            "TestCompletionRollsBackAndFiresOnlyOnce"
           ]
+        },
+        {
+          "id": "delivery",
+          "title": "交付 README 与独立配置文件已提供",
+          "type": "command_test",
+          "cwd": "task-api-gf",
+          "command": "test -s README.md && test -s manifest/config/config.yaml",
+          "expectExitCode": 0
         },
         {
           "id": "s1",
@@ -283,5 +370,60 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "en-US": {
+      "chapters": {
+        "ex-0": {
+          "s1": "POST /tasks returns 201 on valid creation and 400 on invalid input such as an empty title",
+          "s2": "GET /tasks/{id} returns 200 when found and 404 when missing",
+          "s3": "GET /tasks returns 200 with an empty array [] when no tasks exist",
+          "s4": "PATCH /tasks/{id} returns 200 on update, 400 on invalid input, and 404 when missing",
+          "s5": "POST /tasks/{id}/complete completes idempotently with 200 and returns 404 when missing",
+          "s6": "DELETE /tasks/{id} returns 204 on deletion and 404 when missing"
+        },
+        "ex-1": {
+          "v1": "GET /healthz returns 200 {\"status\":\"ok\"}",
+          "v2": "POST /healthz returns 405 Method Not Allowed",
+          "v3": "GET /missing returns 404 Not Found"
+        },
+        "ex-2": {
+          "v1": "GET /tasks returns 200",
+          "v2": "POST /tasks creates a task with 201 and status pending",
+          "v3": "POST /tasks rejects an empty title with 400",
+          "v4": "GET /tasks/999999 returns 404",
+          "s1": "Completed manual CRUD self-test for the in-memory store (including 400/404 and idempotent completion)"
+        },
+        "ex-3": {
+          "v1": "go test -json -race ./... passes with zero data races"
+        },
+        "ex-4": {
+          "v1": "go test -json -race ./... passes with zero data races",
+          "s1": "Verified SQLite data survives process restarts and all SQL queries are parameterized"
+        },
+        "ex-5": {
+          "v1": "go test -json -race ./... passes with zero data races",
+          "s1": "Verified transaction rollback regression test passes and task_events enforces UNIQUE(task_id, kind)"
+        },
+        "ex-6": {
+          "v1": "go test -json -race ./... passes with zero data races",
+          "s1": "Verified client cancellation stops downstream work promptly and Server.Shutdown exits gracefully"
+        },
+        "ex-7": {
+          "v1": "GET /tasks returns 200",
+          "go-contract": "GoFrame HTTP contract tests and race detector pass",
+          "s1": "Verified GoFrame HTTP layer response contract matches Exercise 0 rules"
+        },
+        "ex-8": {
+          "v1": "go test -json -race ./... passes with zero data races",
+          "s1": "Verified GoFrame gdb transaction rollback and SQLite persistence match previous behavior"
+        },
+        "ex-9": {
+          "v1": "go test -json -race ./... passes with zero data races",
+          "delivery": "Delivery README and standalone config file are provided",
+          "s1": "Completed config externalization, request logging check, and clean-database delivery verification"
+        }
+      }
+    }
+  }
 }

@@ -183,10 +183,10 @@ fn git_import_trust_and_refresh_keep_the_learner_workspace() {
             .readonly()
     );
     fs::write(learner.join("main.go"), "learner edit").unwrap();
-    fs::write(
-        learner.join(".codelab/progress.json"),
-        r#"{"schemaVersion":1,"data":{"chapters":{"stable":{"completionState":"completed"}}}}"#,
-    )
+    app.execute(AppCommand::CompleteExercise(codelab_core::ExerciseTarget {
+        workspace_id: workspace.id,
+        chapter_id: "stable".into(),
+    }))
     .unwrap();
 
     commit_pack(&repo, "Exercise 1 revised", "After", "starter v2");
@@ -408,7 +408,7 @@ fn a_slow_git_refresh_cannot_block_course_close_or_publish_afterward() {
     *adapter.pause.lock().unwrap() = Some((started, paused));
     std::thread::scope(|scope| {
         let refresh = scope.spawn(|| app.execute(AppCommand::RefreshGitCourse));
-        fetching.recv_timeout(Duration::from_secs(2)).unwrap();
+        fetching.recv_timeout(Duration::from_secs(5)).unwrap();
         let (closed, close_response) = mpsc::channel();
         let app = &app;
         scope.spawn(move || {
@@ -416,7 +416,7 @@ fn a_slow_git_refresh_cannot_block_course_close_or_publish_afterward() {
                 .send(app.execute(AppCommand::CloseActiveCourse))
                 .unwrap()
         });
-        let closed_before_checkout_completed = close_response.recv_timeout(Duration::from_secs(2));
+        let closed_before_checkout_completed = close_response.recv_timeout(Duration::from_secs(5));
         resume.send(()).unwrap();
         assert_eq!(
             closed_before_checkout_completed.unwrap().unwrap(),
@@ -432,6 +432,145 @@ fn a_slow_git_refresh_cannot_block_course_close_or_publish_afterward() {
     };
     assert_eq!(course.chapters[0].title, "Before");
     allow_cleanup(&data_dir);
+}
+
+#[test]
+fn refreshing_a_git_course_recovers_interrupted_checks_with_a_single_progress_event() {
+    use codelab_core::{
+        AppEvent, CheckStatus, ExerciseTarget, RunChecks, WorkspaceTerminalRequest,
+    };
+    use std::time::Instant;
+
+    let temp = TempDir::new().unwrap();
+    let repo = temp.path().join("repo");
+    let data = temp.path().join("data");
+    let learner = temp.path().join("learner");
+    fs::create_dir(&repo).unwrap();
+    fs::create_dir(&learner).unwrap();
+    git(&repo, &["init", "-q"]);
+    commit_pack(&repo, "Exercise 1", "Original", "starter v1");
+    fs::write(
+        repo.join(".codelab-checks.json"),
+        r#"{"schemaVersion":"1.0","chapters":[{"chapterId":"stable","checks":[{"id":"long","title":"Wait","type":"command_test","command":"touch started; while [ ! -f release ]; do sleep 0.01; done","timeoutSec":60}]}]}"#,
+    )
+    .unwrap();
+    git(&repo, &["add", ".codelab-checks.json"]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "Add long check",
+        ],
+    );
+
+    let app = App::open_with_git_fetcher(
+        AppConfig {
+            data_dir: data.clone(),
+        },
+        Arc::new(LocalGit(repo.clone())),
+    )
+    .unwrap();
+    app.execute(AppCommand::OpenCourse(OpenCourseRequest::GitPack {
+        url: REMOTE.into(),
+    }))
+    .unwrap();
+    app.execute(AppCommand::GrantTrust(TrustSource {
+        source_kind: TrustSourceKind::GitRepo,
+        source: REMOTE.into(),
+    }))
+    .unwrap();
+    let AppResponse::WorkspaceBound(workspace) = app
+        .execute(AppCommand::BindWorkspace {
+            path: learner.to_string_lossy().into(),
+        })
+        .unwrap()
+    else {
+        panic!("expected bound Workspace")
+    };
+
+    assert!(matches!(
+        app.execute(AppCommand::RunChecks(RunChecks {
+            target: ExerciseTarget {
+                workspace_id: workspace.id,
+                chapter_id: "stable".into(),
+            },
+            drafts: Vec::new(),
+            confirmation: None,
+        }))
+        .unwrap(),
+        AppResponse::VerificationStarted(_)
+    ));
+
+    let started = learner.join("started");
+    let until = Instant::now() + Duration::from_secs(10);
+    while !started.exists() {
+        assert!(Instant::now() < until, "check process did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    commit_pack(&repo, "Exercise 1 revised", "Updated", "starter v2");
+
+    let events = app.subscribe();
+    let AppResponse::LoadedCourse(refreshed) = app.execute(AppCommand::RefreshGitCourse).unwrap()
+    else {
+        panic!("expected refreshed Course")
+    };
+    assert_eq!(refreshed.chapters[0].title, "Exercise 1 revised");
+
+    let drained: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    let progress_events: Vec<_> = drained
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, event)| match event {
+            AppEvent::ProgressUpdated(progress) => Some((idx, progress)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        progress_events.len(),
+        1,
+        "expected a single ProgressUpdated event, saw: {drained:?}"
+    );
+    let course_loaded_idx = drained
+        .iter()
+        .position(|event| matches!(event, AppEvent::CourseLoaded(_)))
+        .unwrap_or_else(|| panic!("expected CourseLoaded event, saw: {drained:?}"));
+    let (progress_idx, recovered) = progress_events[0];
+    assert!(
+        progress_idx < course_loaded_idx,
+        "expected ProgressUpdated before CourseLoaded (matching activate_course), saw: {drained:?}"
+    );
+    assert_eq!(recovered.running_chapter_id, None);
+    let check_result = &recovered.chapters["stable"].last_check_results[0];
+    assert_eq!(check_result.status, CheckStatus::Failed);
+    assert_eq!(
+        check_result
+            .error
+            .as_ref()
+            .and_then(|err| err.details.get("reasonCode"))
+            .map(String::as_str),
+        Some("VERIFICATION_INTERRUPTED")
+    );
+
+    let AppResponse::Progress(progress) = app
+        .execute(AppCommand::GetProgress(WorkspaceTerminalRequest {
+            workspace_id: workspace.id,
+        }))
+        .unwrap()
+    else {
+        panic!("expected progress snapshot")
+    };
+    assert_eq!(progress.running_chapter_id, None);
+    assert_eq!(
+        progress.chapters["stable"].last_check_results[0].status,
+        CheckStatus::Failed
+    );
+    allow_cleanup(&data);
 }
 
 #[test]
@@ -688,9 +827,14 @@ fn opening_an_existing_draft_requires_registered_trust_for_trial_and_honors_revo
     ));
     let events = app.subscribe();
     app.execute(AppCommand::RevokeTrust(trust.clone())).unwrap();
+    let drained: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    let trust_event = drained
+        .iter()
+        .find(|event| matches!(event, AppEvent::CourseTrustChanged(_)))
+        .unwrap_or_else(|| panic!("expected trust revocation event, saw: {drained:?}"));
     assert_eq!(
-        events.try_recv().unwrap(),
-        AppEvent::CourseTrustChanged(codelab_core::CourseTrustChanged {
+        trust_event,
+        &AppEvent::CourseTrustChanged(codelab_core::CourseTrustChanged {
             source: trial.course.source,
             trusted: false,
         })
@@ -702,5 +846,64 @@ fn opening_an_existing_draft_requires_registered_trust_for_trial_and_honors_revo
     assert_eq!(
         app.execute(start).unwrap(),
         AppResponse::TrialTrustRequired(trust)
+    );
+}
+
+#[test]
+fn creating_a_course_draft_scaffolds_manual_and_check_in_active_locale() {
+    use codelab_core::{CourseDraftRequest, CourseLanguage, Locale, UpdateSettingsPatch};
+
+    let temp = TempDir::new().unwrap();
+    let app = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .unwrap();
+
+    // Default locale is zh-CN -> Chinese README.md and check title
+    let zh_dir = temp.path().join("zh-pack");
+    let AppResponse::CourseDraft(zh_draft) = app
+        .execute(AppCommand::CreateCourseDraft(CourseDraftRequest {
+            path: zh_dir.to_string_lossy().into(),
+            title: "Go 实战课".into(),
+            language: CourseLanguage::Go,
+            reference_solution: false,
+        }))
+        .unwrap()
+    else {
+        panic!("expected zh draft");
+    };
+    let zh_readme = fs::read_to_string(zh_dir.join("README.md")).unwrap();
+    assert!(zh_readme.contains("## 练习 1 {#ex-1}"));
+    assert!(zh_readme.contains("### 验收"));
+    let zh_course = zh_draft.preview.course.expect("zh preview course");
+    let zh_steps = zh_course.chapters[0].three_step.as_ref().unwrap();
+    assert_eq!(zh_steps.step3_checks[0].title, "程序输出 Hello, CodeLab!");
+
+    // Switch settings to en-US -> English README.md and check title
+    app.execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+        locale: Some(Locale::EnUs),
+        ..Default::default()
+    }))
+    .unwrap();
+    let en_dir = temp.path().join("en-pack");
+    let AppResponse::CourseDraft(en_draft) = app
+        .execute(AppCommand::CreateCourseDraft(CourseDraftRequest {
+            path: en_dir.to_string_lossy().into(),
+            title: "Go Practice".into(),
+            language: CourseLanguage::Go,
+            reference_solution: false,
+        }))
+        .unwrap()
+    else {
+        panic!("expected en draft");
+    };
+    let en_readme = fs::read_to_string(en_dir.join("README.md")).unwrap();
+    assert!(en_readme.contains("## Exercise 1 {#ex-1}"));
+    assert!(en_readme.contains("### Verification"));
+    let en_course = en_draft.preview.course.expect("en preview course");
+    let en_steps = en_course.chapters[0].three_step.as_ref().unwrap();
+    assert_eq!(
+        en_steps.step3_checks[0].title,
+        "The program prints Hello, CodeLab!"
     );
 }

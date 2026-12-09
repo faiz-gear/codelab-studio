@@ -1,165 +1,297 @@
 import { ArcButton } from "./arc/ArcButton";
-import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { GlobalSettings, Locale, UpdateSettingsPatch } from "../core/contracts";
-import { CloseIcon } from "./Icons";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { CoreClient } from "../core/client";
+import type {
+  GlobalSettings,
+  TrustEntry,
+  TrustSource,
+  UpdateSettingsPatch,
+  WorkspaceSummary,
+} from "../core/contracts";
+import { TutorSettingsPanel } from "../tutor/TutorSettingsPanel";
+import { EditorSettingsPanel } from "./EditorSettingsPanel";
+import {
+  ChevronLeftIcon,
+  CloseIcon,
+  ShieldCheckIcon,
+  SlidersIcon,
+  SparklesIcon,
+  TerminalIcon,
+} from "./Icons";
+import { PrivacySettingsPanel } from "./PrivacySettingsPanel";
 import { RuntimePanel, type RuntimePanelProps } from "./RuntimePanel";
+import { trapFocusOnTab } from "./focusTrap";
 
-type SettingsTab = "runtimes" | "general";
+export type SettingsTab = "tutor" | "runtime" | "editor" | "privacy";
 
-const LOCALE_OPTIONS: readonly { value: Locale; label: string }[] = [
-  { value: "zh-CN", label: "简体中文" },
-  { value: "en-US", label: "English" },
-];
+const SETTINGS_TABS: readonly SettingsTab[] = [
+  "tutor",
+  "runtime",
+  "editor",
+  "privacy",
+] as const;
+
+export interface RuntimeSettingsDialogProps extends RuntimePanelProps {
+  client: CoreClient;
+  settings: GlobalSettings;
+  initialTab?: SettingsTab;
+  trustEntries?: TrustEntry[];
+  activeWorkspace?: WorkspaceSummary | null;
+  activeCourseTrusted?: boolean;
+  onUpdateSettings: (patch: UpdateSettingsPatch) => Promise<void> | void;
+  onCopyThemeConfig?: () => void;
+  onSavedTutorConfig?: () => void;
+  onRevokeTrustEntry?: (source: TrustSource) => Promise<void>;
+  onClearTutorHistory?: (workspaceId: number) => Promise<void>;
+  onResetWorkspaceProgress?: (workspaceId: number) => Promise<void>;
+  onClose: () => void;
+}
+
+const noopAsync = async () => {};
+const noop = () => {};
 
 export function RuntimeSettingsDialog({
+  client,
   settings,
+  initialTab = "runtime",
+  trustEntries = [],
+  activeWorkspace = null,
+  activeCourseTrusted = false,
   onUpdateSettings,
+  onCopyThemeConfig = noop,
+  onSavedTutorConfig,
+  onRevokeTrustEntry = noopAsync,
+  onClearTutorHistory = noopAsync,
+  onResetWorkspaceProgress = noopAsync,
   onClose,
   ...panel
-}: RuntimePanelProps & {
-  settings: GlobalSettings;
-  onUpdateSettings: (patch: UpdateSettingsPatch) => void;
-  onClose: () => void;
-}) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("runtimes");
+}: RuntimeSettingsDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const runtimesTabRef = useRef<HTMLButtonElement>(null);
-  const generalTabRef = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Record<SettingsTab, HTMLButtonElement | null>>({
+    tutor: null,
+    runtime: null,
+    editor: null,
+    privacy: null,
+  });
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const id = useId();
   const { messages } = panel;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    runtimesTabRef.current?.focus();
-    return () => element.close();
-  }, []);
+  useLayoutEffect(() => {
+    tabRefs.current[initialTab]?.focus();
+  }, [initialTab]);
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === "Tab") {
+        trapFocusOnTab(dialog.current, event);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(
+        event.key
+      )
+    ) {
       return;
     }
     event.preventDefault();
-    const next: SettingsTab =
+    const index = SETTINGS_TABS.indexOf(activeTab);
+    const nextIndex =
       event.key === "Home"
-        ? "runtimes"
+        ? 0
         : event.key === "End"
-          ? "general"
-          : activeTab === "runtimes"
-            ? "general"
-            : "runtimes";
+          ? SETTINGS_TABS.length - 1
+          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+            ? (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+            : (index + 1) % SETTINGS_TABS.length;
+    const next = SETTINGS_TABS[nextIndex];
     setActiveTab(next);
-    (next === "runtimes" ? runtimesTabRef.current : generalTabRef.current)?.focus();
-  }
+    tabRefs.current[next]?.focus();
+  };
+
+  const renderTabIcon = (tab: SettingsTab) => {
+    switch (tab) {
+      case "tutor":
+        return <SparklesIcon size={15} />;
+      case "runtime":
+        return <TerminalIcon size={15} />;
+      case "editor":
+        return <SlidersIcon size={15} />;
+      case "privacy":
+        return <ShieldCheckIcon size={15} />;
+    }
+  };
 
   return (
-    <dialog
-      ref={dialog}
-      className="modal-card runtime-settings"
-      aria-modal="true"
-      aria-labelledby={`${id}-title`}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+    <div
+      className="modal-scrim"
+      role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <header className="modal-head">
-        <h2 id={`${id}-title`}>{messages.topbar.settingsLabel}</h2>
-        <ArcButton
-          type="button"
-          className="btn btn--ghost btn--icon btn--xs"
-          aria-label={messages.runtime.close}
-          onClick={onClose}
-        >
-          <CloseIcon size={14} />
-        </ArcButton>
-      </header>
-      <div
-        className="runtime-settings-tabs"
-        role="tablist"
-        aria-label={messages.topbar.settingsLabel}
+      <dialog
+        ref={dialog}
+        open
+        className="modal-card runtime-settings"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
       >
-        <ArcButton
-          ref={runtimesTabRef}
-          id={`${id}-tab-runtimes`}
-          type="button"
-          className="btn btn--ghost btn--sm runtime-settings-tab"
-          role="tab"
-          aria-selected={activeTab === "runtimes"}
-          tabIndex={activeTab === "runtimes" ? 0 : -1}
-          aria-controls={`${id}-panel-runtimes`}
-          onClick={() => setActiveTab("runtimes")}
-          onKeyDown={handleTabKeyDown}
-        >
-          {messages.runtime.settingsTab}
-        </ArcButton>
-        <ArcButton
-          ref={generalTabRef}
-          id={`${id}-tab-general`}
-          type="button"
-          className="btn btn--ghost btn--sm runtime-settings-tab"
-          role="tab"
-          aria-selected={activeTab === "general"}
-          tabIndex={activeTab === "general" ? 0 : -1}
-          aria-controls={`${id}-panel-general`}
-          onClick={() => setActiveTab("general")}
-          onKeyDown={handleTabKeyDown}
-        >
-          {messages.runtime.generalTab}
-        </ArcButton>
-      </div>
-      {activeTab === "runtimes" ? (
-        <div
-          className="modal-body"
-          id={`${id}-panel-runtimes`}
-          role="tabpanel"
-          aria-labelledby={`${id}-tab-runtimes`}
-        >
-          <RuntimePanel {...panel} expanded />
+      <header className="modal-head settings-dialog-head">
+        <div className="settings-dialog-title">
+          <h2 id={`${id}-title`}>{messages.topbar.settingsLabel}</h2>
+          <span className="settings-active-category" aria-hidden="true">
+            {messages.settings.tabs[activeTab]}
+          </span>
         </div>
-      ) : (
-        <div
-          className="modal-body settings-general"
-          id={`${id}-panel-general`}
-          role="tabpanel"
-          aria-labelledby={`${id}-tab-general`}
-        >
-          <section className="settings-section">
-            <span className="drawer-label">{messages.appearance.localeLabel}</span>
-            <ArcSegmentedControl
-              className="appearance-segmented"
-              options={LOCALE_OPTIONS}
-              value={settings.locale}
-              label={messages.appearance.localeGroupLabel}
-              fullWidth
-              onValueChange={(locale) => onUpdateSettings({ locale })}
-            />
-          </section>
+        <div className="settings-dialog-actions">
+          {activeWorkspace && (
+            <ArcButton
+              type="button"
+              className="btn btn--secondary btn--sm settings-return-btn"
+              onClick={onClose}
+            >
+              <ChevronLeftIcon size={13} />
+              <span>{messages.settings.returnToWorkspace}</span>
+            </ArcButton>
+          )}
+          <ArcButton
+            type="button"
+            className="btn btn--ghost btn--icon btn--xs"
+            aria-label={messages.runtime.close}
+            onClick={onClose}
+          >
+            <CloseIcon size={14} />
+          </ArcButton>
+        </div>
+      </header>
+      <div className="settings-layout">
+        <nav className="settings-sidebar" aria-label={messages.settings.categoriesLabel}>
+          <div
+            className="runtime-settings-tabs"
+            role="tablist"
+            aria-label={messages.topbar.settingsLabel}
+            onKeyDown={handleTabKeyDown}
+          >
+            {SETTINGS_TABS.map((tab) => {
+              const selected = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  ref={(el) => {
+                    tabRefs.current[tab] = el;
+                  }}
+                  id={`${id}-tab-${tab}`}
+                  type="button"
+                  className="settings-nav-btn"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  aria-controls={`${id}-panel-${tab}`}
+                  onClick={() => setActiveTab(tab)}
+                >
+                  <span className="settings-nav-icon" aria-hidden="true">
+                    {renderTabIcon(tab)}
+                  </span>
+                  <span className="settings-nav-label">{messages.settings.tabs[tab]}</span>
+                </button>
+              );
+            })}
+          </div>
+          {activeWorkspace && (
+            <div className="settings-sidebar-foot">
+              <span className="settings-sidebar-foot-label">
+                {messages.settings.activeWorkspaceLabel}
+              </span>
+              <span className="mono settings-sidebar-foot-path" title={activeWorkspace.root}>
+                {activeWorkspace.root}
+              </span>
+            </div>
+          )}
+        </nav>
 
-          <section className="settings-section">
-            <span className="drawer-label">{messages.runtime.shortcutsHeading}</span>
-            <dl className="settings-shortcuts">
-              <div className="settings-shortcut-row">
-                <dt>{messages.runtime.shortcutFocusMode}</dt>
-                <dd><kbd className="kbd-chip mono">⌘/Ctrl + B</kbd></dd>
-              </div>
-              <div className="settings-shortcut-row">
-                <dt>{messages.runtime.shortcutSaveFile}</dt>
-                <dd><kbd className="kbd-chip mono">⌘/Ctrl + S</kbd></dd>
-              </div>
-              <div className="settings-shortcut-row">
-                <dt>{messages.runtime.shortcutCloseOverlay}</dt>
-                <dd><kbd className="kbd-chip mono">Esc</kbd></dd>
-              </div>
-            </dl>
-          </section>
+        <div className="settings-panel-host">
+          <div
+            className="modal-body"
+            id={`${id}-panel-tutor`}
+            role="tabpanel"
+            aria-labelledby={`${id}-tab-tutor`}
+            hidden={activeTab !== "tutor"}
+          >
+            {activeTab === "tutor" && (
+              <TutorSettingsPanel
+                client={client}
+                settings={settings}
+                messages={messages}
+                onUpdateSettings={onUpdateSettings}
+                onSavedToast={onSavedTutorConfig}
+              />
+            )}
+          </div>
+
+          <div
+            className="modal-body"
+            id={`${id}-panel-runtime`}
+            role="tabpanel"
+            aria-labelledby={`${id}-tab-runtime`}
+            hidden={activeTab !== "runtime"}
+          >
+            {activeTab === "runtime" && <RuntimePanel {...panel} expanded />}
+          </div>
+
+          <div
+            className="modal-body"
+            id={`${id}-panel-editor`}
+            role="tabpanel"
+            aria-labelledby={`${id}-tab-editor`}
+            hidden={activeTab !== "editor"}
+          >
+            {activeTab === "editor" && (
+              <EditorSettingsPanel
+                settings={settings}
+                messages={messages}
+                onUpdateSettings={onUpdateSettings}
+                onCopyThemeConfig={onCopyThemeConfig}
+              />
+            )}
+          </div>
+
+          <div
+            className="modal-body"
+            id={`${id}-panel-privacy`}
+            role="tabpanel"
+            aria-labelledby={`${id}-tab-privacy`}
+            hidden={activeTab !== "privacy"}
+          >
+            {activeTab === "privacy" && (
+              <PrivacySettingsPanel
+                client={client}
+                locale={settings.locale}
+                messages={messages}
+                trustEntries={trustEntries}
+                activeWorkspace={activeWorkspace}
+                activeCourseTrusted={activeCourseTrusted}
+                onRevokeTrustEntry={onRevokeTrustEntry}
+                onClearTutorHistory={onClearTutorHistory}
+                onResetWorkspaceProgress={onResetWorkspaceProgress}
+              />
+            )}
+          </div>
         </div>
-      )}
-    </dialog>
+      </div>
+      </dialog>
+    </div>
   );
 }

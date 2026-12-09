@@ -12,7 +12,9 @@ use super::chapter_id::unicode_nfkc_slug;
 use super::{LoadedCourse, OpenedCourse, pack};
 use crate::filesystem::{open_canonical_dir, open_dir_at};
 use crate::workspace::WorkspacePaths;
-use crate::{CourseLanguage, DomainError, ErrorCode, WorkspaceEntryKind, WorkspaceFileContents};
+use crate::{
+    CourseLanguage, DomainError, ErrorCode, Locale, WorkspaceEntryKind, WorkspaceFileContents,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,6 +98,7 @@ impl Draft {
         request: CourseDraftRequest,
         data_dir: &Path,
         workspace_root: Option<&Path>,
+        locale: Locale,
     ) -> Result<Self, DomainError> {
         let title = request.title.trim();
         if title.is_empty() || title.chars().any(char::is_control) {
@@ -133,6 +136,7 @@ impl Draft {
             title,
             request.language,
             request.reference_solution,
+            locale,
         )
         .map_err(|_| DomainError::new(ErrorCode::DraftWriteFailed))?;
         Ok(Self {
@@ -166,7 +170,7 @@ impl Draft {
         })
     }
 
-    pub fn summary(&self) -> Result<CourseDraft, DomainError> {
+    pub fn summary(&self, locale: Locale) -> Result<CourseDraft, DomainError> {
         let mut files = Vec::new();
         let mut directories = vec![String::new()];
         while let Some(directory) = directories.pop() {
@@ -182,12 +186,16 @@ impl Draft {
             id: self.id,
             root: self.paths.root.to_string_lossy().into_owned(),
             files,
-            preview: self.preview(&[])?,
+            preview: self.preview(&[], locale)?,
             requires_registry_trust: !self.scaffolded,
         })
     }
 
-    pub fn preview(&self, edits: &[DraftEdit]) -> Result<DraftPreview, DomainError> {
+    pub fn preview(
+        &self,
+        edits: &[DraftEdit],
+        locale: Locale,
+    ) -> Result<DraftPreview, DomainError> {
         // Check the draft root identity and resolve edits as existing text files.
         self.paths.input("").map_err(|_| invalid_draft_path())?;
         let mut overrides = HashMap::new();
@@ -206,6 +214,7 @@ impl Draft {
             &self.paths.root.to_string_lossy(),
             &overrides,
             Some(&mut errors),
+            locale,
         ) {
             Ok(opened) => Some(opened.course),
             Err(error) => {
@@ -230,13 +239,14 @@ impl Draft {
         })
     }
 
-    pub fn trial_course(&self) -> Result<OpenedCourse, DomainError> {
+    pub fn trial_course(&self, locale: Locale) -> Result<OpenedCourse, DomainError> {
         self.paths.input("").map_err(|_| invalid_draft_path())?;
         let mut diagnostics = Vec::new();
         let mut opened = pack::load_pack(
             &self.paths.root.to_string_lossy(),
             &HashMap::new(),
             Some(&mut diagnostics),
+            locale,
         )?;
         if let Some(error) = diagnostics.into_iter().next() {
             return Err(error);
@@ -272,6 +282,7 @@ fn scaffold(
     title: &str,
     language: CourseLanguage,
     reference_solution: bool,
+    locale: Locale,
 ) -> io::Result<()> {
     let (file, command, starter, solution) = match language {
         CourseLanguage::Go => (
@@ -305,15 +316,26 @@ fn scaffold(
         "checksFile": ".codelab-checks.json", "starterDir": "starter",
         "chapters": [{ "chapterId": "ex-1", "kind": "exercise", "match": { "anchor": "ex-1" }, "entryFile": file }]
     });
+    let (check_title, manual) = match locale {
+        Locale::ZhCn => (
+            "程序输出 Hello, CodeLab!",
+            format!(
+                "# {title}\n\n## 练习 1 {{#ex-1}}\n\n运行示例：\n\n```bash mode=oneshot\n{command}\n```\n\n修改 `{file}`，使其输出 `Hello, CodeLab!`。\n\n### 验收\n\n重新运行程序并确认输出结果。\n",
+            ),
+        ),
+        Locale::EnUs => (
+            "The program prints Hello, CodeLab!",
+            format!(
+                "# {title}\n\n## Exercise 1 {{#ex-1}}\n\nRun the example:\n\n```bash mode=oneshot\n{command}\n```\n\nUpdate `{file}` to print `Hello, CodeLab!`.\n\n### Verification\n\nRun the program again and check the greeting.\n",
+            ),
+        ),
+    };
     let checks = json!({
         "schemaVersion": "1.0", "chapters": [{
             "chapterId": "ex-1",
-            "checks": [{ "id": "greeting", "title": "The program prints Hello, CodeLab!", "type": "self_check" }]
+            "checks": [{ "id": "greeting", "title": check_title, "type": "self_check" }]
         }]
     });
-    let manual = format!(
-        "# {title}\n\n## Exercise 1 {{#ex-1}}\n\nRun the example:\n\n```bash mode=oneshot\n{command}\n```\n\nUpdate `{file}` to print `Hello, CodeLab!`.\n\n### Verification\n\nRun the program again and check the greeting.\n",
-    );
     let mut files = vec![
         (
             PathBuf::from("codelab.json"),

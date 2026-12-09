@@ -53,6 +53,32 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Go for verification tests
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: false
+
+      - name: Resolve Go build cache
+        id: go-cache
+        shell: bash
+        run: |
+          printf 'dir=%s\n' "$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$(go env GOVERSION | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          printf 'image=%s\n' "${ImageVersion:-default}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go build artifacts
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.go-cache.outputs.dir }}
+          key: go-race-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-${{ steps.go-cache.outputs.image }}
+          restore-keys: |
+            go-race-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-
+
+      - name: Warm Go race build cache
+        shell: bash
+        run: go build -race encoding/json net/http net/http/httptest testing
+
       - name: Setup Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -69,3 +95,39 @@ jobs:
 
       - name: Build Tauri desktop shell binary
         run: cargo build -p codelab-studio
+
+  browser:
+    name: Verify browser (ubuntu-latest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium headless shell
+        run: pnpm exec playwright install --with-deps chromium --only-shell
+
+      - name: Run Playwright browser seam tests
+        run: pnpm run test:browser
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7

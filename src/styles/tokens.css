@@ -157,7 +157,8 @@
   --success-ink: #ffffff;
   --warning: var(--tone-amber);
   --danger: var(--tone-rose);
-  --danger-ink: #ffffff;
+  --danger-glyph: var(--neutral-0);
+  --danger-ink: var(--danger-glyph);
   --info: var(--tone-sky);
   --ai: var(--tone-violet);
 
@@ -233,7 +234,8 @@
   --success-ink: #0a1711;
   --warning: var(--tone-amber);
   --danger: var(--tone-rose);
-  --danger-ink: #1a0709;
+  --danger-glyph: oklch(15% 0 0);
+  --danger-ink: var(--danger-glyph);
   --info: var(--tone-sky);
   --ai: var(--tone-violet);
 

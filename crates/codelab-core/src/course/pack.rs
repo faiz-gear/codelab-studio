@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -8,13 +8,13 @@ use serde::Deserialize;
 use crate::course::OpenedCourse;
 use crate::course::chapter_id::{ManifestChapterHint, unicode_nfkc_slug};
 use crate::course::model::{
-    ChapterKind, CheckKind, CourseCheckSpec, CourseSource, DaemonRequirement, LoadedCourse,
-    MAX_MARKDOWN_BYTES,
+    ChangeExplanation, ChapterKind, CheckKind, CourseCheckSpec, CourseSource, DaemonRequirement,
+    ExerciseGuidance, LoadedCourse, MAX_MARKDOWN_BYTES, ReferenceCodeRange,
 };
 use crate::course::parser::{ChapterChecksOverlay, ParseOverlay, parse_markdown_course};
 use crate::error::{DomainError, ErrorCode};
 use crate::filesystem::open_canonical_file;
-use crate::model::CourseLanguage;
+use crate::model::{CourseLanguage, Locale};
 
 pub(crate) const SUPPORTED_PACK_SCHEMA_VERSION: &str = "1.0";
 
@@ -38,6 +38,46 @@ pub(crate) struct RawCourseManifest {
     pub dependencies: Vec<String>,
     #[serde(default)]
     pub chapters: Vec<RawManifestChapter>,
+    #[serde(default)]
+    pub translations: BTreeMap<String, RawManifestTranslation>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawManifestTranslation {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub entry_file: Option<String>,
+    #[serde(default)]
+    pub chapters: BTreeMap<String, RawManifestChapterTranslation>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawManifestChapterTranslation {
+    pub title: Option<String>,
+    pub guidance: Option<RawExerciseGuidanceTranslation>,
+    #[serde(default)]
+    pub change_explanations: BTreeMap<String, RawChangeExplanationTranslation>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawExerciseGuidanceTranslation {
+    pub objective: Option<String>,
+    pub instruction: Option<String>,
+    pub what: Option<String>,
+    pub why: Option<String>,
+    pub resulting_behavior: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawChangeExplanationTranslation {
+    pub title: Option<String>,
+    pub what: Option<String>,
+    pub why: Option<String>,
+    pub resulting_behavior: Option<String>,
 }
 
 fn default_entry_file() -> String {
@@ -54,6 +94,39 @@ pub(crate) struct RawManifestChapter {
     pub matcher: Option<RawChapterMatch>,
     pub default_cwd: Option<String>,
     pub entry_file: Option<String>,
+    pub guidance: Option<RawExerciseGuidance>,
+    #[serde(default)]
+    pub change_explanations: Vec<RawChangeExplanation>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawReferenceCodeRange {
+    pub file: String,
+    pub start_line: u32,
+    pub end_line: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawExerciseGuidance {
+    pub objective: String,
+    pub instruction: String,
+    pub target: RawReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawChangeExplanation {
+    pub id: String,
+    pub title: String,
+    pub target: RawReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +143,15 @@ struct RawChecksFile {
     schema_version: String,
     #[serde(default)]
     chapters: Vec<RawChapterChecks>,
+    #[serde(default)]
+    translations: BTreeMap<String, RawChecksTranslation>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawChecksTranslation {
+    #[serde(default)]
+    chapters: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +183,14 @@ struct RawCheckSpec {
     cwd: Option<String>,
     command: Option<String>,
     request: Option<RawHttpRequest>,
+    #[serde(default)]
+    expect: super::model::HttpExpectation,
+    timeout_sec: Option<u64>,
+    expect_exit_code: Option<u32>,
+    #[serde(default)]
+    forbid_output: Vec<String>,
+    #[serde(default)]
+    require_tests: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +198,9 @@ struct RawCheckSpec {
 struct RawHttpRequest {
     method: Option<String>,
     url: Option<String>,
+    #[serde(default)]
+    headers: std::collections::BTreeMap<String, String>,
+    body: Option<String>,
 }
 
 pub(crate) fn load_local_markdown_file(raw_path: &str) -> Result<OpenedCourse, DomainError> {
@@ -161,8 +254,50 @@ pub(crate) fn load_local_markdown_file(raw_path: &str) -> Result<OpenedCourse, D
     })
 }
 
-pub(crate) fn load_local_course_pack(raw_path: &str) -> Result<OpenedCourse, DomainError> {
-    load_pack(raw_path, &HashMap::new(), None)
+pub(crate) fn load_local_course_pack(
+    raw_path: &str,
+    locale: Locale,
+) -> Result<OpenedCourse, DomainError> {
+    load_pack(raw_path, &HashMap::new(), None, locale)
+}
+
+pub(crate) fn localized_entry_candidate(base_entry: &str, locale: Locale) -> Option<String> {
+    let trimmed = base_entry.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = Path::new(trimmed);
+    let stem = path.file_stem()?.to_str()?;
+    let suffix = format!(".{}", locale.code());
+    if stem
+        .to_ascii_lowercase()
+        .ends_with(&suffix.to_ascii_lowercase())
+    {
+        return None;
+    }
+    let file_name = match path.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if !ext.is_empty() => format!("{stem}.{}.{ext}", locale.code()),
+        _ => format!("{stem}.{}", locale.code()),
+    };
+    let parent = path.parent().and_then(|p| p.to_str()).unwrap_or("");
+    if parent.is_empty() || parent == "." {
+        Some(file_name)
+    } else {
+        Some(format!("{}/{file_name}", parent.trim_end_matches('/')))
+    }
+}
+
+pub(crate) fn preferred_entry_name(manifest: &RawCourseManifest, locale: Locale) -> Option<String> {
+    if let Some(explicit) = manifest
+        .translations
+        .get(locale.code())
+        .and_then(|tr| tr.entry_file.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Some(explicit.to_string());
+    }
+    localized_entry_candidate(&manifest.entry_file, locale)
 }
 
 pub(super) fn starter_from_manifest(root: &Path) -> Result<super::Starter, DomainError> {
@@ -192,6 +327,7 @@ pub(super) fn load_pack(
     raw_path: &str,
     edits: &HashMap<PathBuf, String>,
     mut check_diagnostics: Option<&mut Vec<DomainError>>,
+    locale: Locale,
 ) -> Result<OpenedCourse, DomainError> {
     let canonical_root = resolve_existing_path(raw_path)?;
     if !canonical_root.is_dir() {
@@ -218,16 +354,40 @@ pub(super) fn load_pack(
     let manifest = parse_manifest_bytes(&manifest_bytes)
         .map_err(|error| error.with_detail("path", manifest_name))?;
 
-    let entry_name = manifest.entry_file.trim();
-    let entry_path = resolve_contained_file(&canonical_root, entry_name)
-        .map_err(|error| error.with_detail("path", entry_name))?;
+    let base_entry_name = manifest.entry_file.trim();
+    let base_entry_path = resolve_contained_file(&canonical_root, base_entry_name)
+        .map_err(|error| error.with_detail("path", base_entry_name))?;
+    let (entry_name, entry_path) = match preferred_entry_name(&manifest, locale) {
+        Some(candidate) if candidate != base_entry_name => {
+            match resolve_contained_file(&canonical_root, &candidate) {
+                Ok(localized_path) => (candidate, localized_path),
+                Err(err) if err.code == ErrorCode::CourseNotFound => {
+                    (base_entry_name.to_string(), base_entry_path.clone())
+                }
+                Err(err) => return Err(err.with_detail("path", candidate)),
+            }
+        }
+        _ => (base_entry_name.to_string(), base_entry_path.clone()),
+    };
     let markdown = match edits.get(&entry_path) {
         Some(text) => text.clone(),
         None => read_bounded_markdown(&entry_path)
-            .map_err(|error| error.with_detail("path", entry_name))?,
+            .map_err(|error| error.with_detail("path", &entry_name))?,
+    };
+    let base_markdown = if entry_path != base_entry_path {
+        Some(match edits.get(&base_entry_path) {
+            Some(text) => text.clone(),
+            None => read_bounded_markdown(&base_entry_path)
+                .map_err(|error| error.with_detail("path", base_entry_name))?,
+        })
+    } else {
+        None
     };
 
-    let mut watched_files = vec![manifest_path, entry_path.clone()];
+    let mut watched_files = vec![manifest_path, base_entry_path];
+    if !watched_files.contains(&entry_path) {
+        watched_files.push(entry_path.clone());
+    }
     let checks_filename = manifest
         .checks_file
         .as_deref()
@@ -249,7 +409,7 @@ pub(super) fn load_pack(
                     ErrorCode::CourseChecksInvalid,
                     "CHECKS_READ_FAILED",
                 )?;
-                parse_checks_bytes(&bytes, check_diagnostics.is_some())
+                parse_checks_bytes(&bytes, check_diagnostics.is_some(), locale)
             })
             .map_err(|error| error.with_detail("path", name));
         match checks {
@@ -269,12 +429,14 @@ pub(super) fn load_pack(
     let (course, references) = build_course_with_checks(
         manifest,
         &markdown,
+        base_markdown.as_deref(),
         checks_by_chapter,
         CourseSource::LocalPack {
             path: canonical_root.to_string_lossy().into_owned(),
         },
         Some(entry_path.to_string_lossy().into_owned()),
         false,
+        locale,
     )
     .map_err(|error| error.with_detail("path", manifest_name))?;
 
@@ -286,35 +448,89 @@ pub(super) fn load_pack(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_course_from_pack_parts(
     manifest: RawCourseManifest,
     markdown: &str,
+    base_markdown: Option<&str>,
     checks_bytes: Option<&[u8]>,
     source: CourseSource,
     entry_markdown_path: Option<String>,
     is_builtin: bool,
+    locale: Locale,
 ) -> Result<(LoadedCourse, super::ChapterReferences), DomainError> {
     let checks_by_chapter = match checks_bytes {
-        Some(bytes) => parse_checks_bytes(bytes, false)?,
+        Some(bytes) => parse_checks_bytes(bytes, false, locale)?,
         None => HashMap::new(),
     };
     build_course_with_checks(
         manifest,
         markdown,
+        base_markdown,
         checks_by_chapter,
         source,
         entry_markdown_path,
         is_builtin,
+        locale,
     )
 }
 
+fn non_empty_trimmed(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn apply_guidance_translation(
+    guidance: &mut ExerciseGuidance,
+    translation: &RawExerciseGuidanceTranslation,
+) {
+    if let Some(objective) = non_empty_trimmed(translation.objective.as_deref()) {
+        guidance.objective = objective;
+    }
+    if let Some(instruction) = non_empty_trimmed(translation.instruction.as_deref()) {
+        guidance.instruction = instruction;
+    }
+    if let Some(what) = non_empty_trimmed(translation.what.as_deref()) {
+        guidance.what = what;
+    }
+    if let Some(why) = non_empty_trimmed(translation.why.as_deref()) {
+        guidance.why = why;
+    }
+    if let Some(resulting_behavior) = non_empty_trimmed(translation.resulting_behavior.as_deref()) {
+        guidance.resulting_behavior = Some(resulting_behavior);
+    }
+}
+
+fn apply_change_explanation_translation(
+    explanation: &mut ChangeExplanation,
+    translation: &RawChangeExplanationTranslation,
+) {
+    if let Some(title) = non_empty_trimmed(translation.title.as_deref()) {
+        explanation.title = title;
+    }
+    if let Some(what) = non_empty_trimmed(translation.what.as_deref()) {
+        explanation.what = what;
+    }
+    if let Some(why) = non_empty_trimmed(translation.why.as_deref()) {
+        explanation.why = why;
+    }
+    if let Some(resulting_behavior) = non_empty_trimmed(translation.resulting_behavior.as_deref()) {
+        explanation.resulting_behavior = resulting_behavior;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_course_with_checks(
     manifest: RawCourseManifest,
     markdown: &str,
+    base_markdown: Option<&str>,
     checks_by_chapter: HashMap<String, ChapterChecksOverlay>,
     source: CourseSource,
     entry_markdown_path: Option<String>,
     is_builtin: bool,
+    locale: Locale,
 ) -> Result<(LoadedCourse, super::ChapterReferences), DomainError> {
     if markdown.len() > MAX_MARKDOWN_BYTES {
         return Err(DomainError::new(ErrorCode::CourseMarkdownTooLarge)
@@ -322,13 +538,23 @@ fn build_course_with_checks(
             .with_detail("actualBytes", markdown.len().to_string()));
     }
 
+    let manifest_translation = manifest.translations.get(locale.code());
     let mut chapter_hints = Vec::with_capacity(manifest.chapters.len());
-    for raw_ch in manifest.chapters {
+    let mut base_chapter_hints = if base_markdown.is_some() {
+        Some(Vec::with_capacity(manifest.chapters.len()))
+    } else {
+        None
+    };
+    let mut declared_chapter_ids = HashSet::with_capacity(manifest.chapters.len());
+    for (chapter_index, raw_ch) in manifest.chapters.into_iter().enumerate() {
         let chapter_id = raw_ch.chapter_id.trim().to_string();
         if chapter_id.is_empty() {
             return Err(DomainError::new(ErrorCode::CourseManifestInvalid)
-                .with_detail("reasonCode", "EMPTY_CHAPTER_ID"));
+                .with_detail("reasonCode", "EMPTY_CHAPTER_ID")
+                .with_detail("field", format!("chapters[{chapter_index}].chapterId")));
         }
+        declared_chapter_ids.insert(chapter_id.clone());
+        let chapter_translation = manifest_translation.and_then(|tr| tr.chapters.get(&chapter_id));
         let kind = match raw_ch.kind.as_deref().map(str::trim) {
             None | Some("") => None,
             Some("guide") => Some(ChapterKind::Guide),
@@ -339,22 +565,88 @@ fn build_course_with_checks(
                     .with_detail("value", other.to_string()));
             }
         };
+        let mut guidance = raw_ch
+            .guidance
+            .map(|raw| validate_guidance(raw, &format!("chapters[{chapter_index}].guidance")))
+            .transpose()?;
+        if let (Some(guidance), Some(g_tr)) = (
+            guidance.as_mut(),
+            chapter_translation.and_then(|tr| tr.guidance.as_ref()),
+        ) {
+            apply_guidance_translation(guidance, g_tr);
+        }
+        let mut change_explanations = validate_change_explanations(
+            raw_ch.change_explanations,
+            &format!("chapters[{chapter_index}].changeExplanations"),
+            guidance.is_some(),
+        )?;
+        if let Some(explanations_tr) = chapter_translation.map(|tr| &tr.change_explanations) {
+            for explanation in &mut change_explanations {
+                if let Some(tr) = explanations_tr.get(&explanation.id) {
+                    apply_change_explanation_translation(explanation, tr);
+                }
+            }
+        }
+        let heading_prefix = raw_ch
+            .matcher
+            .as_ref()
+            .and_then(|m| m.heading_prefix.clone());
+        let heading_exact = raw_ch
+            .matcher
+            .as_ref()
+            .and_then(|m| m.heading_exact.clone());
+        let anchor = raw_ch.matcher.as_ref().and_then(|m| m.anchor.clone());
+        if let Some(base_hints) = base_chapter_hints.as_mut() {
+            base_hints.push(ManifestChapterHint {
+                chapter_id: chapter_id.clone(),
+                title: raw_ch.title.clone(),
+                kind,
+                heading_prefix: heading_prefix.clone(),
+                heading_exact: heading_exact.clone(),
+                anchor: anchor.clone(),
+                default_cwd: raw_ch.default_cwd.clone(),
+                entry_file: raw_ch.entry_file.clone(),
+                guidance: None,
+                change_explanations: Vec::new(),
+            });
+        }
+        let title = chapter_translation
+            .and_then(|tr| non_empty_trimmed(tr.title.as_deref()))
+            .or(raw_ch.title);
         chapter_hints.push(ManifestChapterHint {
             chapter_id,
-            title: raw_ch.title,
+            title,
             kind,
-            heading_prefix: raw_ch
-                .matcher
-                .as_ref()
-                .and_then(|m| m.heading_prefix.clone()),
-            heading_exact: raw_ch
-                .matcher
-                .as_ref()
-                .and_then(|m| m.heading_exact.clone()),
-            anchor: raw_ch.matcher.as_ref().and_then(|m| m.anchor.clone()),
+            heading_prefix,
+            heading_exact,
+            anchor,
             default_cwd: raw_ch.default_cwd,
             entry_file: raw_ch.entry_file,
+            guidance,
+            change_explanations,
         });
+    }
+    if let Some(tr) = manifest_translation {
+        for (chapter_id, chapter_tr) in &tr.chapters {
+            let trimmed_id = chapter_id.trim();
+            if trimmed_id.is_empty() || declared_chapter_ids.contains(trimmed_id) {
+                continue;
+            }
+            if let Some(title) = non_empty_trimmed(chapter_tr.title.as_deref()) {
+                chapter_hints.push(ManifestChapterHint {
+                    chapter_id: trimmed_id.to_string(),
+                    title: Some(title),
+                    kind: None,
+                    heading_prefix: None,
+                    heading_exact: None,
+                    anchor: Some(trimmed_id.to_string()),
+                    default_cwd: None,
+                    entry_file: None,
+                    guidance: None,
+                    change_explanations: Vec::new(),
+                });
+            }
+        }
     }
 
     let overlay = ParseOverlay {
@@ -363,7 +655,21 @@ fn build_course_with_checks(
         checks_by_chapter,
     };
 
-    let parsed = parse_markdown_course(markdown, &overlay);
+    let mut parsed = parse_markdown_course(markdown, &overlay);
+    if let (Some(base_md), Some(base_hints)) = (base_markdown, base_chapter_hints)
+        && base_md.len() <= MAX_MARKDOWN_BYTES
+    {
+        let base_overlay = ParseOverlay {
+            has_pack_metadata: true,
+            chapter_hints: base_hints,
+            checks_by_chapter: HashMap::new(),
+        };
+        let base_parsed = parse_markdown_course(base_md, &base_overlay);
+        crate::workspace::command_cwd::align_localized_command_keys(
+            &mut parsed.chapters,
+            &base_parsed.chapters,
+        );
+    }
     let language = match manifest.language.as_deref() {
         Some(raw_lang) => Some(CourseLanguage::from_token(raw_lang).ok_or_else(|| {
             DomainError::new(ErrorCode::CourseManifestInvalid)
@@ -379,11 +685,18 @@ fn build_course_with_checks(
         .filter(|ch| ch.kind == ChapterKind::Exercise)
         .count() as u32;
 
+    let title = manifest_translation
+        .and_then(|tr| non_empty_trimmed(tr.title.as_deref()))
+        .unwrap_or_else(|| manifest.title.trim().to_string());
+    let description = manifest_translation
+        .and_then(|tr| non_empty_trimmed(tr.description.as_deref()))
+        .unwrap_or_else(|| manifest.description.trim().to_string());
+
     Ok((
         LoadedCourse {
             course_id: manifest.course_id.trim().to_string(),
-            title: manifest.title.trim().to_string(),
-            description: manifest.description.trim().to_string(),
+            title,
+            description,
             language,
             version: manifest.version,
             author: manifest.author,
@@ -418,6 +731,7 @@ pub(crate) fn parse_manifest_bytes(bytes: &[u8]) -> Result<RawCourseManifest, Do
 fn parse_checks_bytes(
     bytes: &[u8],
     validate_kind_fields: bool,
+    locale: Locale,
 ) -> Result<HashMap<String, ChapterChecksOverlay>, DomainError> {
     let raw: RawChecksFile = serde_json::from_slice(bytes)
         .map_err(|error| json_diagnostic(ErrorCode::CourseChecksInvalid, error))?;
@@ -428,6 +742,7 @@ fn parse_checks_bytes(
             .with_detail("field", "schemaVersion"));
     }
 
+    let checks_translation = raw.translations.get(locale.code());
     let mut map = HashMap::new();
     for (chapter_index, ch) in raw.chapters.into_iter().enumerate() {
         let chapter_id = ch.chapter_id.trim().to_string();
@@ -448,6 +763,7 @@ fn parse_checks_bytes(
             service_key: d.service_key,
         });
 
+        let chapter_check_titles = checks_translation.and_then(|tr| tr.chapters.get(&chapter_id));
         let mut checks = Vec::with_capacity(ch.checks.len());
         let mut ids = HashSet::new();
         for (check_index, c) in ch.checks.into_iter().enumerate() {
@@ -487,16 +803,33 @@ fn parse_checks_bytes(
                     return Err(check_field_error("EMPTY_REQUIRED_FIELD", field(missing)));
                 }
             }
+            if c.timeout_sec.is_some_and(|v| v == 0 || v > 600) {
+                return Err(check_field_error("INVALID_TIMEOUT", field("timeoutSec")));
+            }
             let required = c.required.unwrap_or(kind != CheckKind::SelfCheck);
+            let title = chapter_check_titles
+                .and_then(|titles| non_empty_trimmed(titles.get(c.id.trim()).map(String::as_str)))
+                .unwrap_or(c.title);
             checks.push(CourseCheckSpec {
                 id: c.id,
-                title: c.title,
+                title,
                 kind,
                 required,
                 cwd: c.cwd,
                 command: c.command,
                 method: c.request.as_ref().and_then(|r| r.method.clone()),
                 url: c.request.as_ref().and_then(|r| r.url.clone()),
+                headers: c
+                    .request
+                    .as_ref()
+                    .map(|r| r.headers.clone())
+                    .unwrap_or_default(),
+                body: c.request.as_ref().and_then(|r| r.body.clone()),
+                expect: c.expect,
+                timeout_sec: c.timeout_sec,
+                expect_exit_code: c.expect_exit_code,
+                forbid_output: c.forbid_output,
+                require_tests: c.require_tests,
             });
         }
 
@@ -509,6 +842,129 @@ fn parse_checks_bytes(
         );
     }
     Ok(map)
+}
+
+fn manifest_field_error(reason: &str, field: String) -> DomainError {
+    DomainError::new(ErrorCode::CourseManifestInvalid)
+        .with_detail("reasonCode", reason)
+        .with_detail("field", field)
+}
+
+fn require_non_empty(value: &str, field: String) -> Result<String, DomainError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(manifest_field_error("EMPTY_REQUIRED_FIELD", field));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_reference_range(
+    raw: RawReferenceCodeRange,
+    prefix: &str,
+) -> Result<ReferenceCodeRange, DomainError> {
+    let file_field = format!("{prefix}.file");
+    let raw_file = raw.file.trim();
+    if raw_file.is_empty() || raw_file.contains(['\\', ':', '\0']) {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    let path = Path::new(raw_file);
+    if path.is_absolute() {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    let mut parts = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(part) => {
+                let text = part.to_str().ok_or_else(|| {
+                    manifest_field_error("INVALID_REFERENCE_PATH", file_field.clone())
+                })?;
+                if text.eq_ignore_ascii_case(".codelab") || text.eq_ignore_ascii_case(".git") {
+                    return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+                }
+                parts.push(text);
+            }
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+            }
+        }
+    }
+    if parts.is_empty() {
+        return Err(manifest_field_error("INVALID_REFERENCE_PATH", file_field));
+    }
+    if raw.start_line == 0 || raw.end_line < raw.start_line {
+        return Err(manifest_field_error(
+            "INVALID_LINE_RANGE",
+            format!("{prefix}.startLine"),
+        ));
+    }
+    Ok(ReferenceCodeRange {
+        file: parts.join("/"),
+        start_line: raw.start_line,
+        end_line: raw.end_line,
+    })
+}
+
+fn validate_guidance(
+    raw: RawExerciseGuidance,
+    prefix: &str,
+) -> Result<ExerciseGuidance, DomainError> {
+    let objective = require_non_empty(&raw.objective, format!("{prefix}.objective"))?;
+    let instruction = require_non_empty(&raw.instruction, format!("{prefix}.instruction"))?;
+    let target = validate_reference_range(raw.target, &format!("{prefix}.target"))?;
+    let what = require_non_empty(&raw.what, format!("{prefix}.what"))?;
+    let why = require_non_empty(&raw.why, format!("{prefix}.why"))?;
+    let resulting_behavior = raw
+        .resulting_behavior
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    Ok(ExerciseGuidance {
+        objective,
+        instruction,
+        target,
+        what,
+        why,
+        resulting_behavior,
+    })
+}
+
+fn validate_change_explanations(
+    raw_items: Vec<RawChangeExplanation>,
+    prefix: &str,
+    has_guidance: bool,
+) -> Result<Vec<ChangeExplanation>, DomainError> {
+    let mut ids = HashSet::new();
+    if has_guidance {
+        ids.insert("guidance".to_string());
+    }
+    let mut out = Vec::with_capacity(raw_items.len());
+    for (index, raw) in raw_items.into_iter().enumerate() {
+        let item_prefix = format!("{prefix}[{index}]");
+        let id = require_non_empty(&raw.id, format!("{item_prefix}.id"))?;
+        if !ids.insert(id.clone()) {
+            return Err(manifest_field_error(
+                "DUPLICATE_ID",
+                format!("{item_prefix}.id"),
+            ));
+        }
+        let title = require_non_empty(&raw.title, format!("{item_prefix}.title"))?;
+        let target = validate_reference_range(raw.target, &format!("{item_prefix}.target"))?;
+        let what = require_non_empty(&raw.what, format!("{item_prefix}.what"))?;
+        let why = require_non_empty(&raw.why, format!("{item_prefix}.why"))?;
+        let resulting_behavior = require_non_empty(
+            &raw.resulting_behavior,
+            format!("{item_prefix}.resultingBehavior"),
+        )?;
+        out.push(ChangeExplanation {
+            id,
+            title,
+            target,
+            what,
+            why,
+            resulting_behavior,
+        });
+    }
+    Ok(out)
 }
 
 fn check_field_error(reason: &str, field: String) -> DomainError {

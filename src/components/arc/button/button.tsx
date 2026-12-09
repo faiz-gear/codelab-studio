@@ -15,6 +15,7 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   size?: ButtonSize;
   pill?: boolean;
   loading?: boolean;
+  morph?: boolean;
 }
 
 /** Icon buttons press a little deeper, wide buttons a little less, so every size reads as the same push. */
@@ -79,14 +80,14 @@ function LabelPhase({ children, icon, reduced, ref }: { children: ReactNode; ico
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant = "primary", size = "md", pill = false, loading = false, disabled, children, onClick, ...props },
+  { className, variant = "primary", size = "md", pill = false, loading = false, morph = true, disabled, children, onClick, ...props },
   ref,
 ) {
   const reduceMotion = useReducedMotion() ?? false;
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLSpanElement>(null);
-  const key = labelKey(children);
-  const width = useMorphWidth(contentRef, key, reduceMotion);
+  const key = morph ? labelKey(children) : "";
+  const width = useMorphWidth(contentRef, key, reduceMotion || !morph);
   const setRefs = useCallback((node: HTMLButtonElement | null) => {
     buttonRef.current = node;
     if (typeof ref === "function") ref(node); else if (ref) ref.current = node;
@@ -117,13 +118,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       <AnimatePresence initial={false}>
         {loading ? <motion.span key="loader" className={styles.loader} aria-hidden="true" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: .7 }} animate={{ opacity: 1, scale: 1 }} exit={reduceMotion ? fadeOut : { ...iconOut, scale: .8 }} transition={reduceMotion ? { duration: motionTokens.duration.instant } : iconEnter}><span className={styles.spinner} /></motion.span> : null}
       </AnimatePresence>
-      <motion.span className={[styles.labelSlot, loading ? styles.loadingLabel : ""].filter(Boolean).join(" ")} style={{ width }}>
-        <span ref={contentRef} className={styles.labelContent}>
-          <AnimatePresence mode="popLayout" initial={false}>
-            <LabelPhase key={key} icon={!/\S/.test(key.replace(/<[^>]*>/g, ""))} reduced={reduceMotion}>{children}</LabelPhase>
-          </AnimatePresence>
+      {morph ? (
+        <motion.span className={[styles.labelSlot, loading ? styles.loadingLabel : ""].filter(Boolean).join(" ")} style={{ width }}>
+          <span ref={contentRef} className={styles.labelContent}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <LabelPhase key={key} icon={!/\S/.test(key.replace(/<[^>]*>/g, ""))} reduced={reduceMotion}>{children}</LabelPhase>
+            </AnimatePresence>
+          </span>
+        </motion.span>
+      ) : (
+        <span className={[styles.labelStatic, loading ? styles.loadingLabel : ""].filter(Boolean).join(" ")}>
+          {children}
         </span>
-      </motion.span>
+      )}
     </motion.button>
   );
 });

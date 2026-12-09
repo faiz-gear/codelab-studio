@@ -10,6 +10,8 @@ import {
   type WorkspaceSummary,
 } from "../core/contracts";
 
+import { LanguageSession } from "./languageSession";
+
 export interface EditorTab {
   file: WorkspaceFile;
   draft: string | null;
@@ -60,7 +62,11 @@ export class WorkspaceEditorSession {
     executionConflict: 0,
   };
 
-  constructor(private client: CoreClient, readonly workspace: WorkspaceSummary) {}
+  readonly language: LanguageSession;
+
+  constructor(private client: CoreClient, readonly workspace: WorkspaceSummary) {
+    this.language = new LanguageSession(client, workspace.id);
+  }
 
   snapshot = () => this.state;
 
@@ -71,6 +77,7 @@ export class WorkspaceEditorSession {
 
   private update(patch: Partial<EditorState>) {
     this.state = { ...this.state, ...patch };
+    if (this.trusted && ("activePath" in patch || "tabs" in patch)) this.syncLanguage();
     for (const listener of this.listeners) listener();
   }
 
@@ -94,10 +101,22 @@ export class WorkspaceEditorSession {
     return this.queue;
   }
 
+  private syncLanguage() {
+    const path = this.state.activePath;
+    const tab = path === null ? undefined : this.tab(path);
+    const text = tab ? editorText(tab) : null;
+    this.language.select(path !== null && text !== null ? { path, text } : null);
+  }
+
   setTrusted(trusted: boolean) {
     if (this.trusted === trusted) return;
     this.trusted = trusted;
-    if (trusted) void this.refresh([""]);
+    if (trusted) {
+      this.syncLanguage();
+      void this.refresh([""]);
+    } else {
+      this.language.suspend();
+    }
   }
 
   async list(path: string) {
@@ -200,8 +219,16 @@ export class WorkspaceEditorSession {
     return saved;
   }
 
-  async runCommand(request: Omit<RunCommandBlock, "workspaceId" | "drafts">) {
-    type RunResponse = Extract<AppResponse, { type: "commandStarted" | "commandConfirmationRequired" }>;
+  runCommand(request: Omit<RunCommandBlock, "workspaceId" | "drafts">) {
+    return this.runExecution({ type: "runCommandBlock", payload: { ...request, workspaceId: this.workspace.id, drafts: [] } });
+  }
+
+  runChecks(chapterId: string, confirmation?: number) {
+    return this.runExecution({ type: "runChecks", payload: { workspaceId: this.workspace.id, chapterId, confirmation, drafts: [] } });
+  }
+
+  private async runExecution(command: Extract<import("../core/contracts").AppCommand, { type: "runChecks" | "runCommandBlock" }>) {
+    type RunResponse = Extract<AppResponse, { type: "commandStarted" | "verificationStarted" | "commandConfirmationRequired" }>;
     const result: { response: RunResponse | null } = { response: null };
     await this.enqueue(async () => {
       this.update({ busy: true, error: null });
@@ -210,15 +237,14 @@ export class WorkspaceEditorSession {
           path: file.path, text: draft, expectedRevision: file.revision,
         }]);
         const response = await this.client.dispatch({
-          type: "runCommandBlock",
-          payload: { ...request, workspaceId: this.workspace.id, drafts },
+          ...(command.type === "runChecks" ? { type: "runChecks" as const, payload: { ...command.payload, drafts } } : { type: "runCommandBlock" as const, payload: { ...command.payload, drafts } }),
         });
         if (response.type === "commandConfirmationRequired") {
           result.response = response;
           return;
         }
         const outcome = response.type === "commandSaveConflict" || response.type === "commandFailed"
-          ? response : expectResponse(response, "commandStarted");
+          ? response : response.type === "verificationStarted" ? response : expectResponse(response, "commandStarted");
         for (const file of outcome.payload.saved) {
           this.updateTab(file.path, (tab) => diskUpdate({ ...tab, file }, file));
         }

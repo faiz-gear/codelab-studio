@@ -1,10 +1,15 @@
+mod activation;
+mod verification;
+use crate::execution::verification::model::*;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak, mpsc};
+use std::thread;
 use std::time::Duration;
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::course::authoring::{
     CourseDraft, CourseDraftRequest, Draft, DraftFilePath, DraftFileWrite, DraftPreview,
@@ -13,21 +18,34 @@ use crate::course::authoring::{
 use crate::course::git_pack::{self, GitCli, normalize_git_url};
 use crate::course::{
     self, ChapterReferences, CourseSource, CourseSourceChangedEvent, CourseSummary, CourseWatcher,
-    GitFetchAdapter, LoadedCourse, OpenCourseRequest, OpenedCourse, Starter,
+    GitFetchAdapter, LoadedCourse, OpenCourseRequest, Starter,
 };
 use crate::error::{DomainError, ErrorCode};
-use crate::execution::{Execution, editors, model::*};
+use crate::execution::preparation::{CommandPreparation, ConfirmationTarget};
+use crate::execution::{Execution, model::*};
+use crate::lsp::{
+    LanguageDiagnostics, LanguageDocumentUpdate, LanguageFeatureRequest, LanguageFeatureResult,
+    LanguageServers, LanguageStatusChanged, REQUEST_TIMEOUT,
+};
 use crate::model::{
-    AppBootstrap, GlobalSettings, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
+    AppBootstrap, GlobalSettings, Locale, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
     RecordRecentWorkspaceInput, ShutdownReport, StorageRecoveryNotice, StoreKind, TrustEntry,
     TrustSource, TrustSourceKind, TrustState, UpdateSettingsPatch,
 };
 use crate::runtime::{PreflightReport, RuntimeAdapters, RuntimeManager, RuntimePreference};
 use crate::storage::JsonStore;
+use crate::tutor::{
+    AcpAgentPreset, AcpStdioBackend, ContextSnapshot, ContextSnapshotInput, ResolvedTurnContext,
+    RespondTutorPermission, SendTutorPrompt, TutorBackend, TutorHandshakeRequest,
+    TutorHandshakeResult, TutorManager, TutorSessionSnapshot, WorkspaceTutorRequest,
+    context as tutor_context,
+};
 use crate::workspace::{
-    Workspace, WorkspaceComparison, WorkspaceEntry, WorkspaceFile, WorkspaceFileRename,
-    WorkspaceFileWrite, WorkspaceFilesChanged, WorkspaceIdeRequest, WorkspacePath,
-    WorkspaceSummary,
+    LocalMetricEvent, LocalMetricRecord, MetricCompletionTrigger, MetricEventDetail,
+    MetricEventName, MetricRiskDecision, MetricRiskSource, RecordLocalMetric, Workspace,
+    WorkspaceComparison, WorkspaceEntry, WorkspaceFile, WorkspaceFileRename, WorkspaceFileWrite,
+    WorkspaceFilesChanged, WorkspaceIdeRequest, WorkspaceMetrics, WorkspacePath, WorkspaceSummary,
+    metrics::MAX_PENDING_METRICS,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +107,8 @@ pub enum AppCommand {
     },
     ListWorkspaceFiles(WorkspacePath),
     ReadWorkspaceFile(WorkspacePath),
+    SyncLanguageDocument(LanguageDocumentUpdate),
+    RequestLanguageFeature(LanguageFeatureRequest),
     WriteWorkspaceFile(WorkspaceFileWrite),
     PreviewChapterSolution {
         #[serde(rename = "workspaceId")]
@@ -114,12 +134,28 @@ pub enum AppCommand {
     GetCommandCwdOverrides(WorkspaceTerminalRequest),
     SetCommandCwdOverride(CommandCwdOverride),
     RunCommandBlock(RunCommandBlock),
+    RunChecks(RunChecks),
+    GetProgress(WorkspaceTerminalRequest),
+    SetSelfCheck(SetSelfCheck),
+    CompleteExercise(ExerciseTarget),
+    ResetProgress(WorkspaceTerminalRequest),
+    ExportLearningRecord(WorkspaceTerminalRequest),
     GetPreflight,
     RefreshPreflight,
     SetRuntimePreference(RuntimePreference),
     InstallManagedRuntime {
         language: crate::CourseLanguage,
     },
+    TestTutorHandshake(TutorHandshakeRequest),
+    GetTutorSession(WorkspaceTutorRequest),
+    BuildTutorContext(ContextSnapshotInput),
+    SendTutorPrompt(SendTutorPrompt),
+    StopTutorTurn(WorkspaceTutorRequest),
+    RetryTutorTurn(WorkspaceTutorRequest),
+    RespondTutorPermission(RespondTutorPermission),
+    ClearTutorSession(WorkspaceTutorRequest),
+    GetWorkspaceMetrics(WorkspaceTerminalRequest),
+    RecordLocalMetric(RecordLocalMetric),
     Shutdown,
 }
 
@@ -142,6 +178,8 @@ pub enum AppResponse {
     RecentWorkspaceOpened(RecentWorkspaceOpened),
     WorkspaceEntries(Vec<WorkspaceEntry>),
     WorkspaceFile(WorkspaceFile),
+    LanguageDocumentSynced,
+    LanguageFeature(Option<LanguageFeatureResult>),
     WorkspaceFileConflict(WorkspaceFile),
     WorkspaceComparisons(Vec<WorkspaceComparison>),
     StarterFiles(Vec<String>),
@@ -154,21 +192,33 @@ pub enum AppResponse {
     CommandSaveConflict(CommandSaveConflict),
     CommandFailed(CommandFailed),
     CommandStarted(CommandStarted),
+    VerificationStarted(VerificationStarted),
+    Progress(LearningProgress),
+    LearningRecord(Value),
     Preflight(PreflightReport),
+    TutorHandshake(TutorHandshakeResult),
+    TutorContext(ContextSnapshot),
+    TutorSession(TutorSessionSnapshot),
+    WorkspaceMetrics(WorkspaceMetrics),
     Shutdown(ShutdownReport),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload", rename_all = "camelCase")]
 pub enum AppEvent {
+    ProgressUpdated(LearningProgress),
     SettingsUpdated(GlobalSettings),
     RecentsUpdated(Vec<RecentWorkspace>),
     TrustUpdated(Vec<TrustEntry>),
+    BuiltinCoursesUpdated(Vec<CourseSummary>),
     CourseLoaded(LoadedCourse),
     CourseSourceChanged(CourseSourceChangedEvent),
     CourseTrustChanged(CourseTrustChanged),
     WorkspaceFilesChanged(WorkspaceFilesChanged),
+    LanguageStatusChanged(LanguageStatusChanged),
+    LanguageDiagnostics(LanguageDiagnostics),
     PreflightUpdated(PreflightReport),
+    TutorSessionUpdated(TutorSessionSnapshot),
     ShutdownCompleted(ShutdownReport),
 }
 
@@ -203,6 +253,13 @@ struct ActiveCourseState {
     _watcher: Option<CourseWatcher>,
 }
 
+struct RelocalizedCourse {
+    course: LoadedCourse,
+    recents: Option<Vec<RecentWorkspace>>,
+    progress: Option<LearningProgress>,
+    retired_watcher: Option<CourseWatcher>,
+}
+
 struct AppState {
     settings: GlobalSettings,
     recents: Vec<RecentWorkspace>,
@@ -217,6 +274,10 @@ struct AppState {
     next_draft_id: u64,
     next_workspace_id: u64,
     execution: Execution,
+    language_servers: LanguageServers,
+    running_verification_chapter: Option<String>,
+    tutor_generation: u64,
+    pending_metrics: Vec<LocalMetricRecord>,
     shut_down: bool,
     cleanup_hooks: Vec<(String, CleanupHook)>,
 }
@@ -226,12 +287,13 @@ type Subscribers = Mutex<Vec<mpsc::Sender<AppEvent>>>;
 pub struct App {
     data_dir: PathBuf,
     settings_store: JsonStore<GlobalSettings>,
-    recents_store: JsonStore<Vec<RecentWorkspace>>,
-    trust_store: JsonStore<Vec<TrustEntry>>,
-    state: Mutex<AppState>,
+    recents_store: Arc<JsonStore<Vec<RecentWorkspace>>>,
+    state: Arc<Mutex<AppState>>,
+    verification: Arc<verification::VerificationController>,
     subscribers: Arc<Subscribers>,
     runtime: Arc<RuntimeManager>,
-    git: Arc<dyn GitFetchAdapter>,
+    tutor: Arc<TutorManager>,
+    session: activation::SessionLifecycle,
 }
 
 impl App {
@@ -243,20 +305,46 @@ impl App {
         config: AppConfig,
         adapters: RuntimeAdapters,
     ) -> Result<Self, DomainError> {
-        Self::open_with_adapters(config, adapters, Arc::new(GitCli))
+        Self::open_with_adapters(
+            config,
+            adapters,
+            Arc::new(GitCli),
+            Arc::new(AcpStdioBackend),
+        )
     }
 
     pub fn open_with_git_fetcher(
         config: AppConfig,
         git: Arc<dyn GitFetchAdapter>,
     ) -> Result<Self, DomainError> {
-        Self::open_with_adapters(config, RuntimeAdapters::default(), git)
+        Self::open_with_adapters(
+            config,
+            RuntimeAdapters::default(),
+            git,
+            Arc::new(AcpStdioBackend),
+        )
+    }
+
+    pub fn open_with_tutor_backend(
+        config: AppConfig,
+        tutor: Arc<dyn TutorBackend>,
+    ) -> Result<Self, DomainError> {
+        Self::open_with_adapters(config, RuntimeAdapters::default(), Arc::new(GitCli), tutor)
+    }
+
+    pub fn open_with_test_adapters(
+        config: AppConfig,
+        adapters: RuntimeAdapters,
+        tutor: Arc<dyn TutorBackend>,
+    ) -> Result<Self, DomainError> {
+        Self::open_with_adapters(config, adapters, Arc::new(GitCli), tutor)
     }
 
     fn open_with_adapters(
         config: AppConfig,
         adapters: RuntimeAdapters,
         git: Arc<dyn GitFetchAdapter>,
+        tutor_backend: Arc<dyn TutorBackend>,
     ) -> Result<Self, DomainError> {
         fs::create_dir_all(&config.data_dir).map_err(|err| {
             DomainError::new(ErrorCode::StorageWriteFailed)
@@ -271,10 +359,17 @@ impl App {
         })?;
 
         let settings_store = JsonStore::new(&data_dir, "settings.json", StoreKind::Settings);
-        let recents_store = JsonStore::new(&data_dir, "recents.json", StoreKind::Recents);
+        let recents_store = Arc::new(JsonStore::new(
+            &data_dir,
+            "recents.json",
+            StoreKind::Recents,
+        ));
         let trust_store = JsonStore::new(&data_dir, "trust.json", StoreKind::Trust);
 
-        let settings_loaded = settings_store.load_or_recover(is_valid_settings)?;
+        let mut settings_loaded = settings_store.load_or_recover(is_valid_settings)?;
+        if settings_loaded.value.tutor.migrate_legacy_defaults() {
+            settings_store.save_atomic(&settings_loaded.value)?;
+        }
         let recents_loaded = recents_store.load_or_recover(|entries: &Vec<RecentWorkspace>| {
             entries.iter().all(|item| {
                 !item.workspace_path.trim().is_empty()
@@ -288,15 +383,71 @@ impl App {
                 .all(|item| !item.normalized_source.trim().is_empty())
         })?;
 
-        let builtin_courses = course::list_builtin_courses()?;
+        let builtin_courses = course::list_builtin_courses(settings_loaded.value.locale)?;
         let subscribers = Arc::new(Subscribers::default());
+        let metric_state: Arc<OnceLock<Weak<Mutex<AppState>>>> = Arc::new(OnceLock::new());
+        let runtime_ref: Arc<OnceLock<Weak<RuntimeManager>>> = Arc::new(OnceLock::new());
         let runtime_subscribers = Arc::downgrade(&subscribers);
-        let (runtime, runtime_recovery) =
-            RuntimeManager::open(&config.data_dir, adapters, move |report| {
+        let runtime_state = Arc::clone(&metric_state);
+        let runtime_handle = Arc::clone(&runtime_ref);
+        let reconnect_subscribers = Arc::downgrade(&subscribers);
+        let runtime_metrics = Arc::clone(&metric_state);
+        let (runtime, runtime_recovery) = RuntimeManager::open(
+            &config.data_dir,
+            adapters,
+            move |report| {
+                let reconnect = !report.probing && report.installing_count == 0;
                 if let Some(subscribers) = runtime_subscribers.upgrade() {
                     emit_to_subscribers(&subscribers, AppEvent::PreflightUpdated(report));
                 }
-            })?;
+                if reconnect
+                    && let (Some(state_lock), Some(runtime)) = (
+                        runtime_state.get().and_then(Weak::upgrade),
+                        runtime_handle.get().and_then(Weak::upgrade),
+                    )
+                {
+                    let subscribers = reconnect_subscribers.clone();
+                    let _ = thread::Builder::new()
+                        .name("codelab-lsp-reconnect".into())
+                        .spawn(move || {
+                            let mut state = state_lock
+                                .lock()
+                                .unwrap_or_else(|poison| poison.into_inner());
+                            let trusted = state
+                                .active_course
+                                .as_ref()
+                                .is_some_and(|course| course.course.trusted);
+                            let files = trusted
+                                .then(|| {
+                                    state
+                                        .active_workspace
+                                        .as_ref()
+                                        .map(|workspace| Arc::clone(&workspace.files))
+                                })
+                                .flatten();
+                            if let Some(files) = files
+                                && state.language_servers.needs_reconnect()
+                            {
+                                let emit: crate::lsp::Emit = Arc::new(move |event| {
+                                    if let Some(subscribers) = subscribers.upgrade() {
+                                        emit_to_subscribers(&subscribers, event);
+                                    }
+                                });
+                                state.language_servers.reconnect(&files, &runtime, &emit);
+                            }
+                        });
+                }
+            },
+            move |detail| {
+                if let Some(state_lock) = runtime_metrics.get().and_then(Weak::upgrade) {
+                    let mut state = state_lock
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner());
+                    state.record_metric(detail);
+                }
+            },
+        )?;
+        let _ = runtime_ref.set(Arc::downgrade(&runtime));
 
         let recovery_notices = [
             settings_loaded.recovery,
@@ -308,31 +459,81 @@ impl App {
         .flatten()
         .collect();
 
+        let tutor_subscribers = Arc::downgrade(&subscribers);
+        let tutor_fs_subscribers = Arc::downgrade(&subscribers);
+        let tutor_metrics = Arc::clone(&metric_state);
+        let tutor = Arc::new(TutorManager::new(
+            tutor_backend,
+            settings_loaded.value.tutor.clone(),
+            move |snapshot| {
+                if let Some(subscribers) = tutor_subscribers.upgrade() {
+                    emit_to_subscribers(&subscribers, AppEvent::TutorSessionUpdated(snapshot));
+                }
+            },
+            move |changed| {
+                if let Some(subscribers) = tutor_fs_subscribers.upgrade() {
+                    emit_to_subscribers(&subscribers, AppEvent::WorkspaceFilesChanged(changed));
+                }
+            },
+            move |workspace_id, detail| {
+                if let Some(state_lock) = tutor_metrics.get().and_then(Weak::upgrade) {
+                    let mut state = state_lock
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner());
+                    if state
+                        .active_workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.summary.id == workspace_id)
+                    {
+                        state.record_metric(detail);
+                    }
+                }
+            },
+        ));
+
+        let verification = Arc::new(verification::VerificationController::default());
+        let state = Arc::new(Mutex::new(AppState {
+            settings: settings_loaded.value,
+            recents: recents_loaded.value,
+            trust_entries: trust_loaded.value,
+            recovery_notices,
+            builtin_courses,
+            active_course: None,
+            course_load_generation: 0,
+            active_workspace: None,
+            trial_workspace: None,
+            draft: None,
+            next_draft_id: 1,
+            next_workspace_id: 1,
+            execution: Execution::default(),
+            language_servers: LanguageServers::default(),
+            running_verification_chapter: None,
+            tutor_generation: 0,
+            pending_metrics: vec![LocalMetricRecord::now(MetricEventDetail::AppLaunched)],
+            shut_down: false,
+            cleanup_hooks: Vec::new(),
+        }));
+        let _ = metric_state.set(Arc::downgrade(&state));
+        let session = activation::SessionLifecycle::new(activation::SessionLifecycleDeps {
+            data_dir: data_dir.clone(),
+            state: Arc::clone(&state),
+            verification: Arc::clone(&verification),
+            recents_store: Arc::clone(&recents_store),
+            trust_store,
+            subscribers: Arc::clone(&subscribers),
+            tutor: Arc::clone(&tutor),
+            git,
+        });
         Ok(Self {
             data_dir,
             settings_store,
             recents_store,
-            trust_store,
-            state: Mutex::new(AppState {
-                settings: settings_loaded.value,
-                recents: recents_loaded.value,
-                trust_entries: trust_loaded.value,
-                recovery_notices,
-                builtin_courses,
-                active_course: None,
-                course_load_generation: 0,
-                active_workspace: None,
-                trial_workspace: None,
-                draft: None,
-                next_draft_id: 1,
-                next_workspace_id: 1,
-                execution: Execution::default(),
-                shut_down: false,
-                cleanup_hooks: Vec::new(),
-            }),
+            state,
+            verification,
             subscribers,
             runtime,
-            git,
+            tutor,
+            session,
         })
     }
 
@@ -367,13 +568,18 @@ impl App {
             AppCommand::ListBuiltinCourses => Ok(AppResponse::BuiltinCourses(
                 self.lock_state().builtin_courses.clone(),
             )),
-            AppCommand::OpenCourse(request) => self.open_course(request),
-            AppCommand::ReloadActiveCourse => self.reload_active_course(),
-            AppCommand::RefreshGitCourse => self.refresh_git_course(),
-            AppCommand::CreateCourseDraft(request) => self
-                .open_draft(|id, workspace| Draft::create(id, request, &self.data_dir, workspace)),
+            AppCommand::OpenCourse(request) => self.session.open_course(request),
+            AppCommand::ReloadActiveCourse => self.session.reload_active_course(),
+            AppCommand::RefreshGitCourse => self.session.refresh_git_course(),
+            AppCommand::CreateCourseDraft(request) => {
+                self.session.open_draft(|id, data_dir, workspace, locale| {
+                    Draft::create(id, request, data_dir, workspace, locale)
+                })
+            }
             AppCommand::OpenCourseDraft { path } => {
-                self.open_draft(|id, workspace| Draft::open(id, &path, &self.data_dir, workspace))
+                self.session.open_draft(|id, data_dir, workspace, _| {
+                    Draft::open(id, &path, data_dir, workspace)
+                })
             }
             AppCommand::ReadCourseDraftFile(target) => self
                 .lock_state()
@@ -394,15 +600,20 @@ impl App {
                     Err(file) => AppResponse::WorkspaceFileConflict(file),
                 })
             }
-            AppCommand::PreviewCourseDraft(request) => self
-                .lock_state()
-                .draft(request.draft_id)?
-                .preview(&request.edits)
-                .map(AppResponse::DraftPreview),
-            AppCommand::StartTrialWorkspace { draft_id } => self.start_trial_workspace(draft_id),
-            AppCommand::CloseActiveCourse => Ok(self.close_active_course()),
-            AppCommand::BindWorkspace { path } => self.bind_workspace(&path),
-            AppCommand::OpenRecentWorkspace { path } => self.open_recent_workspace(&path),
+            AppCommand::PreviewCourseDraft(request) => {
+                let state = self.lock_state();
+                let locale = state.settings.locale;
+                state
+                    .draft(request.draft_id)?
+                    .preview(&request.edits, locale)
+                    .map(AppResponse::DraftPreview)
+            }
+            AppCommand::StartTrialWorkspace { draft_id } => {
+                self.session.start_trial_workspace(draft_id)
+            }
+            AppCommand::CloseActiveCourse => Ok(self.session.close_active_course()),
+            AppCommand::BindWorkspace { path } => self.session.bind_workspace(&path),
+            AppCommand::OpenRecentWorkspace { path } => self.session.open_recent_workspace(&path),
             AppCommand::ListWorkspaceFiles(target) => self
                 .lock_state()
                 .workspace(target.workspace_id)?
@@ -415,6 +626,29 @@ impl App {
                 .files
                 .read(&target.path)
                 .map(AppResponse::WorkspaceFile),
+            AppCommand::SyncLanguageDocument(update) => {
+                let mut state = self.lock_state();
+                let files = Arc::clone(&state.workspace(update.workspace_id)?.files);
+                let subscribers = Arc::downgrade(&self.subscribers);
+                let emit: crate::lsp::Emit = Arc::new(move |event| {
+                    if let Some(subscribers) = subscribers.upgrade() {
+                        emit_to_subscribers(&subscribers, event);
+                    }
+                });
+                state
+                    .language_servers
+                    .sync(&files, update, &self.runtime, &emit);
+                Ok(AppResponse::LanguageDocumentSynced)
+            }
+            AppCommand::RequestLanguageFeature(request) => {
+                let reply = {
+                    let state = self.lock_state();
+                    state.workspace(request.workspace_id)?;
+                    state.language_servers.request(request)
+                };
+                let result = reply.and_then(|reply| reply.recv_timeout(REQUEST_TIMEOUT).ok());
+                Ok(AppResponse::LanguageFeature(result))
+            }
             AppCommand::PreviewChapterSolution {
                 workspace_id,
                 chapter_id,
@@ -453,7 +687,7 @@ impl App {
             AppCommand::WriteWorkspaceFile(request)
             | AppCommand::ApplyWorkspaceComparison(request) => {
                 let state = self.lock_state();
-                let result = state.workspace(request.target.workspace_id)?.files.write(
+                let result = state.workspace(request.target.workspace_id)?.write_file(
                     &request.target.path,
                     &request.text,
                     request.expected_revision.as_deref(),
@@ -467,14 +701,12 @@ impl App {
             AppCommand::CreateWorkspaceFile(target) => self
                 .lock_state()
                 .workspace(target.workspace_id)?
-                .files
-                .create(&target.path)
+                .create_file(&target.path)
                 .map(AppResponse::WorkspaceFile),
             AppCommand::RenameWorkspaceFile(request) => self
                 .lock_state()
                 .workspace(request.target.workspace_id)?
-                .files
-                .rename(&request.target.path, &request.new_path)
+                .rename_file(&request.target.path, &request.new_path)
                 .map(AppResponse::WorkspaceFile),
             AppCommand::OpenWorkspaceIde(request) => {
                 self.lock_state()
@@ -484,10 +716,20 @@ impl App {
             }
             AppCommand::OpenTerminal(request) => self.open_terminal(request.workspace_id),
             AppCommand::RunCommandBlock(request) => self.run_command_block(request),
+            AppCommand::RunChecks(request) => self.run_checks(request),
+            AppCommand::GetProgress(request) => self.get_progress(request.workspace_id),
+            AppCommand::SetSelfCheck(request) => self.set_self_check(request),
+            AppCommand::CompleteExercise(request) => self.complete_exercise(request),
+            AppCommand::ResetProgress(request) => self.reset_progress(request.workspace_id),
+            AppCommand::ExportLearningRecord(request) => {
+                self.export_learning_record(request.workspace_id)
+            }
             AppCommand::ReadTerminals(request) => {
                 let mut state = self.lock_state();
                 state.workspace(request.workspace_id)?;
-                Ok(AppResponse::Terminals(state.execution.read(request)))
+                let updates = state.execution.read(request);
+                state.drain_finished_command_metrics();
+                Ok(AppResponse::Terminals(updates))
             }
             AppCommand::WriteTerminal(request) => self
                 .update_terminal(request.target.workspace_id, |execution| {
@@ -520,8 +762,28 @@ impl App {
                 .set_preference(preference)
                 .map(AppResponse::Preflight),
             AppCommand::InstallManagedRuntime { language } => {
-                self.runtime.install(language).map(AppResponse::Preflight)
+                let result = self.runtime.install(language).map(AppResponse::Preflight);
+                if result.is_ok() {
+                    self.reconnect_active_language_server();
+                }
+                result
             }
+            AppCommand::TestTutorHandshake(request) => self.test_tutor_handshake(request),
+            AppCommand::GetTutorSession(request) => self.get_tutor_session(request.workspace_id),
+            AppCommand::BuildTutorContext(request) => self.build_tutor_context(request),
+            AppCommand::SendTutorPrompt(request) => self.send_tutor_prompt(request),
+            AppCommand::StopTutorTurn(request) => self.stop_tutor_turn(request.workspace_id),
+            AppCommand::RetryTutorTurn(request) => self.retry_tutor_turn(request.workspace_id),
+            AppCommand::RespondTutorPermission(request) => self.respond_tutor_permission(request),
+            AppCommand::ClearTutorSession(request) => {
+                self.clear_tutor_session(request.workspace_id)
+            }
+            AppCommand::GetWorkspaceMetrics(request) => {
+                let state = self.lock_state();
+                let workspace = state.workspace(request.workspace_id)?;
+                Ok(AppResponse::WorkspaceMetrics(workspace.metrics_snapshot()))
+            }
+            AppCommand::RecordLocalMetric(request) => self.record_local_metric(request),
             AppCommand::Shutdown => self.shutdown().map(AppResponse::Shutdown),
         }
     }
@@ -540,6 +802,9 @@ impl App {
     fn run_command_block(&self, request: RunCommandBlock) -> Result<AppResponse, DomainError> {
         let mut state = self.lock_state();
         let workspace = state.workspace(request.workspace_id)?;
+        if state.running_verification_chapter.is_some() {
+            return Err(DomainError::new(ErrorCode::VerificationBusy));
+        }
         let course = &state.course()?.course;
         let language = course.language;
         let (launch, dir) = if let Some(id) = request.restart_terminal_id {
@@ -556,32 +821,65 @@ impl App {
                 .command_cwds
                 .resolve(&workspace.files, course, block, None)?
         };
-        let launch = match state.execution.approve(launch, request.confirmation) {
-            Ok(launch) => launch,
-            Err(confirmation) => return Ok(AppResponse::CommandConfirmationRequired(confirmation)),
-        };
-        let mut saved = Vec::new();
-        let result = (|| {
-            let workspace = state.workspace(request.workspace_id)?;
-            if let Some(file) = editors::save(workspace, request.drafts, &mut saved)? {
-                return Ok(Err(file));
+        let had_confirmation = request.confirmation.is_some();
+        if !had_confirmation {
+            let mode = launch.block.mode;
+            let is_restart = request.restart_terminal_id.is_some();
+            state.record_metric(MetricEventDetail::CmdBlockClicked { mode, is_restart });
+        }
+        let AppState {
+            execution,
+            active_workspace,
+            ..
+        } = &mut *state;
+        match execution.prepare_command(
+            active_workspace.as_ref().unwrap(),
+            ConfirmationTarget::Block(Box::new(launch)),
+            request.confirmation,
+            request.drafts,
+        ) {
+            CommandPreparation::Ready {
+                target: ConfirmationTarget::Block(launch),
+                saved,
+            } => {
+                if had_confirmation {
+                    state.record_metric(MetricEventDetail::CmdRiskModalAction {
+                        source: MetricRiskSource::CommandBlock,
+                        decision: MetricRiskDecision::Confirm,
+                    });
+                }
+                let result =
+                    state
+                        .execution
+                        .start(Some(*launch), dir, &self.runtime.snapshot(), language);
+                state.drain_finished_command_metrics();
+                match result {
+                    Ok(terminal) => Ok(AppResponse::CommandStarted(CommandStarted {
+                        terminal,
+                        saved,
+                    })),
+                    Err(error) if saved.is_empty() => Err(error),
+                    Err(error) => Ok(AppResponse::CommandFailed(CommandFailed { error, saved })),
+                }
             }
-            state
-                .execution
-                .start(Some(launch), dir, &self.runtime.snapshot(), language)
-                .map(Ok)
-        })();
-        match result {
-            Ok(Ok(terminal)) => Ok(AppResponse::CommandStarted(CommandStarted {
-                terminal,
-                saved,
-            })),
-            Ok(Err(file)) => Ok(AppResponse::CommandSaveConflict(CommandSaveConflict {
-                file,
-                saved,
-            })),
-            Err(error) if saved.is_empty() => Err(error),
-            Err(error) => Ok(AppResponse::CommandFailed(CommandFailed { error, saved })),
+            CommandPreparation::Ready {
+                target: ConfirmationTarget::Checks { .. },
+                ..
+            } => unreachable!("block preparation target"),
+            CommandPreparation::ConfirmationRequired(prompt) => {
+                Ok(AppResponse::CommandConfirmationRequired(prompt))
+            }
+            CommandPreparation::SaveConflict(conflict) => {
+                if had_confirmation {
+                    state.record_metric(MetricEventDetail::CmdRiskModalAction {
+                        source: MetricRiskSource::CommandBlock,
+                        decision: MetricRiskDecision::Confirm,
+                    });
+                }
+                Ok(AppResponse::CommandSaveConflict(conflict))
+            }
+            CommandPreparation::Failed(failed) if failed.saved.is_empty() => Err(failed.error),
+            CommandPreparation::Failed(failed) => Ok(AppResponse::CommandFailed(failed)),
         }
     }
 
@@ -614,7 +912,23 @@ impl App {
         let mut state = self.lock_state();
         state.workspace(id)?;
         update(&mut state.execution)?;
+        state.drain_finished_command_metrics();
         Ok(AppResponse::TerminalUpdated)
+    }
+
+    fn record_local_metric(&self, request: RecordLocalMetric) -> Result<AppResponse, DomainError> {
+        let mut state = self.lock_state();
+        state.workspace(request.workspace_id)?;
+        if matches!(
+            request.event,
+            LocalMetricEvent::CmdRiskModalCancelled { .. }
+        ) {
+            state.execution.invalidate_confirmation();
+        }
+        let detail = request.event.into_detail();
+        let workspace = state.active_workspace.as_mut().unwrap();
+        workspace.record_metric(detail)?;
+        Ok(AppResponse::WorkspaceMetrics(workspace.metrics_snapshot()))
     }
 
     pub fn subscribe(&self) -> EventSubscription {
@@ -643,49 +957,8 @@ impl App {
     }
 
     pub fn shutdown(&self) -> Result<ShutdownReport, DomainError> {
-        let (hooks, active_course, active_workspace, trial_workspace) = {
-            let mut state = self.lock_state();
-            if state.shut_down {
-                return Ok(ShutdownReport {
-                    already_shut_down: true,
-                    hooks_executed: 0,
-                });
-            }
-            state.shut_down = true;
-            state.execution.clear();
-            (
-                std::mem::take(&mut state.cleanup_hooks),
-                state.active_course.take(),
-                state.active_workspace.take(),
-                state.trial_workspace.take(),
-            )
-        };
-
-        drop(active_workspace);
-        drop(active_course);
-        drop(trial_workspace);
-
-        let mut hooks_executed = 0;
-        let mut failures = Vec::new();
-        for (name, hook) in hooks.into_iter().rev() {
-            hooks_executed += 1;
-            if let Err(reason) = hook() {
-                failures.push(format!("{name}: {reason}"));
-            }
-        }
-
-        let report = ShutdownReport {
-            already_shut_down: false,
-            hooks_executed,
-        };
-        self.emit(AppEvent::ShutdownCompleted(report.clone()));
-
-        if !failures.is_empty() {
-            return Err(DomainError::new(ErrorCode::ShutdownFailed)
-                .with_detail("failures", failures.join("; ")));
-        }
-
-        Ok(report)
+        self.runtime.shutdown();
+        self.session.shutdown()
     }
 
     fn update_settings(&self, patch: UpdateSettingsPatch) -> Result<AppResponse, DomainError> {
@@ -697,7 +970,7 @@ impl App {
                 .with_detail("max", MAX_CODE_FONT_SIZE.to_string()));
         }
 
-        let updated = {
+        let (updated, updated_builtins, relocalized) = {
             let mut state = self.lock_state();
             let mut next = state.settings.clone();
             if let Some(theme) = patch.theme {
@@ -712,13 +985,360 @@ impl App {
             if let Some(locale) = patch.locale {
                 next.locale = locale;
             }
+            if let Some(preferred_ide) = patch.preferred_ide {
+                next.preferred_ide = preferred_ide;
+            }
+            let prev_style = state.settings.tutor.teaching_style;
+            let prev_locale = state.settings.locale;
+            if let Some(tutor_patch) = patch.tutor {
+                if let Some(preset) = tutor_patch.preset {
+                    next.tutor.preset = preset;
+                    if tutor_patch.command.is_none() && preset != AcpAgentPreset::Custom {
+                        next.tutor.command = preset.default_command().to_owned();
+                    }
+                }
+                if let Some(command) = tutor_patch.command {
+                    next.tutor.command = command.trim().to_owned();
+                }
+                if let Some(permission_policy) = tutor_patch.permission_policy {
+                    next.tutor.permission_policy = permission_policy;
+                }
+                if let Some(teaching_style) = tutor_patch.teaching_style {
+                    next.tutor.teaching_style = teaching_style;
+                }
+            }
+            if !next.tutor.is_valid() {
+                return Err(DomainError::new(ErrorCode::AcpCommandInvalid));
+            }
+            let locale_changed = next.locale != prev_locale;
+            let next_builtins = if locale_changed {
+                Some(course::list_builtin_courses(next.locale)?)
+            } else {
+                None
+            };
             self.settings_store.save_atomic(&next)?;
             state.settings = next.clone();
-            next
+            if let Some(builtins) = &next_builtins {
+                state.builtin_courses = builtins.clone();
+            }
+            let relocalized = if locale_changed {
+                self.relocalize_active_course_locked(&mut state, next.locale)
+            } else {
+                None
+            };
+            if next.tutor.teaching_style != prev_style {
+                state.record_metric(MetricEventDetail::AiModeSwitched {
+                    from: prev_style,
+                    to: next.tutor.teaching_style,
+                });
+            }
+            (next, next_builtins, relocalized)
         };
 
+        let (relocalized_course, updated_recents, updated_progress) = match relocalized {
+            Some(RelocalizedCourse {
+                course,
+                recents,
+                progress,
+                retired_watcher,
+            }) => {
+                drop(retired_watcher);
+                (Some(course), recents, progress)
+            }
+            None => (None, None, None),
+        };
+        self.tutor.sync_settings(updated.tutor.clone());
         self.emit(AppEvent::SettingsUpdated(updated.clone()));
+        if let Some(builtins) = updated_builtins {
+            self.emit(AppEvent::BuiltinCoursesUpdated(builtins));
+        }
+        if let Some(course) = relocalized_course {
+            self.emit(AppEvent::CourseLoaded(course));
+        }
+        if let Some(recents) = updated_recents {
+            self.emit(AppEvent::RecentsUpdated(recents));
+        }
+        if let Some(progress) = updated_progress {
+            self.emit(AppEvent::ProgressUpdated(progress));
+        }
         Ok(AppResponse::Settings(updated))
+    }
+
+    fn relocalize_active_course_locked(
+        &self,
+        state: &mut AppState,
+        locale: Locale,
+    ) -> Option<RelocalizedCourse> {
+        let (active_source, prev_trusted, prev_total) =
+            state.active_course.as_ref().map(|active| {
+                (
+                    active.course.source.clone(),
+                    active.course.trusted,
+                    active.course.total_exercises,
+                )
+            })?;
+        let is_trial = state.trial_workspace.is_some();
+
+        let opened = match &active_source {
+            CourseSource::Builtin { course_id } => course::open_local_course(
+                &OpenCourseRequest::Builtin {
+                    course_id: course_id.clone(),
+                },
+                &self.data_dir,
+                locale,
+            )
+            .ok(),
+            CourseSource::LocalPack { path } => {
+                if is_trial {
+                    state
+                        .draft
+                        .as_ref()
+                        .and_then(|draft| draft.trial_course(locale).ok())
+                } else {
+                    course::open_local_course(
+                        &OpenCourseRequest::LocalPack { path: path.clone() },
+                        &self.data_dir,
+                        locale,
+                    )
+                    .ok()
+                }
+            }
+            CourseSource::GitPack { url } => {
+                git_pack::open_cached_snapshot(&self.data_dir, url, locale).ok()
+            }
+            CourseSource::LocalMarkdown { .. } => None,
+        }?;
+
+        let mut course = opened.course;
+        course.trusted = prev_trusted;
+        let watcher = if is_trial || opened.watched_files.is_empty() {
+            None
+        } else {
+            let subscribers = Arc::clone(&self.subscribers);
+            Some(CourseWatcher::start(
+                course.course_id.clone(),
+                opened.watched_files,
+                move |changed| {
+                    emit_to_subscribers(&subscribers, AppEvent::CourseSourceChanged(changed));
+                },
+            ))
+        };
+        let retired_watcher = state.active_course.as_mut().and_then(|active| {
+            active.course = course.clone();
+            active.references = opened.references;
+            std::mem::replace(&mut active._watcher, watcher)
+        });
+
+        let mut updated_recents = None;
+        let mut updated_progress = None;
+        if let Some((workspace_root, prev_completed, new_completed)) =
+            state.active_workspace.as_mut().map(|workspace| {
+                let prev_completed = workspace.completed_exercises();
+                workspace.sync_progress_course(&course);
+                (
+                    workspace.summary.root.clone(),
+                    prev_completed,
+                    workspace.completed_exercises(),
+                )
+            })
+        {
+            let new_total = course.total_exercises;
+            let mut next_recents = state.recents.clone();
+            let mut recents_changed = false;
+            for recent in &mut next_recents {
+                if recent.workspace_path == workspace_root
+                    && (recent.completed_exercises != new_completed
+                        || recent.total_exercises != new_total)
+                {
+                    recent.completed_exercises = new_completed;
+                    recent.total_exercises = new_total;
+                    recents_changed = true;
+                }
+            }
+            if recents_changed && self.recents_store.save_atomic(&next_recents).is_ok() {
+                state.recents = next_recents;
+                updated_recents = Some(state.recents.clone());
+            }
+            if new_completed != prev_completed || new_total != prev_total {
+                updated_progress = Some(verification::progress_snapshot(state));
+            }
+        }
+
+        Some(RelocalizedCourse {
+            course,
+            recents: updated_recents,
+            progress: updated_progress,
+            retired_watcher,
+        })
+    }
+
+    fn test_tutor_handshake(
+        &self,
+        request: TutorHandshakeRequest,
+    ) -> Result<AppResponse, DomainError> {
+        let cwd = {
+            let state = self.lock_state();
+            if state.shut_down {
+                return Err(DomainError::new(ErrorCode::AcpHandshakeFailed));
+            }
+            if state
+                .active_course
+                .as_ref()
+                .is_some_and(|active| !active.course.trusted)
+            {
+                return Err(DomainError::new(ErrorCode::CourseUntrusted));
+            }
+            state
+                .active_workspace
+                .as_ref()
+                .map(|ws| ws.files.root.clone())
+                .unwrap_or_else(|| self.data_dir.clone())
+        };
+        self.tutor
+            .handshake(request, cwd)
+            .map(AppResponse::TutorHandshake)
+    }
+
+    fn get_tutor_session(&self, workspace_id: u64) -> Result<AppResponse, DomainError> {
+        {
+            let state = self.lock_state();
+            state.workspace(workspace_id)?;
+        }
+        self.tutor
+            .snapshot(workspace_id)
+            .map(AppResponse::TutorSession)
+    }
+
+    fn build_snapshot_locked(
+        state: &AppState,
+        request: &ContextSnapshotInput,
+    ) -> Result<ContextSnapshot, DomainError> {
+        let workspace = state.workspace(request.workspace_id)?;
+        let course = &state.trusted_course()?.course;
+        let recent_errors = state.execution.recent_errors();
+        let default_style = state.settings.tutor.teaching_style;
+        Ok(tutor_context::build_context_snapshot(
+            course,
+            workspace,
+            &recent_errors,
+            request,
+            default_style,
+        ))
+    }
+
+    fn resolve_turn_context_locked(
+        state: &AppState,
+        mut input: ContextSnapshotInput,
+        workspace_id: u64,
+        prompt: &str,
+        teaching_style: Option<crate::TeachingStyle>,
+        fallback_preamble: Option<String>,
+    ) -> Result<(ContextSnapshotInput, ResolvedTurnContext), DomainError> {
+        input.workspace_id = workspace_id;
+        input.prompt = Some(prompt.to_owned());
+        input.teaching_style = Some(teaching_style.unwrap_or(state.settings.tutor.teaching_style));
+        let snapshot = Self::build_snapshot_locked(state, &input)?;
+        let preamble = if snapshot.rendered_preamble.trim().is_empty() {
+            fallback_preamble
+        } else {
+            Some(snapshot.rendered_preamble)
+        };
+        let dimensions = snapshot.chips.iter().map(|c| c.dimension).collect();
+        Ok((
+            input,
+            ResolvedTurnContext {
+                preamble,
+                quote: snapshot.quote,
+                dimensions,
+            },
+        ))
+    }
+
+    fn build_tutor_context(
+        &self,
+        request: ContextSnapshotInput,
+    ) -> Result<AppResponse, DomainError> {
+        let state = self.lock_state();
+        Self::build_snapshot_locked(&state, &request).map(AppResponse::TutorContext)
+    }
+
+    fn send_tutor_prompt(&self, mut request: SendTutorPrompt) -> Result<AppResponse, DomainError> {
+        let resolved_context = {
+            let state = self.lock_state();
+            state.workspace(request.workspace_id)?;
+            if let Some(ctx_input) = request.context.take() {
+                let (normalized, resolved) = Self::resolve_turn_context_locked(
+                    &state,
+                    ctx_input,
+                    request.workspace_id,
+                    &request.prompt,
+                    request.teaching_style,
+                    request.context_preamble.clone(),
+                )?;
+                request.context = Some(normalized);
+                Some(resolved)
+            } else {
+                None
+            }
+        };
+        self.tutor
+            .send_prompt(request, resolved_context)
+            .map(AppResponse::TutorSession)
+    }
+
+    fn stop_tutor_turn(&self, workspace_id: u64) -> Result<AppResponse, DomainError> {
+        {
+            let state = self.lock_state();
+            state.workspace(workspace_id)?;
+        }
+        self.tutor
+            .stop_turn(workspace_id)
+            .map(AppResponse::TutorSession)
+    }
+
+    fn retry_tutor_turn(&self, workspace_id: u64) -> Result<AppResponse, DomainError> {
+        let (prompt, style, seed_context) = self.tutor.retry_turn_seed(workspace_id)?;
+        let refreshed_context = {
+            let state = self.lock_state();
+            state.workspace(workspace_id)?;
+            match seed_context {
+                Some(ctx_input) => Some(Self::resolve_turn_context_locked(
+                    &state,
+                    ctx_input,
+                    workspace_id,
+                    &prompt,
+                    Some(style),
+                    None,
+                )?),
+                None => None,
+            }
+        };
+        self.tutor
+            .retry_turn(workspace_id, refreshed_context)
+            .map(AppResponse::TutorSession)
+    }
+
+    fn respond_tutor_permission(
+        &self,
+        request: RespondTutorPermission,
+    ) -> Result<AppResponse, DomainError> {
+        {
+            let state = self.lock_state();
+            state.workspace(request.workspace_id)?;
+        }
+        self.tutor
+            .respond_permission(request)
+            .map(AppResponse::TutorSession)
+    }
+
+    fn clear_tutor_session(&self, workspace_id: u64) -> Result<AppResponse, DomainError> {
+        {
+            let state = self.lock_state();
+            state.workspace(workspace_id)?;
+        }
+        self.tutor
+            .clear_session(workspace_id)
+            .map(AppResponse::TutorSession)
     }
 
     fn record_recent_workspace(
@@ -749,54 +1369,25 @@ impl App {
             last_opened_at: Utc::now().to_rfc3339(),
         };
 
-        let mut state = self.lock_state();
-        let updated = self.store_recent(&mut state, entry)?;
+        let (updated, event) = {
+            let mut state = self.lock_state();
+            stage_recent(&mut state, &self.recents_store, entry)?
+        };
+        self.emit(event);
         Ok(AppResponse::Recents(updated))
     }
 
     fn remove_recent_workspace(&self, workspace_path: &str) -> Result<AppResponse, DomainError> {
         let normalized_path = normalize_absolute_path(workspace_path)
             .ok_or_else(|| DomainError::new(ErrorCode::InvalidWorkspacePath))?;
-        let mut state = self.lock_state();
-        self.mutate_recents(&mut state, |next| {
-            next.retain(|item| item.workspace_path != normalized_path)
-        })
-        .map(AppResponse::Recents)
-    }
-
-    fn store_recent(
-        &self,
-        state: &mut AppState,
-        mut entry: RecentWorkspace,
-    ) -> Result<Vec<RecentWorkspace>, DomainError> {
-        if entry.course_source.is_none() {
-            entry.course_source = state
-                .recents
-                .iter()
-                .find(|recent| {
-                    recent.workspace_path == entry.workspace_path
-                        && recent.course_id == entry.course_id
-                })
-                .and_then(|recent| recent.course_source.clone());
-        }
-        self.mutate_recents(state, |next| {
-            next.retain(|item| item.workspace_path != entry.workspace_path);
-            next.insert(0, entry);
-            next.truncate(MAX_RECENT_WORKSPACES);
-        })
-    }
-
-    fn mutate_recents(
-        &self,
-        state: &mut AppState,
-        mutate: impl FnOnce(&mut Vec<RecentWorkspace>),
-    ) -> Result<Vec<RecentWorkspace>, DomainError> {
-        let mut next = state.recents.clone();
-        mutate(&mut next);
-        self.recents_store.save_atomic(&next)?;
-        state.recents = next.clone();
-        self.emit(AppEvent::RecentsUpdated(next.clone()));
-        Ok(next)
+        let (updated, event) = {
+            let mut state = self.lock_state();
+            stage_recents_mutation(&mut state, &self.recents_store, |next| {
+                next.retain(|item| item.workspace_path != normalized_path)
+            })?
+        };
+        self.emit(event);
+        Ok(AppResponse::Recents(updated))
     }
 
     fn check_trust(&self, source: &TrustSource) -> Result<AppResponse, DomainError> {
@@ -826,7 +1417,7 @@ impl App {
             trusted_at: Some(trusted_at.clone()),
         };
 
-        self.mutate_trust(|next| {
+        self.session.mutate_trust(|next| {
             next.retain(|entry| !matches_trust_key(entry, source.source_kind, &normalized_source));
             next.insert(
                 0,
@@ -844,7 +1435,7 @@ impl App {
     fn revoke_trust(&self, source: &TrustSource) -> Result<AppResponse, DomainError> {
         let normalized_source = normalize_trust_source(source.source_kind, &source.source)
             .ok_or_else(|| DomainError::new(ErrorCode::InvalidTrustSource))?;
-        let updated = self.mutate_trust(|next| {
+        let updated = self.session.mutate_trust(|next| {
             let exact = source.source.trim();
             // The active Course's canonical key can now be an alias to a different source.
             let key = if source.source_kind == TrustSourceKind::LocalPath
@@ -859,286 +1450,6 @@ impl App {
             next.retain(|entry| !matches_trust_key(entry, source.source_kind, key));
         })?;
         Ok(AppResponse::TrustEntries(updated))
-    }
-
-    fn mutate_trust(
-        &self,
-        mutate: impl FnOnce(&mut Vec<TrustEntry>),
-    ) -> Result<Vec<TrustEntry>, DomainError> {
-        let mut state = self.lock_state();
-        let mut next = state.trust_entries.clone();
-        mutate(&mut next);
-        self.trust_store.save_atomic(&next)?;
-        state.trust_entries = next.clone();
-
-        let scaffolded_trial = state.trial_workspace.is_some()
-            && state.draft.as_ref().is_some_and(|draft| draft.scaffolded);
-        let changed = state.active_course.as_mut().and_then(|active| {
-            if scaffolded_trial {
-                return None;
-            }
-            let trusted = is_course_trusted(&active.course.source, &next);
-            if std::mem::replace(&mut active.course.trusted, trusted) == trusted {
-                return None;
-            }
-            Some(CourseTrustChanged {
-                source: active.course.source.clone(),
-                trusted,
-            })
-        });
-        if let Some(changed) = changed {
-            if let Some(workspace) = &state.active_workspace {
-                workspace.set_trusted(changed.trusted);
-            }
-            if !changed.trusted {
-                state.execution.clear();
-            }
-            self.emit(AppEvent::CourseTrustChanged(changed));
-        }
-        self.emit(AppEvent::TrustUpdated(next.clone()));
-        Ok(next)
-    }
-
-    fn open_course(&self, request: OpenCourseRequest) -> Result<AppResponse, DomainError> {
-        self.load_course(self.lock_state(), &request)
-    }
-
-    fn reload_active_course(&self) -> Result<AppResponse, DomainError> {
-        let state = self.lock_state();
-        let active = state.course()?;
-        if state.trial_workspace.is_some() {
-            return Ok(AppResponse::LoadedCourse(active.course.clone()));
-        }
-        let request = request_from_source(&active.course.source);
-        self.load_course(state, &request)
-    }
-
-    fn refresh_git_course(&self) -> Result<AppResponse, DomainError> {
-        let state = self.lock_state();
-        let CourseSource::GitPack { url } = &state.course()?.course.source else {
-            return Err(DomainError::new(ErrorCode::NoActiveGitCourse));
-        };
-        let request = OpenCourseRequest::GitPack { url: url.clone() };
-        let (mut state, opened) = self.prepare_course(state, &request, true)?;
-        if let Some(workspace) = &state.active_workspace {
-            let mut recent = workspace_recent(workspace, &opened.course);
-            recent.completed_exercises = workspace.completed_for(&opened.course)?;
-            self.store_recent(&mut state, recent)?;
-        }
-        Ok(AppResponse::LoadedCourse(
-            self.activate_course(&mut state, opened),
-        ))
-    }
-
-    fn load_course(
-        &self,
-        state: MutexGuard<'_, AppState>,
-        request: &OpenCourseRequest,
-    ) -> Result<AppResponse, DomainError> {
-        let (mut state, opened) = self.prepare_course(state, request, false)?;
-        state.close_trial();
-        if state
-            .active_course
-            .as_ref()
-            .is_some_and(|active| active.course.source != opened.course.source)
-        {
-            state.deactivate_workspace();
-        }
-        Ok(AppResponse::LoadedCourse(
-            self.activate_course(&mut state, opened),
-        ))
-    }
-
-    fn prepare_course<'a>(
-        &'a self,
-        mut state: MutexGuard<'a, AppState>,
-        request: &OpenCourseRequest,
-        refresh: bool,
-    ) -> Result<(MutexGuard<'a, AppState>, OpenedCourse), DomainError> {
-        if state.shut_down {
-            return Err(DomainError::new(ErrorCode::NoActiveCourse));
-        }
-        state.course_load_generation += 1;
-        let mut opened = if let OpenCourseRequest::GitPack { url } = request {
-            let generation = state.course_load_generation;
-            drop(state);
-            let prepared = git_pack::prepare(&self.data_dir, url, self.git.as_ref(), refresh);
-            state = self.lock_state();
-            if state.shut_down || generation != state.course_load_generation {
-                drop(state);
-                return Err(DomainError::new(if refresh {
-                    ErrorCode::NoActiveGitCourse
-                } else {
-                    ErrorCode::NoActiveCourse
-                }));
-            }
-            prepared?.publish()?
-        } else {
-            course::open_local_course(request, &self.data_dir)?
-        };
-        opened.course.trusted = is_course_trusted(&opened.course.source, &state.trust_entries);
-        Ok((state, opened))
-    }
-
-    fn activate_course(&self, state: &mut AppState, opened: OpenedCourse) -> LoadedCourse {
-        let watcher = if opened.watched_files.is_empty() {
-            None
-        } else {
-            let subs = Arc::clone(&self.subscribers);
-            Some(CourseWatcher::start(
-                opened.course.course_id.clone(),
-                opened.watched_files,
-                move |changed| emit_to_subscribers(&subs, AppEvent::CourseSourceChanged(changed)),
-            ))
-        };
-        state.execution.invalidate_confirmation();
-        let course = opened.course;
-        state.active_course = Some(ActiveCourseState {
-            course: course.clone(),
-            starter: opened.starter,
-            references: opened.references,
-            _watcher: watcher,
-        });
-        self.emit(AppEvent::CourseLoaded(course.clone()));
-        course
-    }
-
-    fn close_active_course(&self) -> AppResponse {
-        let mut state = self.lock_state();
-        state.course_load_generation += 1;
-        state.deactivate_workspace();
-        state.trial_workspace = None;
-        state.active_course = None;
-        AppResponse::CourseClosed
-    }
-
-    fn bind_workspace(&self, path: &str) -> Result<AppResponse, DomainError> {
-        let mut state = self.lock_state();
-        let active = state.trusted_course()?;
-        if state.trial_workspace.is_some() {
-            return Err(DomainError::new(ErrorCode::InvalidWorkspacePath));
-        }
-        state.protect_draft_path(path)?;
-        let workspace = self.prepare_workspace(
-            state.next_workspace_id,
-            path,
-            &active.course,
-            active.starter.as_ref(),
-        )?;
-        let recent = workspace_recent(&workspace, &active.course);
-        self.store_recent(&mut state, recent)?;
-        let summary = self.activate_workspace(&mut state, workspace);
-        Ok(AppResponse::WorkspaceBound(summary))
-    }
-
-    fn open_recent_workspace(&self, path: &str) -> Result<AppResponse, DomainError> {
-        let state = self.lock_state();
-        let normalized = normalize_absolute_path(path)
-            .ok_or_else(|| DomainError::new(ErrorCode::InvalidWorkspacePath))?;
-        let recent = state
-            .recents
-            .iter()
-            .find(|recent| recent.workspace_path == path || recent.workspace_path == normalized)
-            .ok_or_else(|| DomainError::new(ErrorCode::InvalidWorkspacePath))?;
-        let request = match &recent.course_source {
-            Some(source) => request_from_source(source),
-            None => OpenCourseRequest::Builtin {
-                course_id: recent.course_id.clone(),
-            },
-        };
-        let (mut state, opened) = self.prepare_course(state, &request, false)?;
-        let workspace = if opened.course.trusted {
-            state.protect_draft_path(path)?;
-            let workspace = self.prepare_workspace(
-                state.next_workspace_id,
-                path,
-                &opened.course,
-                opened.starter.as_ref(),
-            )?;
-            self.store_recent(&mut state, workspace_recent(&workspace, &opened.course))?;
-            Some(self.activate_workspace(&mut state, workspace))
-        } else {
-            state.deactivate_workspace();
-            None
-        };
-        state.trial_workspace = None;
-        let course = self.activate_course(&mut state, opened);
-        Ok(AppResponse::RecentWorkspaceOpened(RecentWorkspaceOpened {
-            course,
-            workspace,
-        }))
-    }
-
-    fn open_draft(
-        &self,
-        open: impl FnOnce(u64, Option<&Path>) -> Result<Draft, DomainError>,
-    ) -> Result<AppResponse, DomainError> {
-        let mut state = self.lock_state();
-        if state.shut_down {
-            return Err(DomainError::new(ErrorCode::NoActiveDraft));
-        }
-        let workspace = state
-            .active_workspace
-            .as_ref()
-            .map(|workspace| workspace.files.root.as_path());
-        let draft = open(state.next_draft_id, workspace)?;
-        let summary = draft.summary()?;
-        state.course_load_generation += 1;
-        state.next_draft_id += 1;
-        state.deactivate_workspace();
-        state.trial_workspace = None;
-        state.active_course = None;
-        state.draft = Some(draft);
-        Ok(AppResponse::CourseDraft(summary))
-    }
-
-    fn start_trial_workspace(&self, draft_id: u64) -> Result<AppResponse, DomainError> {
-        let mut state = self.lock_state();
-        let draft = state.draft(draft_id)?;
-        let path = draft.paths.root.to_string_lossy().into_owned();
-        let source = CourseSource::LocalPack { path: path.clone() };
-        if !draft.scaffolded && !is_course_trusted(&source, &state.trust_entries) {
-            return Ok(AppResponse::TrialTrustRequired(TrustSource {
-                source_kind: TrustSourceKind::LocalPath,
-                source: path,
-            }));
-        }
-        let mut opened = draft.trial_course()?;
-        if opened.course.source != source {
-            return Err(DomainError::new(ErrorCode::InvalidDraftPath));
-        }
-        opened.course.trusted = true;
-        let trial = tempfile::Builder::new()
-            .prefix("codelab-trial-")
-            .tempdir()
-            .map_err(|_| DomainError::new(ErrorCode::TrialWorkspaceFailed))?;
-        let workspace = self.prepare_workspace(
-            state.next_workspace_id,
-            &trial.path().to_string_lossy(),
-            &opened.course,
-            opened.starter.as_ref(),
-        )?;
-        let workspace = self.activate_workspace(&mut state, workspace);
-        state.course_load_generation += 1;
-        state.trial_workspace = Some(trial);
-        let course = self.activate_course(&mut state, opened);
-        Ok(AppResponse::TrialWorkspaceOpened(TrialWorkspaceOpened {
-            course,
-            workspace,
-        }))
-    }
-
-    fn prepare_workspace(
-        &self,
-        id: u64,
-        path: &str,
-        course: &LoadedCourse,
-        starter: Option<&Starter>,
-    ) -> Result<Workspace, DomainError> {
-        let subs = Arc::clone(&self.subscribers);
-        Workspace::bind(id, path, &self.data_dir, course, starter, move |event| {
-            emit_to_subscribers(&subs, AppEvent::WorkspaceFilesChanged(event));
-        })
     }
 
     fn workspace_starter(
@@ -1156,18 +1467,31 @@ impl App {
         Ok(active.starter.clone())
     }
 
-    fn activate_workspace(&self, state: &mut AppState, workspace: Workspace) -> WorkspaceSummary {
-        state.execution.clear();
-        state.next_workspace_id += 1;
-        let summary = workspace.summary.clone();
-        state.active_workspace = Some(workspace);
-        summary
+    fn lock_state(&self) -> MutexGuard<'_, AppState> {
+        lock_state(&self.state)
     }
 
-    fn lock_state(&self) -> std::sync::MutexGuard<'_, AppState> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+    fn reconnect_active_language_server(&self) {
+        let mut state = self.lock_state();
+        let Some(active) = state.active_course.as_ref() else {
+            return;
+        };
+        if !active.course.trusted {
+            return;
+        }
+        let Some(workspace) = state.active_workspace.as_ref() else {
+            return;
+        };
+        let files = Arc::clone(&workspace.files);
+        let subscribers = Arc::downgrade(&self.subscribers);
+        let emit: crate::lsp::Emit = Arc::new(move |event| {
+            if let Some(subscribers) = subscribers.upgrade() {
+                emit_to_subscribers(&subscribers, event);
+            }
+        });
+        state
+            .language_servers
+            .reconnect(&files, &self.runtime, &emit);
     }
 
     fn emit(&self, event: AppEvent) {
@@ -1175,17 +1499,90 @@ impl App {
     }
 }
 
+fn lock_state(state: &Mutex<AppState>) -> MutexGuard<'_, AppState> {
+    state.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn stage_recent(
+    state: &mut AppState,
+    recents_store: &JsonStore<Vec<RecentWorkspace>>,
+    mut entry: RecentWorkspace,
+) -> Result<(Vec<RecentWorkspace>, AppEvent), DomainError> {
+    if entry.course_source.is_none() {
+        entry.course_source = state
+            .recents
+            .iter()
+            .find(|recent| {
+                recent.workspace_path == entry.workspace_path && recent.course_id == entry.course_id
+            })
+            .and_then(|recent| recent.course_source.clone());
+    }
+    stage_recents_mutation(state, recents_store, |next| {
+        next.retain(|item| item.workspace_path != entry.workspace_path);
+        next.insert(0, entry);
+        next.truncate(MAX_RECENT_WORKSPACES);
+    })
+}
+
+fn stage_recents_mutation(
+    state: &mut AppState,
+    recents_store: &JsonStore<Vec<RecentWorkspace>>,
+    mutate: impl FnOnce(&mut Vec<RecentWorkspace>),
+) -> Result<(Vec<RecentWorkspace>, AppEvent), DomainError> {
+    let mut next = state.recents.clone();
+    mutate(&mut next);
+    recents_store.save_atomic(&next)?;
+    state.recents = next.clone();
+    let event = AppEvent::RecentsUpdated(next.clone());
+    Ok((next, event))
+}
+
 impl AppState {
-    fn deactivate_workspace(&mut self) {
+    fn record_metric(&mut self, detail: MetricEventDetail) {
+        let trusted_active = self
+            .active_course
+            .as_ref()
+            .is_some_and(|active| active.course.trusted);
+        if trusted_active && let Some(workspace) = self.active_workspace.as_mut() {
+            let _ = workspace.record_metric(detail);
+            return;
+        }
+        if detail.event_name() == MetricEventName::CourseOpened {
+            self.pending_metrics
+                .retain(|record| record.event != MetricEventName::CourseOpened);
+        }
+        self.pending_metrics.push(LocalMetricRecord::now(detail));
+        if self.pending_metrics.len() > MAX_PENDING_METRICS {
+            let overflow = self.pending_metrics.len() - MAX_PENDING_METRICS;
+            self.pending_metrics.drain(..overflow);
+        }
+    }
+
+    fn drain_finished_command_metrics(&mut self) {
+        let finished = self.execution.take_finished_metrics();
+        if finished.is_empty() {
+            return;
+        }
+        for detail in finished {
+            self.record_metric(detail);
+        }
+    }
+
+    fn stop_workspace_activity(&mut self) {
+        debug_assert!(self.running_verification_chapter.is_none());
         self.execution.clear();
+        self.language_servers.suspend();
+    }
+
+    fn deactivate_workspace(&mut self) {
+        self.stop_workspace_activity();
         self.active_workspace = None;
     }
 
-    fn close_trial(&mut self) {
-        if self.trial_workspace.is_some() {
-            self.deactivate_workspace();
-            self.trial_workspace = None;
-        }
+    fn close_trial(&mut self) -> Option<tempfile::TempDir> {
+        let trial = self.trial_workspace.take()?;
+        self.deactivate_workspace();
+        Some(trial)
     }
 
     fn draft(&self, id: u64) -> Result<&Draft, DomainError> {
@@ -1240,44 +1637,6 @@ fn find_block<'a>(
         .ok_or_else(|| DomainError::new(ErrorCode::CommandBlockNotFound))
 }
 
-fn is_course_trusted(source: &CourseSource, entries: &[TrustEntry]) -> bool {
-    match source {
-        CourseSource::Builtin { .. } => true,
-        CourseSource::GitPack { url } => entries
-            .iter()
-            .any(|entry| matches_trust_key(entry, TrustSourceKind::GitRepo, url)),
-        CourseSource::LocalMarkdown { path } | CourseSource::LocalPack { path } => entries
-            .iter()
-            .any(|entry| matches_trust_key(entry, TrustSourceKind::LocalPath, path)),
-    }
-}
-
-fn request_from_source(source: &CourseSource) -> OpenCourseRequest {
-    match source {
-        CourseSource::Builtin { course_id } => OpenCourseRequest::Builtin {
-            course_id: course_id.clone(),
-        },
-        CourseSource::LocalMarkdown { path } => {
-            OpenCourseRequest::LocalMarkdown { path: path.clone() }
-        }
-        CourseSource::LocalPack { path } => OpenCourseRequest::LocalPack { path: path.clone() },
-        CourseSource::GitPack { url } => OpenCourseRequest::GitPack { url: url.clone() },
-    }
-}
-
-fn workspace_recent(workspace: &Workspace, course: &LoadedCourse) -> RecentWorkspace {
-    RecentWorkspace {
-        workspace_path: workspace.summary.root.clone(),
-        course_id: course.course_id.clone(),
-        course_title: course.title.clone(),
-        language: course.language,
-        course_source: Some(course.source.clone()),
-        completed_exercises: workspace.completed_exercises,
-        total_exercises: course.total_exercises,
-        last_opened_at: Utc::now().to_rfc3339(),
-    }
-}
-
 fn emit_to_subscribers(subscribers: &Subscribers, event: AppEvent) {
     let mut subs = subscribers
         .lock()
@@ -1302,7 +1661,7 @@ fn is_valid_code_font_size(size: f32) -> bool {
 }
 
 fn is_valid_settings(settings: &GlobalSettings) -> bool {
-    is_valid_code_font_size(settings.code_font_size)
+    is_valid_code_font_size(settings.code_font_size) && settings.tutor.is_valid()
 }
 
 fn normalize_absolute_path(raw: &str) -> Option<String> {

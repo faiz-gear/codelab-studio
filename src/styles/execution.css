@@ -1,4 +1,5 @@
-.cwd-pill--editable {
+.cwd-pill--editable,
+.arc-action-button.cwd-pill--editable {
   min-width: 0;
   cursor: pointer;
 }
@@ -13,13 +14,15 @@
 }
 
 .terminal-panel--open {
-  height: 212px;
+  flex: 1;
+  height: 100%;
   min-height: 115px;
-  max-height: 76%;
+  max-height: none;
 }
 
 .terminal-panel--maximized {
-  height: 76%;
+  flex: 1;
+  height: 100%;
 }
 
 .terminal-panel-toolbar,
@@ -97,6 +100,22 @@
   height: 100%;
 }
 
+.terminal-fallback {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 10px;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--foreground);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .terminal-exit {
   padding: 2px 8px;
   color: var(--text-muted);
@@ -158,8 +177,11 @@
 
 .terminal-cwd-field {
   display: grid;
-  gap: 4px;
-  margin-block-start: 8px;
+  gap: 6px;
+  margin-block-start: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .terminal-cwd-error {
@@ -169,11 +191,6 @@
 
 .terminal-cwd-field input {
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--foreground);
-  background: var(--surface-muted);
 }
 
 .workspace-conflict:focus {
@@ -181,8 +198,89 @@
   outline-offset: -2px;
 }
 
+.cwd-pill--editable:focus-visible,
+.terminal-tab:focus-visible,
 .terminal-cwd-field input:focus-visible {
   outline: none;
-  border-color: var(--foreground);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  box-shadow: var(--focus-outline);
+}
+
+.verification-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.verification-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.verification-tabs > [role="tab"] {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+
+.verification-tabs > [aria-selected="true"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.verification-panel {
+  flex: none;
+  height: 260px;
+  min-height: 120px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+
+.verification-panel[hidden] { display: none; }
+.verification-actions { display: flex; gap: 12px; align-items: center; padding: 14px 0 0; }
+.verification-completed { color: var(--success); font-size: 12px; }
+.check-results { padding: 12px 16px; }
+.check-result { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.verification-empty { color: var(--text-secondary); font-size: 13px; }
+.verification-error { color: var(--danger); font-size: 13px; }
+.check-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+.check-diff-label { grid-column: 1 / -1; color: var(--text-secondary); font-size: 11px; }
+.check-diff > div { min-width: 0; padding: 8px; background: var(--surface-muted); border-radius: var(--radius-control); }
+.check-diff > div > span { color: var(--text-secondary); font-size: 11px; }
+.check-results pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0; max-height: 200px; overflow: auto; }
+.check-raw, .check-test { margin-top: 10px; font-size: 12px; }
+.check-raw summary, .check-test summary { cursor: pointer; color: var(--text-secondary); }
+.verification-tabs > [role="tab"]:hover { background: var(--hover-fill); }
+.verification-tabs > [role="tab"]:focus-visible { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent); }
+.execution-terminal-container {
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.execution-terminal-container[hidden] {
+  display: none;
+}
+.verification-record-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
+
+.badge--success {
+  background: color-mix(in oklab, var(--success) var(--badge-tint), var(--surface));
+  border-color: transparent;
+  color: color-mix(in oklab, var(--success) var(--badge-ink), var(--foreground));
+}
+
+.badge--danger {
+  background: color-mix(in oklab, var(--danger) var(--badge-tint), var(--surface));
+  border-color: transparent;
+  color: color-mix(in oklab, var(--danger) var(--badge-ink), var(--foreground));
 }

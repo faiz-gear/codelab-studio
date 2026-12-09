@@ -4,6 +4,16 @@ use crate::model::CourseLanguage;
 
 pub const MAX_MARKDOWN_BYTES: usize = 5 * 1024 * 1024;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpExpectation {
+    pub status: Option<u16>,
+    #[serde(default)]
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body_contains: Option<String>,
+    pub body_equals: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CourseSource {
@@ -83,6 +93,8 @@ pub struct CommandBlock {
     pub label: Option<String>,
     pub port: Option<u16>,
     pub is_secondary: bool,
+    #[serde(skip)]
+    pub(crate) canonical_cwd_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +125,17 @@ pub struct CourseCheckSpec {
     pub command: Option<String>,
     pub method: Option<String>,
     pub url: Option<String>,
+    #[serde(default)]
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: Option<String>,
+    #[serde(default)]
+    pub expect: HttpExpectation,
+    pub timeout_sec: Option<u64>,
+    pub expect_exit_code: Option<u32>,
+    #[serde(default)]
+    pub forbid_output: Vec<String>,
+    #[serde(default)]
+    pub require_tests: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,9 +166,42 @@ pub struct ThreeStepProjection {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReferenceCodeRange {
+    pub file: String,
+    pub start_line: u32,
+    pub end_line: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeExplanation {
+    pub id: String,
+    pub title: String,
+    pub target: ReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    pub resulting_behavior: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseGuidance {
+    pub objective: String,
+    pub instruction: String,
+    pub target: ReferenceCodeRange,
+    pub what: String,
+    pub why: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resulting_behavior: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Chapter {
     pub chapter_id: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_fallback_title: bool,
     pub kind: ChapterKind,
     pub presentation: ChapterPresentation,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -157,6 +213,10 @@ pub struct Chapter {
     pub commands: Vec<CommandBlock>,
     pub three_step: Option<ThreeStepProjection>,
     pub reflections_html: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<ExerciseGuidance>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub change_explanations: Vec<ChangeExplanation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

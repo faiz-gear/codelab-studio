@@ -39,6 +39,15 @@ pub enum Locale {
     EnUs,
 }
 
+impl Locale {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-CN",
+            Self::EnUs => "en-US",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CourseLanguage {
     #[serde(rename = "Go")]
@@ -70,6 +79,10 @@ pub struct GlobalSettings {
     pub accent: AccentPreset,
     pub code_font_size: f32,
     pub locale: Locale,
+    #[serde(default)]
+    pub preferred_ide: crate::workspace::ExternalIde,
+    #[serde(default)]
+    pub tutor: crate::tutor::TutorSettings,
 }
 
 impl Default for GlobalSettings {
@@ -79,6 +92,8 @@ impl Default for GlobalSettings {
             accent: AccentPreset::Neutral,
             code_font_size: DEFAULT_CODE_FONT_SIZE,
             locale: Locale::ZhCn,
+            preferred_ide: crate::workspace::ExternalIde::default(),
+            tutor: crate::tutor::TutorSettings::default(),
         }
     }
 }
@@ -90,6 +105,10 @@ pub struct UpdateSettingsPatch {
     pub accent: Option<AccentPreset>,
     pub code_font_size: Option<f32>,
     pub locale: Option<Locale>,
+    #[serde(default)]
+    pub preferred_ide: Option<crate::workspace::ExternalIde>,
+    #[serde(default)]
+    pub tutor: Option<crate::tutor::TutorSettingsPatch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +177,7 @@ pub enum StoreKind {
     Workspace,
     Progress,
     Metrics,
+    TutorHistory,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

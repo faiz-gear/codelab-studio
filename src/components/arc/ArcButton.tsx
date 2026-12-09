@@ -26,6 +26,7 @@ export function ArcButton({
   variant,
   size,
   pill,
+  morph = false,
   ref,
   ...props
 }: ButtonProps & { ref?: Ref<HTMLButtonElement> }) {
@@ -37,6 +38,7 @@ export function ArcButton({
       variant={variant ?? variantFromClasses(className)}
       size={size ?? sizeFromClasses(className)}
       pill={pill ?? pillFromClasses(className)}
+      morph={morph}
     />
   );
 }

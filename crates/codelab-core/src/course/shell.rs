@@ -199,7 +199,37 @@ pub(crate) fn analyze_command_block(
         label,
         port,
         is_secondary,
+        canonical_cwd_key: None,
     })
+}
+
+pub(crate) fn leading_command_token(command: &str) -> Option<&str> {
+    for raw_line in command.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let first_segment = line
+            .split("&&")
+            .next()
+            .unwrap_or(line)
+            .split(';')
+            .next()
+            .unwrap_or(line)
+            .trim();
+        let tokens: Vec<&str> = first_segment.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        let start = tokens
+            .iter()
+            .position(|tok| !tok.contains('=') || tok.starts_with('-'))
+            .unwrap_or(0);
+        if let Some(tok) = tokens.get(start).copied() {
+            return Some(tok);
+        }
+    }
+    None
 }
 
 pub(crate) fn sanitize_relative_cwd(raw: &str) -> Option<String> {

@@ -1,28 +1,19 @@
 import { ArcButton } from "./arc/ArcButton";
+import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { useEffect, useRef } from "react";
 import {
   ACCENT_PRESETS,
   CODE_FONT_SIZE_PRESETS,
   type AccentPreset,
   type GlobalSettings,
+  type Locale,
   type ThemeMode,
   type UpdateSettingsPatch,
 } from "../core/contracts";
 import type { Messages } from "../i18n";
-import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
-import { CheckIcon, CloseIcon } from "./Icons";
-import { useDialogFocusTrap } from "./useDialogFocusTrap";
-
-const ACCENT_SWATCH_COLOR_LIGHT: Record<AccentPreset, string> = {
-  neutral: "#525252",
-  violet: "#6836f5",
-  blue: "#0562ef",
-  green: "#077e53",
-  amber: "#9c5b00",
-  orange: "#b84900",
-  coral: "#c5342b",
-  rose: "#bc2470",
-};
+import { ACCENT_SWATCH_COLOR } from "../theme/applyTheme";
+import { CheckIcon, CloseIcon, CopyIcon } from "./Icons";
+import { trapFocusOnTab } from "./focusTrap";
 
 const ACCENT_SWATCH_COLOR_DARK: Record<AccentPreset, string> = {
   neutral: "#cccccc",
@@ -76,6 +67,7 @@ export interface AppearanceDrawerProps {
   messages: Messages;
   onClose: () => void;
   onUpdateSettings: (patch: UpdateSettingsPatch) => void;
+  onCopyThemeConfig: () => void;
 }
 
 export function AppearanceDrawer({
@@ -84,11 +76,10 @@ export function AppearanceDrawer({
   messages,
   onClose,
   onUpdateSettings,
+  onCopyThemeConfig,
 }: AppearanceDrawerProps) {
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useDialogFocusTrap(drawerRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +89,8 @@ export function AppearanceDrawer({
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+      } else if (event.key === "Tab") {
+        trapFocusOnTab(drawerRef.current, event);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -115,6 +108,11 @@ export function AppearanceDrawer({
   const themeOptions: readonly SegmentedOption<ThemeMode>[] = [
     { value: "light", label: messages.appearance.themeLight },
     { value: "dark", label: messages.appearance.themeDark },
+  ];
+
+  const localeOptions: readonly SegmentedOption<Locale>[] = [
+    { value: "zh-CN", label: "简体中文" },
+    { value: "en-US", label: "English" },
   ];
 
   return (
@@ -169,7 +167,7 @@ export function AppearanceDrawer({
                 const swatchColor =
                   settings.theme === "dark"
                     ? ACCENT_SWATCH_COLOR_DARK[preset]
-                    : ACCENT_SWATCH_COLOR_LIGHT[preset];
+                    : ACCENT_SWATCH_COLOR[preset];
                 return (
                   <ArcButton
                     key={preset}
@@ -189,6 +187,15 @@ export function AppearanceDrawer({
                 );
               })}
             </div>
+            <ArcButton
+              type="button"
+              className="btn btn--secondary btn--sm btn--pill"
+              style={{ marginTop: "12px" }}
+              onClick={onCopyThemeConfig}
+            >
+              <CopyIcon />
+              <span>{messages.appearance.copyConfig}</span>
+            </ArcButton>
           </div>
 
           <div>
@@ -210,6 +217,14 @@ export function AppearanceDrawer({
               <code>{`func main() {\n  http.ListenAndServe(":8080", mux)\n}`}</code>
             </pre>
           </div>
+
+          <SegmentedGroup
+            label={messages.appearance.localeLabel}
+            groupLabel={messages.appearance.localeGroupLabel}
+            options={localeOptions}
+            value={settings.locale}
+            onSelect={(locale) => onUpdateSettings({ locale })}
+          />
         </div>
       </div>
     </div>

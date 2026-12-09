@@ -10,7 +10,8 @@ import {
 } from "../core/contracts";
 import type { Messages } from "../i18n";
 import { CloseIcon, FolderDownIcon, FolderIcon } from "./Icons";
-import { useDialogFocusTrap } from "./useDialogFocusTrap";
+import { Select } from "./Select";
+import { trapFocusOnTab } from "./focusTrap";
 
 export type ImportMode = "localMarkdown" | "localPack" | "gitPack" | "author";
 export type AuthorAction = "create" | "open";
@@ -63,23 +64,21 @@ export function ImportCourseModal({
     useState<Record<ImportMode, string>>(EMPTY_PATHS);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
 
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const inputId = useId();
+  const titleId = useId();
   const courseNameId = useId();
+  const languageId = useId();
   const hintId = useId();
   const errorId = useId();
-  const titleId = useId();
-
-  useDialogFocusTrap(dialogRef, true);
 
   const handleClose = useCallback(() => {
     if (!submitting) onClose();
   }, [onClose, submitting]);
 
-  // Focus the first visible input on dialog open (Course name in Author create, else path/URL).
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       if (initialMode === "author") {
@@ -88,7 +87,9 @@ export function ImportCourseModal({
         inputRef.current?.focus();
       }
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
   }, [initialMode]);
 
   useEffect(() => {
@@ -96,6 +97,8 @@ export function ImportCourseModal({
       if (event.key === "Escape") {
         event.preventDefault();
         handleClose();
+      } else if (event.key === "Tab") {
+        trapFocusOnTab(cardRef.current, event);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -221,7 +224,7 @@ export function ImportCourseModal({
       }}
     >
       <div
-        ref={dialogRef}
+        ref={cardRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
@@ -289,21 +292,16 @@ export function ImportCourseModal({
                     }}
                   />
                 </div>
-                <label className="field">
-                  <span>{p.language}</span>
-                  <select
-                    className="text-input"
+                <div className="field">
+                  <label htmlFor={languageId}>{p.language}</label>
+                  <Select
+                    id={languageId}
                     value={language}
                     disabled={submitting}
-                    onChange={(event) =>
-                      setLanguage(event.target.value as CourseLanguage)
-                    }
-                  >
-                    {COURSE_LANGUAGES.map((value) => (
-                      <option key={value}>{value}</option>
-                    ))}
-                  </select>
-                </label>
+                    options={COURSE_LANGUAGES.map((value) => ({ value, label: value }))}
+                    onChange={setLanguage}
+                  />
+                </div>
               </div>
             )}
 
@@ -329,7 +327,7 @@ export function ImportCourseModal({
                   aria-describedby={pathInvalid ? `${hintId} ${errorId}` : hintId}
                   placeholder={
                     git
-                      ? "https://example.org/team/course.git"
+                      ? p.gitUrlPlaceholder
                       : markdown
                         ? t.pathPlaceholderMarkdown
                         : t.pathPlaceholderPack
@@ -369,11 +367,12 @@ export function ImportCourseModal({
               <label className="draft-checkbox">
                 <input
                   type="checkbox"
+                  className="arc-checkbox"
                   checked={referenceSolution}
                   disabled={submitting}
                   onChange={(event) => setReferenceSolution(event.target.checked)}
                 />
-                {p.referenceSolution}
+                <span>{p.referenceSolution}</span>
               </label>
             )}
 

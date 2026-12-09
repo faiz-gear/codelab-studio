@@ -1,0 +1,1001 @@
+/* ==========================================================================
+   CodeLab Studio — Pure ACP Tutor Drawer, Permission Cards & Settings Styles
+   Arc UI v3.2: pure zero-chroma neutrals + oklab soft-tint semantics
+   ========================================================================== */
+
+.btn--ai-soft {
+  background: color-mix(in oklab, var(--ai) var(--badge-tint), var(--surface));
+  color: color-mix(in oklab, var(--ai) var(--badge-ink), var(--foreground));
+  border-color: color-mix(in oklab, var(--ai) 24%, var(--border));
+}
+
+.btn--ai-soft:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ai) 16%, var(--surface));
+  border-color: color-mix(in oklab, var(--ai) 38%, var(--border));
+}
+
+.btn--danger {
+  background: var(--danger);
+  color: var(--danger-glyph);
+  box-shadow: var(--shadow-resting);
+}
+
+.btn--danger:focus-visible {
+  box-shadow: var(--focus-outline);
+}
+
+.btn--danger:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.badge--ai {
+  background: color-mix(in oklab, var(--ai) var(--badge-tint), var(--surface));
+  border-color: color-mix(in oklab, var(--ai) 22%, transparent);
+  color: color-mix(in oklab, var(--ai) var(--badge-ink), var(--foreground));
+}
+
+.badge--danger {
+  background: color-mix(in oklab, var(--danger) var(--badge-tint), var(--surface));
+  border-color: transparent;
+  color: color-mix(in oklab, var(--danger) var(--badge-ink), var(--foreground));
+}
+
+/* ---------- ACP Tutor Tab ---------- */
+.tutor-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tutor-settings-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.tutor-settings-banner-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tutor-settings-intro {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.tutor-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tutor-cmd-preview {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tutor-command-row {
+  flex-wrap: wrap;
+}
+
+.tutor-handshake-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.tutor-handshake-hint {
+  flex: 1;
+  min-width: 200px;
+}
+
+.tutor-handshake-ok {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--success) var(--badge-ink), var(--foreground));
+}
+
+.tutor-error-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tutor-error-summary {
+  margin: 0;
+  font-weight: 500;
+}
+
+.tutor-guidance-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.tutor-guidance-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tutor-guidance-cmd {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  overflow-x: auto;
+  user-select: all;
+}
+
+.tutor-guidance-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutor-field-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tutor-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tutor-policy-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.tutor-policy-option:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+
+.tutor-policy-option.is-active {
+  border-color: var(--foreground);
+  background: var(--surface-muted);
+  box-shadow: var(--shadow-resting);
+}
+
+.tutor-policy-option.is-active:focus-visible {
+  box-shadow: var(--focus-outline);
+}
+
+.tutor-policy-option-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutor-radio-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.tutor-radio-dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--control-on);
+  transform: scale(0);
+  transition: transform var(--duration-instant) var(--ease-standard);
+}
+
+.tutor-policy-option.is-active .tutor-radio-dot {
+  border-color: var(--control-on);
+}
+
+.tutor-policy-option.is-active .tutor-radio-dot::after {
+  transform: scale(1);
+}
+
+.tutor-policy-option strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.tutor-policy-option-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tutor-style-segmented {
+  align-self: flex-start;
+}
+
+.tutor-style-segmented button {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+/* ---------- Right Pane: AI Tutor Drawer ---------- */
+.wb.has-tutor-docked:not(.is-focus) .pane-left {
+  width: 28%;
+  min-width: 300px;
+  max-width: calc(100% - 520px - var(--ai-w));
+}
+
+.wb.has-tutor-docked .pane-center {
+  min-width: 520px;
+}
+
+@media (width >= 1440px) {
+  .wb.has-tutor-docked:not(.is-focus) .pane-left {
+    width: 32%;
+    max-width: calc(100% - var(--editor-docked-min-w) - var(--ai-w));
+  }
+
+  .wb.has-tutor-docked .pane-center {
+    min-width: var(--editor-docked-min-w);
+  }
+}
+
+.tutor-drawer {
+  width: var(--ai-w);
+  min-width: 300px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  animation: slide-in-right var(--duration-standard) var(--ease-drawer);
+}
+
+.wb.is-resizing .tutor-drawer {
+  transition: none;
+}
+
+.tutor-drawer--overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  width: min(380px, calc(100vw - 24px));
+  background: color-mix(in oklab, var(--surface-raised) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-floating);
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tutor-head {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutor-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tutor-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tutor-agent-badge {
+  cursor: pointer;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tutor-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.tutor-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--sidebar-fill);
+  flex-wrap: wrap;
+}
+
+.tutor-style-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.tutor-style-toggle .seg-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tutor-style-toggle .seg-btn.is-active {
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-resting);
+}
+
+.tutor-style-toggle .seg-btn.is-active:focus-visible {
+  box-shadow: var(--focus-outline);
+}
+
+.tutor-policy-pill {
+  font-size: 11px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tutor-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 18px;
+  color: var(--text-secondary);
+}
+
+.tutor-empty h3 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.tutor-empty p {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.tutor-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  user-select: text;
+}
+
+.tutor-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control-lg);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+.tutor-msg--user {
+  background: var(--surface-muted);
+  align-self: flex-end;
+  max-width: 92%;
+}
+
+.tutor-msg--assistant {
+  background: var(--surface);
+}
+
+.tutor-msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tutor-msg-style {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tutor-msg-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+.tutor-msg-pending {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tutor-msg-perms {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- Inline ACP Permission Approval Cards ---------- */
+.tutor-perm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 12.5px;
+}
+
+.tutor-perm--auto {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+}
+
+.tutor-perm--pending {
+  background: color-mix(in oklab, var(--warning) 9%, var(--surface));
+  border-color: color-mix(in oklab, var(--warning) 28%, var(--border));
+}
+
+.tutor-perm--high-risk {
+  background: color-mix(in oklab, var(--danger) 10%, var(--surface));
+  border-color: color-mix(in oklab, var(--danger) 38%, var(--border));
+}
+
+.tutor-perm--blocked {
+  background: color-mix(in oklab, var(--danger) 7%, var(--surface));
+  border-color: color-mix(in oklab, var(--danger) 24%, var(--border));
+}
+
+.tutor-perm--done {
+  background: var(--surface-muted);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+.tutor-perm-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tutor-perm-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.tutor-perm--pending .tutor-perm-title {
+  color: color-mix(in oklab, var(--warning) var(--badge-ink), var(--foreground));
+}
+
+.tutor-perm--high-risk .tutor-perm-title,
+.tutor-perm--blocked .tutor-perm-title {
+  color: color-mix(in oklab, var(--danger) var(--badge-ink), var(--foreground));
+}
+
+.tutor-perm-status,
+.tutor-perm-status-badge {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-left: auto;
+}
+
+.tutor-perm-target {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.tutor-perm-warning {
+  font-size: 12px;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--warning) var(--badge-ink), var(--foreground));
+}
+
+.tutor-perm-danger {
+  font-size: 12px;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--danger) var(--badge-ink), var(--foreground));
+}
+
+.tutor-perm-detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tutor-perm-code {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  overflow-x: auto;
+  color: var(--foreground);
+}
+
+.tutor-perm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ---------- ACP File Change Diff Entry ---------- */
+.tutor-file-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tutor-file-change {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.tutor-file-change-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tutor-retry-bar {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ---------- AI Composer ---------- */
+.tutor-composer-wrap {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface);
+}
+
+/* ---------- Pinned Quote Card & Message Quote ---------- */
+.tutor-quote-card,
+.tutor-msg-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--ai) var(--badge-tint), var(--surface));
+  border: 1px solid color-mix(in oklab, var(--ai) 24%, var(--border));
+  font-size: 12px;
+}
+
+.tutor-quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tutor-quote-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tutor-quote-loc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.tutor-quote-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 76px;
+  overflow-y: auto;
+}
+
+/* ---------- 4D Context Snapshot Chips & Preview ---------- */
+.tutor-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  max-width: 100%;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--ai) var(--badge-tint), var(--surface));
+  border: 1px solid color-mix(in oklab, var(--ai) 20%, transparent);
+  color: color-mix(in oklab, var(--ai) var(--badge-ink), var(--foreground));
+  font-size: 11.5px;
+  font-weight: 500;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard);
+}
+
+.ctx-chip.is-previewing {
+  border-color: color-mix(in oklab, var(--ai) 48%, var(--border));
+  background: color-mix(in oklab, var(--ai) 16%, var(--surface));
+}
+
+.ctx-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  max-width: 196px;
+  padding: 0 4px 0 9px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ctx-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctx-chip-label .mono,
+.tutor-chip-preview-title .mono {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-chip-meta {
+  opacity: 0.78;
+}
+
+.tutor-chip-preview-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ctx-chip-rm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 7px 0 4px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  color: inherit;
+  opacity: 0.72;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ctx-chip-rm:hover {
+  opacity: 1;
+}
+
+.ctx-chip-btn:focus-visible,
+.ctx-chip-rm:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.ctx-restore-btn {
+  font-size: 11px;
+  height: 22px;
+  padding: 0 7px;
+}
+
+.tutor-ctx-flag {
+  height: 22px;
+  font-size: 11px;
+}
+
+.tutor-chip-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.tutor-chip-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutor-chip-preview-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tutor-chip-preview-tok {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.tutor-chip-preview-note {
+  margin: 0;
+  font-size: 11px;
+  color: color-mix(in oklab, var(--warning) var(--badge-ink), var(--foreground));
+}
+
+.tutor-chip-preview-body {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tutor-composer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tutor-token-est {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Floating 3-Region Selection Ask-AI Pill ---------- */
+.selection-ask-pill {
+  position: fixed;
+  z-index: 95;
+  height: var(--float-bar-h);
+  padding: 0 5px 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-floating);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  animation: sel-pill-pop var(--duration-fast) var(--ease-enter);
+}
+
+@keyframes sel-pill-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.selection-ask-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  color: color-mix(in oklab, var(--ai) var(--badge-ink), var(--foreground));
+  padding-inline-end: 2px;
+}
+
+.selection-ask-pill-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.selection-ask-pill-btn:hover {
+  background: var(--surface-muted);
+  color: var(--accent-strong);
+}
+
+.selection-ask-pill-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.selection-ask-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+  margin: 0 1px;
+}
+
+.reflect-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.check-results-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutor-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px 8px;
+  border-radius: var(--radius-control-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.tutor-composer:focus-within {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-resting);
+}
+
+.tutor-composer:has(textarea:focus-visible) {
+  box-shadow: var(--focus-outline);
+}
+
+.tutor-composer textarea {
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--foreground);
+  outline: none;
+}
+
+.tutor-composer textarea:focus-visible {
+  box-shadow: none;
+}
+
+.tutor-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tutor-status-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width <= 640px) {
+  .tutor-policy-grid {
+    grid-template-columns: 1fr;
+  }
+}

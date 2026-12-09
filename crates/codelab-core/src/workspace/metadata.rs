@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use cap_fs_ext::DirExt;
@@ -6,10 +5,13 @@ use cap_std::fs::Dir;
 use serde::{Deserialize, Serialize};
 
 use super::command_cwd::{CommandCwds, valid_cwds};
+use super::metrics::WorkspaceMetrics;
 use super::paths::{METADATA_DIR, WorkspacePaths};
+use super::progress::{Progress, ProgressCourse};
 use crate::course::{CourseSource, LoadedCourse, Starter, git_pack};
 use crate::storage::JsonStore;
-use crate::{ChapterKind, DomainError, ErrorCode, StorageRecoveryNotice, StoreKind};
+use crate::tutor::TutorHistory;
+use crate::{DomainError, ErrorCode, StorageRecoveryNotice, StoreKind};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,35 +22,16 @@ struct Binding {
     git_starter_snapshot: Option<String>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Progress {
-    chapters: BTreeMap<String, ChapterProgress>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ChapterProgress {
-    completion_state: CompletionState,
-}
-
-#[derive(PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum CompletionState {
-    NotStarted,
-    InProgress,
-    Completed,
-}
-
-#[derive(Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Metrics {
-    course_opened: u64,
-}
-
 pub(super) struct WorkspaceMetadata {
     pub recovery_notices: Vec<StorageRecoveryNotice>,
     pub completed_exercises: u32,
+    pub progress: Progress,
+    pub progress_course: ProgressCourse,
+    pub progress_store: JsonStore<Progress>,
+    pub metrics: WorkspaceMetrics,
+    pub metrics_store: JsonStore<WorkspaceMetrics>,
+    pub tutor_history: TutorHistory,
+    pub tutor_history_store: JsonStore<TutorHistory>,
     pub command_cwds: CommandCwds,
     pub git_starter_snapshot: Option<String>,
 }
@@ -89,6 +72,9 @@ impl WorkspaceMetadata {
             .scoped(Arc::clone(&dir));
         let metrics_store =
             JsonStore::new(&location, "metrics.json", StoreKind::Metrics).scoped(Arc::clone(&dir));
+        let tutor_history_store =
+            JsonStore::new(&location, "tutor-history.json", StoreKind::TutorHistory)
+                .scoped(Arc::clone(&dir));
 
         let command_cwd_store =
             JsonStore::new(&location, "command-cwds.json", StoreKind::Workspace)
@@ -122,11 +108,20 @@ impl WorkspaceMetadata {
                 .git_starter_snapshot
                 .or_else(|| git_pack::snapshot_key(starter).map(str::to_owned));
         }
-        let progress = progress_store.load_or_recover(|progress: &Progress| {
-            progress.chapters.keys().all(|id| !id.trim().is_empty())
-        })?;
+        let mut progress =
+            progress_store.load_or_recover(|progress: &Progress| progress.valid())?;
+        if progress.value.recover_interrupted() {
+            progress_store.save_atomic(&progress.value)?;
+        }
         let command_cwds = command_cwd_store.load_or_recover(valid_cwds)?;
-        let mut metrics = metrics_store.load_or_recover(|_: &Metrics| true)?;
+        let mut metrics =
+            metrics_store.load_or_recover(|metrics: &WorkspaceMetrics| metrics.is_valid())?;
+        metrics.value.normalize_legacy();
+        let mut tutor_history =
+            tutor_history_store.load_or_recover(|history: &TutorHistory| history.is_valid())?;
+        if tutor_history.value.recover_interrupted() {
+            tutor_history_store.save_atomic(&tutor_history.value)?;
+        }
 
         if let Some(starter) = starter.filter(|_| is_empty) {
             super::starter::instantiate(starter, &paths.dir, &dir).map_err(|err| {
@@ -142,21 +137,34 @@ impl WorkspaceMetadata {
         {
             progress_store.save_atomic(&progress.value)?;
         }
-        metrics.value.course_opened = metrics.value.course_opened.saturating_add(1);
-        metrics_store.save_atomic(&metrics.value)?;
+        if !dir
+            .try_exists("metrics.json")
+            .map_err(|err| metadata_error(ErrorCode::StorageReadFailed, err))?
+        {
+            metrics_store.save_atomic(&metrics.value)?;
+        }
 
-        let completed_exercises = progress.value.completed_for(course);
+        let progress_course = ProgressCourse::from_course(course);
+        let completed_exercises = progress.value.completed_for(&progress_course);
         Ok(Self {
             recovery_notices: [
                 binding.recovery,
                 progress.recovery,
                 metrics.recovery,
                 command_cwds.recovery,
+                tutor_history.recovery,
             ]
             .into_iter()
             .flatten()
             .collect(),
             completed_exercises,
+            progress: progress.value,
+            progress_course,
+            progress_store,
+            metrics: metrics.value,
+            metrics_store,
+            tutor_history: tutor_history.value,
+            tutor_history_store,
             git_starter_snapshot: bound.git_starter_snapshot,
             command_cwds: CommandCwds {
                 store: command_cwd_store,
@@ -164,40 +172,6 @@ impl WorkspaceMetadata {
             },
         })
     }
-}
-
-impl Progress {
-    fn completed_for(&self, course: &LoadedCourse) -> u32 {
-        course
-            .chapters
-            .iter()
-            .filter(|chapter| {
-                chapter.kind == ChapterKind::Exercise
-                    && self
-                        .chapters
-                        .get(&chapter.chapter_id)
-                        .is_some_and(|status| status.completion_state == CompletionState::Completed)
-            })
-            .count() as u32
-    }
-}
-
-pub(super) fn completed_for(
-    paths: &WorkspacePaths,
-    course: &LoadedCourse,
-) -> Result<u32, DomainError> {
-    let dir = paths
-        .dir
-        .open_dir_nofollow(METADATA_DIR)
-        .map_err(|err| metadata_error(ErrorCode::StorageReadFailed, err))?;
-    let progress = JsonStore::<Progress>::new(
-        &paths.root.join(METADATA_DIR),
-        "progress.json",
-        StoreKind::Progress,
-    )
-    .scoped(Arc::new(dir))
-    .load_or_recover(|progress| progress.chapters.keys().all(|id| !id.trim().is_empty()))?;
-    Ok(progress.value.completed_for(course))
 }
 
 fn valid_source(source: &CourseSource) -> bool {

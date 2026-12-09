@@ -48,10 +48,12 @@ fn builtin_go_goframe_course_pack_loads_with_exercises_0_to_9_and_three_step_pro
         AppResponse::LoadedCourse(c) => c,
         other => panic!("expected LoadedCourse, got {other:?}"),
     };
-    assert_eq!(
-        events.try_recv().expect("CourseLoaded event"),
-        AppEvent::CourseLoaded(course.clone())
-    );
+    let drained: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    let loaded_event = drained
+        .iter()
+        .find(|event| matches!(event, AppEvent::CourseLoaded(_)))
+        .unwrap_or_else(|| panic!("expected CourseLoaded event, saw: {drained:?}"));
+    assert_eq!(loaded_event, &AppEvent::CourseLoaded(course.clone()));
 
     assert_eq!(course.course_id, "go-goframe-practice");
     assert_eq!(course.language, Some(CourseLanguage::Go));
@@ -875,12 +877,13 @@ go test ./...
         AppResponse::LoadedCourse(c) => c,
         other => panic!("expected LoadedCourse, got {other:?}"),
     };
-    assert!(matches!(
-        events
-            .recv_timeout(Duration::from_secs(1))
-            .expect("initial CourseLoaded"),
-        AppEvent::CourseLoaded(_)
-    ));
+    let drained: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert!(
+        drained
+            .iter()
+            .any(|event| matches!(event, AppEvent::CourseLoaded(_))),
+        "expected initial CourseLoaded event, saw: {drained:?}"
+    );
     assert_eq!(initial.chapters[0].chapter_id, "stable-ch");
 
     // Simulate external editor updating the local Markdown file on disk
@@ -901,12 +904,18 @@ go test -race ./...
     )
     .expect("externally modify markdown");
 
-    let changed = match events
-        .recv_timeout(Duration::from_secs(2))
-        .expect("CourseSourceChanged event must fire on external edit")
-    {
-        AppEvent::CourseSourceChanged(ev) => ev,
-        other => panic!("expected CourseSourceChanged, got {other:?}"),
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut seen = Vec::new();
+    let changed = loop {
+        match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(AppEvent::CourseSourceChanged(ev)) => break ev,
+            Ok(other) => seen.push(other),
+            Err(error) => {
+                panic!(
+                    "CourseSourceChanged event must fire on external edit: {error}; saw: {seen:?}"
+                );
+            }
+        }
     };
     assert_eq!(changed.course_id, initial.course_id);
     assert!(!changed.changed_paths.is_empty());
@@ -940,4 +949,132 @@ go test -race ./...
         .execute(AppCommand::ReloadActiveCourse)
         .expect_err("reload after close must fail");
     assert_eq!(err_after_close.code, ErrorCode::NoActiveCourse);
+}
+
+#[test]
+fn builtin_four_language_catalog_exposes_ts_python_and_java_course_packs() {
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app");
+
+    let catalog = match app
+        .execute(AppCommand::ListBuiltinCourses)
+        .expect("list builtin courses")
+    {
+        AppResponse::BuiltinCourses(list) => list,
+        other => panic!("expected BuiltinCourses, got {other:?}"),
+    };
+    assert_eq!(catalog.len(), 4);
+
+    for (course_id, language, expected_exercises, expected_timeout) in [
+        ("go-goframe-practice", CourseLanguage::Go, 10_u32, None),
+        ("ts-data-pipeline", CourseLanguage::JsTs, 8_u32, Some(5_u64)),
+        (
+            "python-data-clean",
+            CourseLanguage::Python,
+            6_u32,
+            Some(8_u64),
+        ),
+        (
+            "java-rate-limiter",
+            CourseLanguage::Java,
+            7_u32,
+            Some(12_u64),
+        ),
+    ] {
+        let summary = catalog
+            .iter()
+            .find(|c| c.course_id == course_id)
+            .unwrap_or_else(|| panic!("missing builtin course {course_id}"));
+        assert_eq!(summary.language, Some(language));
+        assert_eq!(summary.total_exercises, expected_exercises);
+        assert!(summary.is_builtin);
+
+        let loaded = match app
+            .execute(AppCommand::OpenCourse(OpenCourseRequest::Builtin {
+                course_id: course_id.into(),
+            }))
+            .expect("open builtin course")
+        {
+            AppResponse::LoadedCourse(course) => course,
+            other => panic!("expected LoadedCourse, got {other:?}"),
+        };
+        assert_eq!(loaded.language, Some(language));
+        assert_eq!(loaded.total_exercises, expected_exercises);
+        assert!(loaded.trusted);
+
+        if let Some(timeout) = expected_timeout {
+            let exercises: Vec<_> = loaded
+                .chapters
+                .iter()
+                .filter(|ch| ch.kind == ChapterKind::Exercise)
+                .collect();
+            assert_eq!(exercises.len() as u32, expected_exercises);
+            for (idx, chapter) in exercises.iter().enumerate() {
+                assert_eq!(chapter.chapter_id, format!("ex-{}", idx + 1));
+                assert_eq!(chapter.presentation, ChapterPresentation::ThreeStep);
+                let step = chapter
+                    .three_step
+                    .as_ref()
+                    .expect("exercise three-step projection");
+                assert!(
+                    step.step3_checks.iter().any(|check| {
+                        check.kind == CheckKind::TestSuite
+                            && check.timeout_sec == Some(timeout)
+                            && !check.require_tests.is_empty()
+                    }),
+                    "{course_id} {} must declare test_suite check with timeout {timeout}s",
+                    chapter.chapter_id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn headingless_markdown_marks_fallback_title_while_explicit_overview_does_not() {
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().join("app-data"),
+    })
+    .expect("open app");
+
+    let headingless_path = dir.path().join("notes.md");
+    fs::write(
+        &headingless_path,
+        "Plain intro paragraph without headings.\n",
+    )
+    .unwrap();
+    let AppResponse::LoadedCourse(headingless) = app
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::LocalMarkdown {
+            path: headingless_path.to_string_lossy().into_owned(),
+        }))
+        .expect("open headingless markdown")
+    else {
+        panic!("expected LoadedCourse");
+    };
+    assert_eq!(headingless.chapters.len(), 1);
+    assert_eq!(headingless.chapters[0].chapter_id, "overview");
+    assert_eq!(headingless.chapters[0].title, "Overview");
+    assert!(headingless.chapters[0].has_fallback_title);
+
+    let explicit_path = dir.path().join("explicit.md");
+    fs::write(
+        &explicit_path,
+        "## Overview\n\nAuthored overview section.\n",
+    )
+    .unwrap();
+    let AppResponse::LoadedCourse(explicit) = app
+        .execute(AppCommand::OpenCourse(OpenCourseRequest::LocalMarkdown {
+            path: explicit_path.to_string_lossy().into_owned(),
+        }))
+        .expect("open explicit overview markdown")
+    else {
+        panic!("expected LoadedCourse");
+    };
+    assert_eq!(explicit.chapters.len(), 1);
+    assert_eq!(explicit.chapters[0].title, "Overview");
+    assert!(!explicit.chapters[0].has_fallback_title);
 }

@@ -1,26 +1,63 @@
 import { ArcButton } from "../components/arc/ArcButton";
-import { lazy, Suspense, useEffect, useId, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { CloseIcon, TerminalIcon } from "../components/Icons";
 import type { GlobalSettings, TerminalSummary } from "../core/contracts";
 import { interpolate, type Messages } from "../i18n";
+import {
+  extractDomSelectionWithin,
+  extractPortConflictExcerpt,
+  type ActiveSelection,
+} from "../tutor/contextRequest";
 import { WorkspaceDialog } from "../workspace/WorkspaceDialog";
 import type { CommandWorkbench } from "./CommandWorkbench";
 
 const TerminalViewport = lazy(() => import("./TerminalViewport"));
 
-export function TerminalPanel({ workbench, state, messages, settings, disabled, onError }: {
+function decodeBase64Utf8(base64: string): string {
+  if (!base64) return "";
+  try {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+export function TerminalPanel({
+  workbench,
+  state,
+  messages,
+  settings,
+  disabled,
+  maximized: controlledMaximized,
+  onToggleMaximize,
+  onCloseLastTerminal,
+  onError,
+  onSelectionChange,
+  onAskAI,
+}: {
   workbench: CommandWorkbench;
   state: ReturnType<CommandWorkbench["snapshot"]>;
   messages: Messages;
   settings: GlobalSettings;
   disabled: boolean;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
+  onCloseLastTerminal?: () => void;
   onError: (error: unknown) => void;
+  onSelectionChange?: (selection: ActiveSelection | null) => void;
+  onAskAI?: (payload: { port: number | null; text: string }) => void;
 }) {
   const t = messages.execution;
-  const [maximized, setMaximized] = useState(false);
+  const [uncontrolledMaximized, setUncontrolledMaximized] = useState(false);
+  const maximized = controlledMaximized ?? uncontrolledMaximized;
+  const toggleMaximize = onToggleMaximize ?? (() => setUncontrolledMaximized((value) => !value));
   const [clearCount, setClearCount] = useState(0);
   const [errorContext, setErrorContext] = useState<string | null>(null);
+  const [fallbackOutputs, setFallbackOutputs] = useState<Record<number, string>>({});
+  const fallbackCursors = useRef(new Map<number, number>());
+  const fallbackPreRef = useRef<HTMLPreElement | null>(null);
   const panelId = useId();
   const active = state.terminals.find(({ id }) => id === state.active);
   const conflicted = active?.portConflict ? active : state.terminals.find(({ portConflict }) => portConflict);
@@ -45,7 +82,17 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
     let cancelled = false;
     async function readStatus() {
       try {
-        await workbench.read();
+        const cursor = fallbackCursors.current.get(activeId!) ?? workbench.startCursor(activeId!);
+        const updates = await workbench.read(activeId, cursor);
+        if (cancelled || !updates.output) return;
+        fallbackCursors.current.set(activeId!, updates.output.cursor);
+        const chunk = decodeBase64Utf8(updates.output.data);
+        if (updates.output.reset || chunk) {
+          setFallbackOutputs((prev) => ({
+            ...prev,
+            [activeId!]: updates.output!.reset ? chunk : (prev[activeId!] ?? "") + chunk,
+          }));
+        }
       } catch (error) {
         if (!cancelled) onError(error);
       }
@@ -57,6 +104,10 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
       clearInterval(timer);
     };
   }, [activeId, canRender, onError, workbench]);
+
+  function handleFallbackSelection() {
+    onSelectionChange?.(extractDomSelectionWithin(fallbackPreRef.current, "terminal"));
+  }
 
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = state.terminals.length;
@@ -76,7 +127,14 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
   async function askAI() {
     try {
       const { recentErrors } = await workbench.read(undefined, undefined, true);
-      setErrorContext(recentErrors.join("\n"));
+      if (onAskAI) {
+        onAskAI({
+          port: conflicted?.port ?? null,
+          text: extractPortConflictExcerpt(recentErrors, t.portConflict),
+        });
+        return;
+      }
+      setErrorContext(recentErrors.join("\n").trim());
     } catch (error) {
       onError(error);
     }
@@ -89,14 +147,14 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
         {active ? (
           <div className="terminal-tabs" role="tablist" aria-label={t.terminals}>
             {state.terminals.map((item, index) => (
-              <ArcButton key={item.id} className="terminal-tab" type="button" role="tab"
+              <button key={item.id} className="terminal-tab" type="button" role="tab"
                 id={`${panelId}-tab-${item.id}`} aria-controls={panelId} aria-selected={item.id === active.id}
                 tabIndex={item.id === active.id ? 0 : -1} title={item.cwd}
                 onKeyDown={(event) => handleTabKey(event, index)}
                 onClick={() => workbench.select(item.id)}>
                 {item.mode === "daemon" && item.running && <span className="terminal-pulse" role="img" aria-label={t.running} />}
                 {terminalName(item)}
-              </ArcButton>
+              </button>
             ))}
           </div>
         ) : <span className="terminal-panel-title"><TerminalIcon size={14} />{t.terminal}</span>}
@@ -104,11 +162,19 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
           <span aria-hidden="true">+</span> {t.newTerminal}
         </ArcButton>
         {active && <>
-          <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={() => setClearCount((count) => count + 1)}>{t.clear}</ArcButton>
+          <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={() => {
+            setClearCount((count) => count + 1);
+            if (!canRender) {
+              setFallbackOutputs((prev) => ({ ...prev, [active.id]: "" }));
+            }
+          }}>{t.clear}</ArcButton>
           <ArcButton className="btn btn--ghost btn--xs" type="button" aria-pressed={maximized}
-            onClick={() => setMaximized((value) => !value)}>{maximized ? t.restore : t.maximize}</ArcButton>
+            onClick={toggleMaximize}>{maximized ? t.restore : t.maximize}</ArcButton>
           <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} aria-label={t.close} title={t.close}
-            onClick={() => void workbench.updateTerminal({ type: "closeTerminal", payload: workbench.target(active.id) }).catch(onError)}>
+            onClick={() => {
+              if (state.terminals.length <= 1) onCloseLastTerminal?.();
+              void workbench.updateTerminal({ type: "closeTerminal", payload: workbench.target(active.id) }).catch(onError);
+            }}>
             <CloseIcon size={14} />
           </ArcButton>
         </>}
@@ -135,10 +201,26 @@ export function TerminalPanel({ workbench, state, messages, settings, disabled, 
               <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={() => void askAI()}>{t.askAI}</ArcButton>
             </div>
           )}
-          {canRender && <Suspense fallback={null}>
-            <TerminalViewport key={active.id} workbench={workbench} id={active.id}
-              settings={settings} clearCount={clearCount} label={terminalName(active)} onError={onError} />
-          </Suspense>}
+          {canRender ? (
+            <Suspense fallback={null}>
+              <TerminalViewport key={active.id} workbench={workbench} id={active.id}
+                settings={settings} clearCount={clearCount} label={terminalName(active)}
+                onError={onError} onSelectionChange={onSelectionChange} />
+            </Suspense>
+          ) : (
+            <pre
+              ref={fallbackPreRef}
+              className="terminal-fallback mono"
+              role="region"
+              aria-label={terminalName(active)}
+              data-testid="terminal-fallback-output"
+              onMouseUp={handleFallbackSelection}
+              onKeyUp={handleFallbackSelection}
+              onScroll={() => onSelectionChange?.(null)}
+            >
+              {fallbackOutputs[active.id] ?? ""}
+            </pre>
+          )}
           {active.exitCode !== null && <div className="terminal-exit mono">{interpolate(t.exited, { code: active.exitCode })}</div>}
         </div>
       )}

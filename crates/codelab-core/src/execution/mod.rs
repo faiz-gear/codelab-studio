@@ -1,31 +1,34 @@
-pub(crate) mod editors;
+mod daemon;
 pub(crate) mod model;
 mod output;
+pub(crate) mod preparation;
 mod process;
-mod risk;
+pub(crate) mod risk;
 #[cfg(unix)]
 mod unix;
+pub(crate) mod verification;
 #[cfg(windows)]
 mod windows;
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 
 use crate::runtime::{PreflightReport, RuntimeSource};
+use crate::workspace::MetricEventDetail;
 use crate::{CommandBlock, CommandMode, CourseLanguage, DomainError, ErrorCode};
 
 use self::model::*;
 use self::output::Capture;
 use self::process::{ErrorLog, TerminalProcess, lock};
 #[cfg(unix)]
-use self::unix::Process;
+pub(crate) use self::unix::Process;
 #[cfg(windows)]
-use self::windows::Process;
+pub(crate) use self::windows::Process;
 
 type Ports = (Box<dyn Read + Send>, Box<dyn Write + Send>);
 
@@ -34,6 +37,131 @@ struct Spawn {
     args: Vec<OsString>,
     env: BTreeMap<OsString, OsString>,
     directory: Directory,
+}
+
+pub(crate) fn spawn_piped(
+    program: PathBuf,
+    args: Vec<OsString>,
+    directory: Directory,
+) -> io::Result<(Process, Ports)> {
+    spawn_piped_with_env(program, args, directory, BTreeMap::new())
+}
+
+pub(crate) fn spawn_piped_with_env(
+    program: PathBuf,
+    args: Vec<OsString>,
+    directory: Directory,
+    extra_env: BTreeMap<OsString, OsString>,
+) -> io::Result<(Process, Ports)> {
+    let program = resolve_piped_program(program);
+    let mut env = piped_environment(&program);
+    env.extend(extra_env);
+    Process::spawn_piped(Spawn {
+        program,
+        args,
+        env,
+        directory,
+    })
+}
+
+pub(crate) fn spawn_runtime_installer(
+    program: PathBuf,
+    args: Vec<OsString>,
+    directory: &Path,
+    env: BTreeMap<OsString, OsString>,
+) -> io::Result<Process> {
+    let path = directory.canonicalize()?;
+    let handle = crate::filesystem::open_canonical_dir(&path)?;
+    let output = std::fs::OpenOptions::new()
+        .write(true)
+        .open(if cfg!(windows) { "NUL" } else { "/dev/null" })?;
+    Process::spawn_headless(
+        Spawn {
+            program,
+            args,
+            env,
+            directory: Directory { path, handle },
+        },
+        output,
+    )
+}
+
+fn piped_environment(program: &Path) -> BTreeMap<OsString, OsString> {
+    piped_environment_with(
+        program,
+        std::env::var_os("PATH").as_deref(),
+        crate::runtime::host_search_directories(),
+    )
+}
+
+fn piped_environment_with(
+    program: &Path,
+    inherited_path: Option<&OsStr>,
+    search_dirs: impl IntoIterator<Item = PathBuf>,
+) -> BTreeMap<OsString, OsString> {
+    fn push_dir(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+        if !dir.as_os_str().is_empty()
+            && dir.is_absolute()
+            && std::env::join_paths([&dir]).is_ok()
+            && !dirs.iter().any(|existing| existing == &dir)
+        {
+            dirs.push(dir);
+        }
+    }
+
+    let mut dirs = Vec::new();
+    if let Some(path) = inherited_path {
+        for dir in std::env::split_paths(path) {
+            push_dir(&mut dirs, dir);
+        }
+    }
+    if let Some(parent) = program
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty() && p.is_absolute() && p.is_dir())
+    {
+        push_dir(&mut dirs, parent.to_path_buf());
+    }
+    for dir in search_dirs {
+        if !dir.as_os_str().is_empty() && dir.is_absolute() && dir.is_dir() {
+            push_dir(&mut dirs, dir);
+        }
+    }
+
+    #[cfg(unix)]
+    if dirs.is_empty() {
+        for fallback in ["/usr/bin", "/bin"] {
+            let fallback = PathBuf::from(fallback);
+            if fallback.is_dir() {
+                push_dir(&mut dirs, fallback);
+            }
+        }
+    }
+
+    let mut env = BTreeMap::new();
+    if !dirs.is_empty()
+        && let Ok(joined) = std::env::join_paths(dirs)
+    {
+        env.insert(OsString::from("PATH"), joined);
+    }
+    env
+}
+
+fn resolve_piped_program(program: PathBuf) -> PathBuf {
+    let Some(name) = program.to_str() else {
+        return program;
+    };
+    if name.chars().any(std::path::is_separator) {
+        return program;
+    }
+    let mut components = program.components();
+    let is_bare = matches!(
+        (components.next(), components.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    );
+    if !is_bare {
+        return program;
+    }
+    crate::runtime::find_host_executable(name).unwrap_or(program)
 }
 
 #[derive(PartialEq, Eq)]
@@ -52,6 +180,7 @@ pub(crate) struct Directory {
 
 struct Terminal {
     summary: TerminalSummary,
+    started_at: DateTime<Utc>,
     capture: Arc<Mutex<Capture>>,
     process: Option<TerminalProcess>,
     launch: Option<CommandLaunch>,
@@ -67,23 +196,32 @@ impl Terminal {
         }
     }
 
-    fn reap(&mut self) {
-        if let Some(code) = self.process.as_mut().and_then(TerminalProcess::exit_code) {
-            self.exited(code);
-        }
+    fn reap(&mut self) -> Option<MetricEventDetail> {
+        let code = self.process.as_mut().and_then(TerminalProcess::exit_code)?;
+        self.exited(code, false)
     }
 
-    fn stop(&mut self) {
-        if let Some(process) = self.process.as_mut() {
-            let code = process.stop();
-            self.exited(code);
-        }
+    fn stop(&mut self) -> Option<MetricEventDetail> {
+        let code = self.process.as_mut()?.stop();
+        self.exited(code, true)
     }
 
-    fn exited(&mut self, code: u32) {
+    fn exited(&mut self, code: u32, stopped: bool) -> Option<MetricEventDetail> {
         self.process = None;
         self.summary.running = false;
         self.summary.exit_code = Some(code);
+        self.launch.as_ref().map(|_| {
+            let duration_ms = Utc::now()
+                .signed_duration_since(self.started_at)
+                .num_milliseconds()
+                .max(0) as u64;
+            MetricEventDetail::CmdFinished {
+                mode: self.summary.mode,
+                exit_code: code,
+                stopped,
+                duration_ms,
+            }
+        })
     }
 }
 
@@ -91,8 +229,9 @@ impl Terminal {
 pub(crate) struct Execution {
     terminals: BTreeMap<u64, Terminal>,
     next_id: u64,
-    confirmation: Option<(u64, CommandLaunch)>,
+    confirmation: Option<(u64, preparation::ConfirmationTarget)>,
     errors: ErrorLog,
+    finished_metrics: Vec<MetricEventDetail>,
 }
 
 impl Execution {
@@ -100,32 +239,19 @@ impl Execution {
         self.terminals.clear();
         self.confirmation = None;
         self.errors = ErrorLog::default();
+        self.finished_metrics.clear();
+    }
+
+    pub fn take_finished_metrics(&mut self) -> Vec<MetricEventDetail> {
+        std::mem::take(&mut self.finished_metrics)
     }
 
     pub fn invalidate_confirmation(&mut self) {
         self.confirmation = None;
     }
 
-    pub fn approve(
-        &mut self,
-        launch: CommandLaunch,
-        token: Option<u64>,
-    ) -> Result<CommandLaunch, CommandConfirmation> {
-        let pending = self.confirmation.take();
-        if pending.is_some_and(|(id, expected)| token == Some(id) && expected == launch)
-            || (token.is_none() && !risk::is_high_risk(&launch.block.command))
-        {
-            return Ok(launch);
-        }
-
-        self.next_id += 1;
-        let confirmation = CommandConfirmation {
-            token: self.next_id,
-            cwd: label(&launch.cwd),
-            command: launch.block.command.clone(),
-        };
-        self.confirmation = Some((confirmation.token, launch));
-        Err(confirmation)
+    pub fn recent_errors(&self) -> Vec<String> {
+        lock(&self.errors).iter().cloned().collect()
     }
 
     pub fn start(
@@ -142,8 +268,10 @@ impl Execution {
         let restart = launch
             .as_ref()
             .and_then(|launch| launch.restart_terminal_id);
-        if let Some(id) = restart {
-            self.terminal_mut(id)?.stop();
+        if let Some(id) = restart
+            && let Some(metric) = self.terminal_mut(id)?.stop()
+        {
+            self.finished_metrics.push(metric);
         }
         self.reap();
         let reusable = if mode == Some(CommandMode::Oneshot) {
@@ -171,6 +299,7 @@ impl Execution {
             output.port_conflict = false;
             output.observed_port = None;
         }
+        let started_at = Utc::now();
         let process = TerminalProcess::open(
             Spawn {
                 program,
@@ -188,7 +317,7 @@ impl Execution {
             label: block.and_then(|block| block.label.clone()),
             mode,
             cwd,
-            started_at: Utc::now().to_rfc3339(),
+            started_at: started_at.to_rfc3339(),
             port: block.and_then(|block| block.port),
             running: true,
             exit_code: None,
@@ -198,6 +327,7 @@ impl Execution {
             id,
             Terminal {
                 summary: summary.clone(),
+                started_at,
                 capture,
                 process: Some(process),
                 launch,
@@ -254,14 +384,20 @@ impl Execution {
     }
 
     pub fn stop(&mut self, id: u64) -> Result<(), DomainError> {
-        self.terminal_mut(id)?.stop();
+        if let Some(metric) = self.terminal_mut(id)?.stop() {
+            self.finished_metrics.push(metric);
+        }
         Ok(())
     }
 
     pub fn close(&mut self, id: u64) -> Result<(), DomainError> {
-        self.terminals
+        let mut terminal = self
+            .terminals
             .remove(&id)
             .ok_or_else(|| DomainError::new(ErrorCode::TerminalNotFound))?;
+        if let Some(metric) = terminal.stop() {
+            self.finished_metrics.push(metric);
+        }
         Ok(())
     }
 
@@ -272,7 +408,11 @@ impl Execution {
     }
 
     fn reap(&mut self) {
-        self.terminals.values_mut().for_each(Terminal::reap);
+        for terminal in self.terminals.values_mut() {
+            if let Some(metric) = terminal.reap() {
+                self.finished_metrics.push(metric);
+            }
+        }
     }
 }
 
@@ -286,14 +426,7 @@ fn label(path: &Path) -> String {
 
 fn shell(launch: Option<&CommandLaunch>) -> Result<(PathBuf, Vec<OsString>), DomainError> {
     if let Some(launch) = launch {
-        let name = &launch.block.shell;
-        let program = shell_path(name).ok_or_else(|| {
-            DomainError::new(ErrorCode::CommandShellUnavailable).with_detail("shell", name)
-        })?;
-        return Ok((
-            program,
-            vec![OsString::from("-c"), OsString::from(&launch.script)],
-        ));
+        return shell_command(&launch.block.shell, &launch.script);
     }
 
     #[cfg(unix)]
@@ -305,14 +438,23 @@ fn shell(launch: Option<&CommandLaunch>) -> Result<(PathBuf, Vec<OsString>), Dom
         vec!["-i".into()],
     );
     #[cfg(windows)]
-    let (program, args) = (
-        std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join(r"System32\cmd.exe"),
-        vec!["/D".into(), "/Q".into()],
-    );
+    let (program, args) = (windows_command_shell(), vec!["/D".into(), "/Q".into()]);
     Ok((program, args))
+}
+
+#[cfg(windows)]
+fn windows_command_shell() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+        .join(r"System32\cmd.exe")
+}
+
+fn shell_command(name: &str, script: &str) -> Result<(PathBuf, Vec<OsString>), DomainError> {
+    let program = shell_path(name).ok_or_else(|| {
+        DomainError::new(ErrorCode::CommandShellUnavailable).with_detail("shell", name)
+    })?;
+    Ok((program, vec![OsString::from("-c"), OsString::from(script)]))
 }
 
 fn shell_path(name: &str) -> Option<PathBuf> {
@@ -409,6 +551,15 @@ fn environment(
             dirs.push(uv_bin.to_owned());
         }
         let managed = row.selected == Some(RuntimeSource::Managed);
+        if row.language == CourseLanguage::Java
+            && let Some(runtime) = &row.managed
+            && runtime.test_executor.is_file()
+        {
+            env.insert(
+                "CODELAB_JUNIT_JAR".into(),
+                runtime.test_executor.as_os_str().to_owned(),
+            );
+        }
         if let Some(home) = bin.parent() {
             let variable = match row.language {
                 CourseLanguage::Java => Some("JAVA_HOME"),
@@ -420,6 +571,9 @@ fn environment(
             }
         }
     }
+    if language == Some(CourseLanguage::Python) {
+        env.insert("PYTHONUTF8".into(), "1".into());
+    }
     if !dirs.is_empty() {
         dirs.extend(std::env::split_paths(
             &std::env::var_os("PATH").unwrap_or_default(),
@@ -429,4 +583,117 @@ fn environment(
         env.insert("PATH".into(), path);
     }
     Ok(env)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn piped_environment_filters_empty_and_non_absolute_path_segments() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let nvm_bin = temp.path().join("nvm-bin");
+        std::fs::create_dir_all(&nvm_bin).unwrap();
+        let program = nvm_bin.join("fake-nvm-acp");
+
+        for inherited in [None, Some(OsStr::new(""))] {
+            let env = piped_environment_with(&program, inherited, [nvm_bin.clone()]);
+            let path = env
+                .get(OsStr::new("PATH"))
+                .expect("PATH must be set for discovered bin");
+            #[cfg(unix)]
+            assert!(
+                !path.to_string_lossy().starts_with(':'),
+                "PATH must not start with empty segment: {path:?}"
+            );
+            let segments: Vec<PathBuf> = std::env::split_paths(path).collect();
+            assert_eq!(segments, vec![nvm_bin.clone()]);
+            assert!(
+                segments
+                    .iter()
+                    .all(|dir| !dir.as_os_str().is_empty() && dir.is_absolute())
+            );
+        }
+
+        // Non-absolute program parents and relative search directories are ignored.
+        let env_relative = piped_environment_with(
+            Path::new("./relative-adapter"),
+            Some(OsStr::new("")),
+            [
+                PathBuf::from("."),
+                PathBuf::from("relative/bin"),
+                nvm_bin.clone(),
+            ],
+        );
+        let segments: Vec<PathBuf> =
+            std::env::split_paths(env_relative.get(OsStr::new("PATH")).unwrap()).collect();
+        assert_eq!(segments, vec![nvm_bin.clone()]);
+
+        #[cfg(unix)]
+        {
+            let abs_a = temp.path().join("abs-a");
+            let abs_b = temp.path().join("abs-b");
+            let dirty = OsString::from(format!(
+                ":{}:.:relative/bin::{}:",
+                abs_a.display(),
+                abs_b.display()
+            ));
+            let env = piped_environment_with(&program, Some(&dirty), [nvm_bin.clone()]);
+            let segments: Vec<PathBuf> =
+                std::env::split_paths(env.get(OsStr::new("PATH")).unwrap()).collect();
+            assert_eq!(segments, vec![abs_a, abs_b, nvm_bin]);
+
+            // Even when PATH="" and no search directories exist, Unix falls back to
+            // standard absolute system bins so inherited PATH="" never searches CWD.
+            let fallback_env = piped_environment_with(
+                Path::new("missing-global-acp"),
+                Some(OsStr::new("")),
+                std::iter::empty(),
+            );
+            let fallback_path = fallback_env
+                .get(OsStr::new("PATH"))
+                .expect("Unix fallback PATH must override empty inherited PATH");
+            assert!(!fallback_path.is_empty());
+            assert!(
+                std::env::split_paths(fallback_path)
+                    .all(|dir| !dir.as_os_str().is_empty() && dir.is_absolute())
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn piped_environment_skips_unjoinable_directories_without_dropping_valid_entries() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let bad_volta_bin = temp.path().join("volta:colon").join("bin");
+        let nvm_bin = temp.path().join("nvm-bin");
+        let inherited_bin = temp.path().join("inherited-bin");
+        std::fs::create_dir_all(&bad_volta_bin).unwrap();
+        std::fs::create_dir_all(&nvm_bin).unwrap();
+        std::fs::create_dir_all(&inherited_bin).unwrap();
+
+        let program = nvm_bin.join("fake-nvm-acp");
+        let env = piped_environment_with(
+            &program,
+            Some(inherited_bin.as_os_str()),
+            [bad_volta_bin.clone(), nvm_bin.clone()],
+        );
+        let path = env
+            .get(OsStr::new("PATH"))
+            .expect("valid directories must remain joinable when an unrelated dir contains ':'");
+        let segments: Vec<PathBuf> = std::env::split_paths(path).collect();
+        assert_eq!(segments, vec![inherited_bin.clone(), nvm_bin.clone()]);
+        assert!(!segments.contains(&bad_volta_bin));
+
+        // An unjoinable program parent also does not drop valid inherited/search dirs.
+        let bad_program = bad_volta_bin.join("adapter");
+        let env_bad_program = piped_environment_with(
+            &bad_program,
+            Some(inherited_bin.as_os_str()),
+            [bad_volta_bin.clone(), nvm_bin.clone()],
+        );
+        let segments: Vec<PathBuf> =
+            std::env::split_paths(env_bad_program.get(OsStr::new("PATH")).unwrap()).collect();
+        assert_eq!(segments, vec![inherited_bin, nvm_bin]);
+    }
 }

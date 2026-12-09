@@ -56,7 +56,6 @@
   container-type: inline-size;
 }
 
-.workspace-header,
 .workspace-location,
 .workspace-controls,
 .workspace-file-form,
@@ -70,28 +69,14 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.workspace-header,
 .workspace-location,
 .workspace-controls {
   background: var(--sidebar-fill);
 }
 
-.workspace-header {
-  height: 40px;
-  padding: 0 10px;
-  gap: 6px;
-}
-
 .workspace-controls {
   gap: 6px;
   flex-wrap: wrap;
-}
-
-.workspace-header-sep {
-  width: 1px;
-  height: 14px;
-  flex: none;
-  background: var(--border);
 }
 
 .workspace-root,
@@ -108,93 +93,19 @@
   font-size: var(--text-2xs);
 }
 
-.workspace-header-actions {
-  display: flex;
-  flex: none;
+.workspace-ide {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-inline-start: auto;
 }
 
-.workspace-menu-wrap {
-  position: relative;
-  flex: none;
+.workspace-ide-select {
+  min-width: 108px;
 }
 
-.workspace-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  min-width: 244px;
-  max-width: min(300px, calc(100vw - 24px));
-  padding: 6px;
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-floating);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.workspace-menu-label {
-  padding: 5px 9px 3px;
-  font-size: var(--text-2xs);
-  font-weight: 500;
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
-}
-
-.arc-action-button.workspace-menu-item {
-  width: 100%;
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 5px 9px;
-  border-radius: var(--radius-control);
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--foreground);
-  text-align: start;
-  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
-}
-
-.arc-action-button.workspace-menu-item:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-
-.arc-action-button.workspace-menu-item:hover:not(:disabled) {
-  background: var(--surface-subtle);
-}
-
-.arc-action-button.workspace-menu-item--danger {
-  color: var(--danger);
-}
-
-.arc-action-button.workspace-menu-item--danger:hover:not(:disabled) {
-  color: var(--danger);
-  background: color-mix(in oklab, var(--danger) var(--badge-tint), var(--surface));
-}
-
-.workspace-menu-sep {
-  height: 1px;
-  background: var(--border-subtle);
-  margin: 4px 2px;
-}
-
-.workspace-ide {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-}
-
-.workspace-ide select,
 .workspace-file-form input {
+  flex: 1;
+  min-width: 80px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -203,24 +114,10 @@
   font-size: 12px;
 }
 
-.workspace-ide select {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 6px;
-}
-
-.workspace-file-form input {
-  flex: 1;
-  min-width: 80px;
-  padding: 6px 8px;
-}
-
-.workspace-ide select:focus-visible,
 .workspace-file-form input:focus-visible {
   outline: none;
   border-color: var(--foreground);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  box-shadow: var(--focus-outline);
 }
 
 .workspace-error,
@@ -274,8 +171,14 @@
   min-height: 0;
 }
 
+.workspace-content.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
 .workspace-tree {
-  flex: 0 0 204px;
+  flex: 0 0 var(--tree-width, 204px);
+  min-width: 148px;
   overflow: auto;
   background: var(--sidebar-fill);
   border-inline-end: 1px solid var(--border);
@@ -479,14 +382,26 @@
   backdrop-filter: blur(8px);
 }
 
+.workspace-tree-row:focus-visible,
+.workspace-tab > [role="tab"]:focus-visible,
+.workspace-chapter-file:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
 @container (max-width: 735px) {
   .workspace-tree {
     position: absolute;
     z-index: 10;
     inset: 0 auto 0 0;
-    width: min(204px, 45%);
+    width: min(var(--tree-width, 204px), 45%);
+    min-width: 0;
     background: var(--surface);
     box-shadow: var(--shadow-floating);
+  }
+
+  .split-x--tree {
+    display: none;
   }
 }
 
@@ -496,19 +411,23 @@
 }
 
 .draft-checkbox {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-size: 12.5px;
+  color: var(--foreground);
+  cursor: pointer;
 }
 
 .draft-controls label {
   flex: none;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
-.draft-controls .text-input {
+.draft-file-select {
   flex: 1;
-  min-width: 0;
+  min-width: 160px;
 }
 
 .draft-diagnostics {
@@ -528,8 +447,8 @@
 
 .workspace-snapshot-body {
   display: grid;
-  gap: 8px;
-  padding: 0 16px 16px;
+  gap: 10px;
+  padding: 14px 18px 16px;
   overflow: auto;
 }
 
@@ -537,22 +456,19 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.workspace-snapshot-picker label {
+  flex: none;
+  font-weight: 500;
 }
 
 .workspace-snapshot-select {
+  flex: 1;
   min-width: 0;
-  background: var(--background);
-  color: var(--foreground);
-  padding: 4px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-}
-
-.workspace-snapshot-select:focus-visible {
-  outline: none;
-  border-color: var(--foreground);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  max-width: 380px;
 }
 
 .workspace-snapshot-diff {
@@ -571,4 +487,10 @@
 .workspace-snapshot-diff pre {
   padding: 8px;
   margin: 0;
+}
+
+.workspace-language-status {
+  flex-shrink: 0;
+  margin-block: -4px;
+  white-space: nowrap;
 }

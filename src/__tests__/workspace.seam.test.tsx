@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { App } from "../App";
-import { DEFAULT_SETTINGS } from "../core/contracts";
+import { DEFAULT_SETTINGS, type PreflightReport } from "../core/contracts";
 import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => localStorage.clear());
@@ -53,21 +53,16 @@ it("refreshes a clean file and requires a decision before replacing an edited dr
   expect(editor).toHaveValue("// disk wins\n");
 });
 
-async function openActionsMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Workspace & file actions" }));
-  return screen.getByRole("dialog", { name: "Workspace & file actions" });
-}
-
 it("keeps drafts on cancel and saves to the original Workspace before switching", async () => {
   const { client, user, editor } = await openWorkspace();
   fireEvent.change(editor, { target: { value: "// save me\n" } });
   client.setPickedPath("workspaceDir", secondRoot);
-  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
+  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
   let dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(editor).toHaveValue("// save me\n");
 
-  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
+  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
   dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Save and switch" }));
   expect(await screen.findByText(secondRoot)).toBeInTheDocument();
@@ -106,12 +101,11 @@ it("keeps a local Course in preview until confirmation and locks it again on rev
   expect(client.commandLog.some(({ type }) => type === "grantTrust")).toBe(false);
   await user.click(within(confirmation).getByRole("button", { name: "Trust this Course" }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
-  const menu = await openActionsMenu(user);
-  expect(within(menu).getByRole("button", { name: "Open in IDE" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Open in IDE" })).toBeEnabled();
 
-  await user.click(within(menu).getByRole("button", { name: "Revoke trust" }));
+  await user.click(screen.getByRole("button", { name: "Revoke trust" }));
   expect(await screen.findByText("Read-only preview")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Workspace & file actions" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open in IDE" })).not.toBeInTheDocument();
 });
 
 it("discards the draft only after a Workspace switch succeeds and reopens the original from recents", async () => {
@@ -119,12 +113,12 @@ it("discards the draft only after a Workspace switch succeeds and reopens the or
   fireEvent.change(editor, { target: { value: "discard this" } });
   client.setPickedPath("workspaceDir", secondRoot);
   client.failNext("bindWorkspace", { code: "INVALID_WORKSPACE_PATH" });
-  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
+  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(editor).toHaveValue("discard this");
 
-  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "Change Workspace" }));
+  await user.click(screen.getByRole("button", { name: "Change Workspace" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
   expect(await screen.findByText(secondRoot)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
@@ -141,10 +135,73 @@ it("shows a conflict for a background tab and keeps one tab when its path is cre
   act(() => client.deleteDiskFile(firstRoot, "main.go"));
   expect(await screen.findByText("Deleted on disk")).toBeInTheDocument();
 
-  await user.click(within(await openActionsMenu(user)).getByRole("button", { name: "New file" }));
-  await user.type(screen.getByRole("textbox", { name: "Path within Workspace" }), "main.go");
   await user.click(screen.getByRole("button", { name: "New file" }));
+  await user.type(screen.getByRole("textbox", { name: "Path within Workspace" }), "main.go");
+  await user.click(screen.getAllByRole("button", { name: "New file" })[1]);
   expect(await screen.findByRole("textbox", { name: "Edit main.go" })).toHaveValue("keep this draft");
   expect(screen.getAllByRole("tab", { name: /main.go/ })).toHaveLength(1);
   expect(await screen.findByText("Changed on disk")).toBeInTheDocument();
+});
+
+it("shows active language status, links to runtime settings, and keeps editing after degradation", async () => {
+  const { client, user } = await openWorkspace();
+  const syncs = () => client.commandLog.filter((command) => command.type === "syncLanguageDocument");
+  expect(syncs()).toEqual([{
+    type: "syncLanguageDocument",
+    payload: { workspaceId: 1, version: 1, document: { path: "main.go", text: "package main\n" } },
+  }]);
+  const status = (path: string, version: number, state: "missing" | "ready" | "degraded") => {
+    act(() => client.emitEvent({
+      type: "languageStatusChanged",
+      payload: { workspaceId: 1, path, version, language: "Go", status: state },
+    }));
+  };
+  const runtimeReport: PreflightReport = {
+    revision: 1,
+    checked: true,
+    probing: false,
+    installingCount: 0,
+    installDir: "/codelab/runtimes",
+    languages: [{
+      language: "Go",
+      status: "warn",
+      system: [],
+      lsp: { tool: "gopls", status: "missing", value: null, executable: null, problem: null },
+      managed: null,
+      selected: null,
+      preferManaged: false,
+      canInstall: true,
+      install: null,
+    }],
+    tools: [],
+    goProxy: null,
+  };
+  act(() => client.emitEvent({ type: "preflightUpdated", payload: runtimeReport }));
+  status("main.go", 1, "missing");
+  await user.click(await screen.findByRole("button", { name: "Go LSP missing" }));
+  const settings = await screen.findByRole("dialog");
+  expect(within(settings).getByRole("tab", { name: "4-Language Runtimes" })).toHaveAttribute("aria-selected", "true");
+  expect(within(settings).getByRole("button", { name: "Install Managed Runtime for Go" })).toHaveFocus();
+  await user.click(within(settings).getByRole("button", { name: "Close" }));
+
+  status("main.go", 1, "ready");
+  await screen.findByRole("button", { name: "Go LSP ready" });
+  expect(screen.queryByRole("button", { name: "Go LSP missing" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "other.go" }));
+  expect(syncs().at(-1)?.payload.document?.path).toBe("other.go");
+  status("main.go", 1, "ready");
+  expect(screen.queryByRole("button", { name: "Go LSP ready" })).not.toBeInTheDocument();
+  status("other.go", 2, "degraded");
+  await screen.findByRole("button", { name: "Go LSP degraded" });
+  const otherEditor = screen.getByRole("textbox", { name: "Edit other.go" });
+  fireEvent.change(otherEditor, { target: { value: "package other\n// still editing" } });
+  fireEvent.keyDown(otherEditor, { key: "s", ctrlKey: true });
+  await screen.findByText("All changes saved");
+  await user.click(screen.getByRole("button", { name: "Next Chapter" }));
+  await user.click(screen.getAllByRole("button", { name: "Run command" })[0]);
+  await waitFor(() => expect(client.commandLog.some(({ type }) => type === "runCommandBlock")).toBe(true));
+  await user.click(screen.getByRole("button", { name: "Run checks" }));
+  await waitFor(() => expect(client.commandLog.some(({ type }) => type === "runChecks")).toBe(true));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

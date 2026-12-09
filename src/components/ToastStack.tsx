@@ -27,7 +27,7 @@ function ToastItem({
   dismissLabel: string;
   onDismiss: (id: number) => void;
 }) {
-  const persistent = toast.tone === "err" || toast.tone === "warn";
+  const persistent = toast.tone === "err";
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ function ToastItem({
   return (
     <div
       className={`toast${persistent ? " toast--persistent" : ""}`}
-      role={persistent ? "alert" : "status"}
+      role={persistent ? "alert" : undefined}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -77,10 +77,8 @@ export function ToastStack({
   dismissLabel,
   onDismiss,
 }: ToastStackProps) {
-  if (toasts.length === 0) return null;
-
   return (
-    <div className="toasts" aria-live="polite" aria-atomic="false">
+    <div className="toasts" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((toast) => (
         <ToastItem
           key={toast.id}

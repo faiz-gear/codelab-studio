@@ -92,7 +92,7 @@ it("opens Git in preview, grants trust by URL, and refreshes in the same Workspa
   expect(client.commandLog).toContainEqual({ type: "grantTrust", payload: { sourceKind: "gitRepo", source: repo } });
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
   expect(await screen.findByText("/learner")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Workspace & file actions" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open in IDE" })).toBeVisible();
 
   client.registerLocalCourse(repo, pack(source, "Upstream exercise"));
   await user.click(screen.getByRole("button", { name: "Pull upstream updates" }));
@@ -134,14 +134,16 @@ it("creates a draft, previews unsaved Markdown and Schema errors, and saves befo
   await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
   await user.click(screen.getByRole("button", { name: "Author Course Pack" }));
   await user.type(screen.getByLabelText("Course name"), "Draft Course");
-  await user.selectOptions(screen.getByLabelText("Language"), "Python");
+  await user.click(screen.getByRole("combobox", { name: "Language" }));
+  await user.click(screen.getByRole("option", { name: "Python" }));
   await user.click(screen.getByRole("button", { name: "Browse folder" }));
   await user.click(screen.getByRole("button", { name: "Create draft" }));
   const manual = await screen.findByRole("textbox", { name: "Source editor" });
   fireEvent.change(manual, { target: { value: "Revised exercise" } });
   expect(await screen.findByRole("heading", { name: "Revised exercise" })).toBeVisible();
 
-  await user.selectOptions(screen.getByLabelText("Source file"), ".codelab-checks.json");
+  await user.click(screen.getByRole("combobox", { name: "Source file" }));
+  await user.click(screen.getByRole("option", { name: ".codelab-checks.json" }));
   const checks = await screen.findByRole("textbox", { name: "Source editor" });
   fireEvent.change(checks, { target: { value: "invalid" } });
   expect(await screen.findByText("chapters[0].checks[0].type")).toBeVisible();
