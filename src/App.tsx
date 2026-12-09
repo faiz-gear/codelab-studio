@@ -1,3 +1,4 @@
+import { ArcButton } from "./components/arc/ArcButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   closeActiveCourse,
@@ -58,8 +59,6 @@ import {
 export interface AppProps {
   client: CoreClient;
 }
-
-const TOAST_TTL_MS = 3800;
 
 function pickInitialChapterId(course: LoadedCourse): string {
   const firstExercise = course.chapters.find((ch) => ch.kind === "exercise");
@@ -140,12 +139,13 @@ export function App({ client }: AppProps) {
     []
   );
 
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   const pushToast = useCallback((text: string, tone: ToastTone = "info") => {
     const id = nextToastId.current++;
     setToasts((prev) => [...prev.slice(-1), { id, tone, text }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, TOAST_TTL_MS);
   }, []);
 
   const handleExecutionError = useCallback((error: unknown) => {
@@ -789,6 +789,7 @@ export function App({ client }: AppProps) {
             messages={messages}
             locale={settings.locale}
             builtinCourses={builtinCourses}
+            importedCourses={importedCourses}
             recents={recents}
             onOpenRecentWorkspace={handleOpenRecentWorkspace}
             onOpenBuiltinCourse={(courseId) =>
@@ -797,6 +798,7 @@ export function App({ client }: AppProps) {
                 false
               )
             }
+            onSelectImportedCourse={handleSelectCourseSummary}
             onOpenImportModal={() => showImport("localMarkdown")}
             onOpenAuthorModal={() => showImport("author")}
           />
@@ -818,10 +820,10 @@ export function App({ client }: AppProps) {
       {navigation.pending && (
         <WorkspaceDialog title={messages.workspace.switchTitle} cancel={messages.workspace.cancel}
           busy={navigation.switching} onCancel={navigation.cancel}>
-          <button type="button" className="btn btn--secondary btn--sm" disabled={navigation.switching}
-            onClick={() => navigation.decide(false)}>{messages.workspace.discard}</button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={navigation.switching || (!authoring && !activeCourse?.trusted)}
-            onClick={() => navigation.decide(true)}>{messages.workspace.saveAndSwitch}</button>
+          <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={navigation.switching}
+            onClick={() => navigation.decide(false)}>{messages.workspace.discard}</ArcButton>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={navigation.switching || (!authoring && !activeCourse?.trusted)}
+            onClick={() => navigation.decide(true)}>{messages.workspace.saveAndSwitch}</ArcButton>
         </WorkspaceDialog>
       )}
 
@@ -833,8 +835,8 @@ export function App({ client }: AppProps) {
           busy={navigation.switching}
           onCancel={() => { setTrustPrompt(false); setTrialTrustPrompt(null); }}
         >
-          <button type="button" className="btn btn--primary btn--sm" disabled={navigation.switching}
-            onClick={() => trialTrustPrompt ? grantTrialTrust() : setCourseTrust(true)}>{messages.workspace.trust}</button>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={navigation.switching}
+            onClick={() => trialTrustPrompt ? grantTrialTrust() : setCourseTrust(true)}>{messages.workspace.trust}</ArcButton>
         </WorkspaceDialog>
       )}
 
@@ -866,7 +868,11 @@ export function App({ client }: AppProps) {
         />
       )}
 
-      <ToastStack toasts={toasts} />
+      <ToastStack
+        toasts={toasts}
+        dismissLabel={messages.dismissToast}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 }

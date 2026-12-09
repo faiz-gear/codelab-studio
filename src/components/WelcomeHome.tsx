@@ -1,6 +1,9 @@
+import { ArcButton } from "./arc/ArcButton";
+import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { useState } from "react";
 import {
   COURSE_LANGUAGES,
+  courseSourceKey,
   type CourseLanguage,
   type CourseSummary,
   type Locale,
@@ -19,8 +22,10 @@ export interface WelcomeHomeProps {
   messages: Messages;
   locale: Locale;
   builtinCourses: CourseSummary[];
+  importedCourses?: CourseSummary[];
   recents: RecentWorkspace[];
   onOpenBuiltinCourse: (courseId: string) => void;
+  onSelectImportedCourse?: (course: CourseSummary) => void;
   onOpenRecentWorkspace: (workspacePath: string) => void;
   onOpenImportModal: () => void;
   onOpenAuthorModal: () => void;
@@ -30,8 +35,10 @@ export function WelcomeHome({
   messages,
   locale,
   builtinCourses,
+  importedCourses = [],
   recents,
   onOpenBuiltinCourse,
+  onSelectImportedCourse,
   onOpenRecentWorkspace,
   onOpenImportModal,
   onOpenAuthorModal,
@@ -55,6 +62,12 @@ export function WelcomeHome({
 
   const visibleCourses = builtinCourses.filter(
     (course) => languageFilter === "all" || course.language === languageFilter
+  );
+
+  const visibleImported = importedCourses.filter(
+    (course) =>
+      languageFilter === "all" ||
+      (course.language !== null && course.language === languageFilter)
   );
 
   const resolveRecentTitle = (recent: RecentWorkspace): string => {
@@ -95,22 +108,22 @@ export function WelcomeHome({
           <p className="hero-sub">{messages.welcome.heroSubtitle}</p>
 
           <div className="hero-actions">
-            <button
+            <ArcButton
               type="button"
               className="btn btn--primary btn--lg"
               onClick={handlePrimaryCta}
             >
               <PlayIcon />
               <span>{primaryCtaLabel}</span>
-            </button>
-            <button
+            </ArcButton>
+            <ArcButton
               type="button"
               className="btn btn--secondary btn--lg"
               onClick={onOpenImportModal}
             >
               <FolderDownIcon />
               <span>{messages.welcome.secondaryCtaImport}</span>
-            </button>
+            </ArcButton>
           </div>
 
           <div className="hero-status">
@@ -140,33 +153,67 @@ export function WelcomeHome({
 
         <section className="home-section">
           <div className="section-head">
-            <h2>{messages.welcome.coursesHeading}</h2>
-            <div
-              className="seg seg--pill"
-              role="group"
-              aria-label={messages.welcome.filterGroupLabel}
-            >
-              <button
+            <div className="section-head-lead">
+              <h2>{messages.welcome.coursesHeading}</h2>
+              <ArcButton
                 type="button"
-                aria-pressed={languageFilter === "all"}
-                onClick={() => setLanguageFilter("all")}
+                className="btn btn--ghost btn--xs"
+                onClick={onOpenAuthorModal}
               >
-                {messages.welcome.filterAll}
-              </button>
-              {COURSE_LANGUAGES.map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  aria-pressed={languageFilter === lang}
-                  onClick={() => setLanguageFilter(lang)}
-                >
-                  {lang}
-                </button>
-              ))}
+                {messages.welcome.newCoursePack}
+              </ArcButton>
             </div>
+            <ArcSegmentedControl
+              className="welcome-filter"
+              options={[
+                { value: "all", label: messages.welcome.filterAll },
+                ...COURSE_LANGUAGES.map((language) => ({
+                  value: language,
+                  label: language,
+                })),
+              ]}
+              value={languageFilter}
+              label={messages.welcome.filterGroupLabel}
+              onValueChange={setLanguageFilter}
+            />
           </div>
 
           <div className="course-grid" data-testid="course-grid">
+            {visibleImported.map((course) => {
+              const sourceKey = courseSourceKey(course.source);
+              const total = course.totalExercises;
+              const sourceLabel =
+                course.source.kind === "gitPack"
+                  ? messages.coursePack.gitBadge
+                  : messages.welcome.importedBadge;
+              return (
+                <button
+                  key={sourceKey}
+                  type="button"
+                  className="course-card"
+                  onClick={() => onSelectImportedCourse?.(course)}
+                >
+                  <div className="course-card-top">
+                    <div className="course-card-badges">
+                      {course.language ? (
+                        <span className="lang-tag" data-lang={course.language}>
+                          {course.language}
+                        </span>
+                      ) : null}
+                      <span className="badge badge--neutral">{sourceLabel}</span>
+                    </div>
+                    {total > 0 ? (
+                      <span className="mono muted course-card-progress">
+                        0 / {total}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h3>{course.title}</h3>
+                  {course.description ? <p>{course.description}</p> : null}
+                </button>
+              );
+            })}
+
             {visibleCourses.map((course) => {
               const matchedRecent = progressByCourse.get(course.courseId);
               const completed = matchedRecent?.completedExercises ?? 0;
@@ -190,7 +237,7 @@ export function WelcomeHome({
                         {course.language}
                       </span>
                     ) : null}
-                    <span className="mono muted" style={{ fontSize: "12px" }}>
+                    <span className="mono muted course-card-progress">
                       {completed} / {total}
                     </span>
                   </div>
@@ -210,13 +257,6 @@ export function WelcomeHome({
         <section className="home-section">
           <div className="section-head">
             <h2>{messages.welcome.recentHeading}</h2>
-            <button
-              type="button"
-              className="btn btn--ghost btn--xs"
-              onClick={onOpenAuthorModal}
-            >
-              {messages.welcome.newCoursePack}
-            </button>
           </div>
 
           <div className="recent-list" data-testid="recent-workspace-list">

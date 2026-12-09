@@ -183,8 +183,8 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    await user.click(await screen.findByRole("button", { name: /环境体检/ }));
-    const popover = within(screen.getByRole("dialog", { name: "环境体检" }));
+    await user.click(await screen.findByRole("button", { name: /运行环境/ }));
+    const popover = within(screen.getByRole("dialog", { name: "运行环境" }));
     expect(popover.getByText("gopls")).toBeInTheDocument();
     expect(popover.getByText("托管")).toBeInTheDocument();
     expect(popover.queryByText("managed")).not.toBeInTheDocument();
@@ -463,7 +463,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
 
     await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
     await user.type(screen.getByLabelText("本地 Markdown 文件路径"), mdPath);
-    await user.click(screen.getByRole("button", { name: "打开只读手册" }));
+    await user.click(screen.getByRole("button", { name: "打开 Markdown 手册" }));
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "概览" })
@@ -867,8 +867,9 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
 
       await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
       await user.click(screen.getByRole("button", { name: "创作课程包" }));
-      await user.click(screen.getByRole("button", { name: "浏览目录" }));
       await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
+      await user.click(screen.getByRole("button", { name: "浏览目录" }));
+      await user.click(screen.getByRole("button", { name: "打开草稿" }));
 
       expect(
         await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
@@ -913,8 +914,9 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
 
       await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
       await user.click(screen.getByRole("button", { name: "创作课程包" }));
-      await user.click(screen.getByRole("button", { name: "浏览目录" }));
       await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
+      await user.click(screen.getByRole("button", { name: "浏览目录" }));
+      await user.click(screen.getByRole("button", { name: "打开草稿" }));
 
       const trialBtn = await screen.findByRole("button", { name: "试跑" });
       await waitFor(() => expect(trialBtn).toBeEnabled());

@@ -1,3 +1,4 @@
+import { ArcButton } from "./arc/ArcButton";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { CoreClient } from "../core/client";
 import type {
@@ -157,23 +158,23 @@ export function RuntimeSettingsDialog({
         </div>
         <div className="settings-dialog-actions">
           {activeWorkspace && (
-            <button
+            <ArcButton
               type="button"
               className="btn btn--secondary btn--sm settings-return-btn"
               onClick={onClose}
             >
               <ChevronLeftIcon size={13} />
               <span>{messages.settings.returnToWorkspace}</span>
-            </button>
+            </ArcButton>
           )}
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--icon btn--xs"
             aria-label={messages.runtime.close}
             onClick={onClose}
           >
             <CloseIcon size={14} />
-          </button>
+          </ArcButton>
         </div>
       </header>
       <div className="settings-layout">

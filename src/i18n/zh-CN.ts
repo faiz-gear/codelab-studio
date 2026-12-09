@@ -103,6 +103,7 @@ export interface Messages {
   };
   skipToMain: string;
   brandTitle: string;
+  dismissToast: string;
   topbar: {
     homeTooltip: string;
     courseMenuLabel: string;
@@ -138,6 +139,7 @@ export interface Messages {
     coursesHeading: string;
     filterGroupLabel: string;
     filterAll: string;
+    importedBadge: string;
     recentHeading: string;
     newCoursePack: string;
     recentEmptyTitle: string;
@@ -159,7 +161,9 @@ export interface Messages {
     hintMarkdown: string;
     hintPack: string;
     cancel: string;
-    submit: string;
+    submitMarkdown: string;
+    submitPack: string;
+    submitGit: string;
     submitting: string;
     pathRequired: string;
   };
@@ -174,10 +178,16 @@ export interface Messages {
     gitTrustTitle: string;
     gitUrlRequired: string;
     authorMode: string;
+    authorActionLabel: string;
+    authorActionCreate: string;
+    authorActionOpen: string;
     courseName: string;
+    courseNamePlaceholder: string;
+    courseNameRequired: string;
     language: string;
     draftDirectory: string;
     draftHint: string;
+    draftOpenHint: string;
     referenceSolution: string;
     createDraft: string;
     openDraft: string;
@@ -693,6 +703,7 @@ export const zhCN: Messages = {
   },
   skipToMain: "跳到主内容",
   brandTitle: "CodeLab Studio",
+  dismissToast: "关闭提示",
   topbar: {
     homeTooltip: "返回课程主页",
     courseMenuLabel: "切换或导入课程",
@@ -704,7 +715,7 @@ export const zhCN: Messages = {
     progressLabel: "实战练习进度",
     focusModeLabel: "专注模式",
     focusModeTooltip: "折叠 / 展开左侧手册（⌘/Ctrl + B）",
-    envStatusLabel: "环境体检",
+    envStatusLabel: "运行环境",
     envStatusTooltip: "本机环境与四语言托管运行时状态",
     appearance: "外观",
     appearanceTooltip: "外观定制：双主题、8 组强调色、代码字号与界面语言",
@@ -729,6 +740,7 @@ export const zhCN: Messages = {
     coursesHeading: "选择一门课程开始",
     filterGroupLabel: "按语言筛选",
     filterAll: "全部",
+    importedBadge: "已导入",
     recentHeading: "最近的工作区",
     newCoursePack: "+ 创作新课程包",
     recentEmptyTitle: "暂无最近打开的工作区",
@@ -751,7 +763,9 @@ export const zhCN: Messages = {
     hintMarkdown: "自动按 H2 切分章节、推断 bash/sh/zsh 命令块，并严格清洗 HTML。",
     hintPack: "读取 codelab.json、入口 Markdown 与可选 .codelab-checks.json 验收清单。",
     cancel: "取消",
-    submit: "打开只读手册",
+    submitMarkdown: "打开 Markdown 手册",
+    submitPack: "导入课程包",
+    submitGit: "拉取 Git 课程包",
     submitting: "解析中…",
     pathRequired: "请先输入或选择一个有效的本地绝对路径。",
   },
@@ -766,13 +780,19 @@ export const zhCN: Messages = {
     gitTrustTitle: "信任此 Git 课程包？",
     gitUrlRequired: "请输入 Git 仓库 URL。",
     authorMode: "创作课程包",
+    authorActionLabel: "草稿操作",
+    authorActionCreate: "新建草稿",
+    authorActionOpen: "打开已有草稿",
     courseName: "课程名称",
+    courseNamePlaceholder: "例如：Go 并发实战",
+    courseNameRequired: "请先填写课程名称再创建新草稿。",
     language: "语言",
     draftDirectory: "课程包目录",
     draftHint: "选择空目录或输入新目录路径。",
+    draftOpenHint: "选择包含 codelab.json 的已有课程包目录。",
     referenceSolution: "包含参考解答",
     createDraft: "创建草稿",
-    openDraft: "打开已有草稿",
+    openDraft: "打开草稿",
     draftTitle: "课程包草稿",
     sourceFile: "源文件",
     sourceEditor: "源码编辑器",

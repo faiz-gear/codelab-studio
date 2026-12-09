@@ -1,6 +1,7 @@
 import { useVerification } from "../verification/useVerification";
 import { CheckResults } from "../verification/CheckResults";
 import { WorkspaceDialog } from "../workspace/WorkspaceDialog";
+import { ArcButton } from "./arc/ArcButton";
 import {
   lazy,
   Suspense,
@@ -1137,7 +1138,7 @@ export function CourseWorkbench({
         hidden={hideManualForGuided}
       >
         <div className="focus-rail">
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--icon btn--sm"
             aria-label={t.focusRailExpand}
@@ -1145,23 +1146,24 @@ export function CourseWorkbench({
             onClick={onToggleFocusMode}
           >
             <PanelLeftOpenIcon size={16} />
-          </button>
+          </ArcButton>
           <span className="focus-rail-text">
             {activeChapter ? formatChapterTitle(activeChapter, messages) : t.focusRailLabel}
           </span>
         </div>
 
         <div className="manual-head manual-head-full">
-          <button
+          <ArcButton
             type="button"
             className="btn btn--ghost btn--icon btn--xs"
             aria-label={t.outlineToggle}
             aria-expanded={isOutlineVisible}
+            aria-controls="chapter-outline-drawer"
             title={t.outlineToggle}
             onClick={() => setOutlineOpen((open) => !open)}
           >
             <MenuIcon size={15} />
-          </button>
+          </ArcButton>
 
           <span
             className={`manual-head-title${
@@ -1180,7 +1182,7 @@ export function CourseWorkbench({
           </span>
 
           <div className="manual-nav-btns">
-            <button
+            <ArcButton
               type="button"
               className="btn btn--ghost btn--icon btn--xs"
               aria-label={t.prevChapter}
@@ -1191,8 +1193,8 @@ export function CourseWorkbench({
               }}
             >
               <ChevronLeftIcon size={14} />
-            </button>
-            <button
+            </ArcButton>
+            <ArcButton
               type="button"
               className="btn btn--ghost btn--icon btn--xs"
               aria-label={t.nextChapter}
@@ -1203,7 +1205,7 @@ export function CourseWorkbench({
               }}
             >
               <ChevronRightIcon size={14} />
-            </button>
+            </ArcButton>
           </div>
         </div>
 
@@ -1221,11 +1223,11 @@ export function CourseWorkbench({
 
         {course.source.kind === "gitPack" && (
           <div className="git-course-actions">
-            <button type="button" className="btn btn--secondary btn--xs"
+            <ArcButton type="button" className="btn btn--secondary btn--xs"
               disabled={reloading || switching} onClick={onReloadCourse}>
               <RefreshIcon size={12} />
               {reloading ? messages.coursePack.gitLoading : messages.coursePack.gitRefresh}
-            </button>
+            </ArcButton>
           </div>
         )}
 
@@ -1242,7 +1244,7 @@ export function CourseWorkbench({
               </span>
             </div>
             <div className="reload-actions">
-              <button
+              <ArcButton
                 type="button"
                 className="btn btn--primary btn--xs btn--pill"
                 disabled={reloading}
@@ -1250,14 +1252,14 @@ export function CourseWorkbench({
               >
                 <RefreshIcon size={12} />
                 <span>{t.reloadAction}</span>
-              </button>
-              <button
+              </ArcButton>
+              <ArcButton
                 type="button"
                 className="btn btn--ghost btn--xs"
                 onClick={onDismissReload}
               >
                 {t.reloadDismiss}
-              </button>
+              </ArcButton>
             </div>
           </div>
         ) : null}
@@ -1454,13 +1456,13 @@ export function CourseWorkbench({
                           </div></div>;
                         })}
                         <div className="verification-actions">
-                          {threeStep.step3Checks.some(c=>c.kind!=="selfCheck") ? <button className="btn btn--primary btn--sm" type="button"
+                          {threeStep.step3Checks.some(c=>c.kind!=="selfCheck") ? <ArcButton className="btn btn--primary btn--sm" type="button"
                             disabled={!session || switching || verification.busy || !!verification.progress?.runningChapterId}
                             onClick={()=>{setResultsOpen(true); void verification.run(activeChapter.chapterId);}}>
                             {verification.progress?.runningChapterId === activeChapter.chapterId ? messages.verification.running : messages.verification.run}
-                          </button> : <button className="btn btn--secondary btn--sm" type="button"
+                          </ArcButton> : <ArcButton className="btn btn--secondary btn--sm" type="button"
                             disabled={!session || switching || verification.busy || chapterProgress?.completionState === "completed"}
-                            onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</button>}
+                            onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</ArcButton>}
                           {chapterProgress?.completionState === "completed" && <span className="verification-completed">{messages.verification.completed}</span>}
                         </div>
                       </div>
@@ -1517,8 +1519,8 @@ export function CourseWorkbench({
                     );
                   })}
                   {activeChapter.kind === "exercise" && <div className="verification-actions">
-                    <button type="button" className="btn btn--secondary btn--sm" disabled={!session || switching || chapterProgress?.completionState === "completed"}
-                      onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</button>
+                    <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={!session || switching || chapterProgress?.completionState === "completed"}
+                      onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</ArcButton>
                     {chapterProgress?.completionState === "completed" && <span className="verification-completed">{messages.verification.completed}</span>}
                   </div>}
                 </div>
@@ -1564,7 +1566,7 @@ export function CourseWorkbench({
               ) : null}
 
               <footer className="manual-foot-nav">
-                <button
+                <ArcButton
                   type="button"
                   className="btn btn--secondary btn--sm manual-foot-btn"
                   disabled={!prevChapter}
@@ -1574,8 +1576,8 @@ export function CourseWorkbench({
                 >
                   <ChevronLeftIcon size={13} />
                   <span>{prevChapter ? formatChapterTitle(prevChapter, messages) : t.prevChapter}</span>
-                </button>
-                <button
+                </ArcButton>
+                <ArcButton
                   type="button"
                   className="btn btn--secondary btn--sm manual-foot-btn"
                   disabled={!nextChapter}
@@ -1585,7 +1587,7 @@ export function CourseWorkbench({
                 >
                   <span>{nextChapter ? formatChapterTitle(nextChapter, messages) : t.nextChapter}</span>
                   <ChevronRightIcon size={13} />
-                </button>
+                </ArcButton>
               </footer>
             </div>
           ) : null}
@@ -1852,8 +1854,8 @@ export function CourseWorkbench({
                   <button type="button" role="tab" id="verification-results-tab" aria-selected={resultsOpen} tabIndex={resultsOpen ? 0 : -1} aria-controls="verification-results-panel" onClick={()=>setResultsOpen(true)}>{messages.verification.results} <span className="mono">{checkResults.filter(r=>r.status==="passed").length}/{checkResults.length}</span></button>
                 </div>
                 <div className="verification-record-actions">
-                  <button className="btn btn--ghost btn--xs" type="button" onClick={()=>void verification.exportRecord()}>{messages.verification.export}</button>
-                  <button className="btn btn--ghost btn--xs" type="button" onClick={()=>setResetOpen(true)}>{messages.verification.reset}</button>
+                  <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={()=>void verification.exportRecord()}>{messages.verification.export}</ArcButton>
+                  <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={()=>setResetOpen(true)}>{messages.verification.reset}</ArcButton>
                 </div>
               </div>
             )}
@@ -1954,7 +1956,7 @@ export function CourseWorkbench({
                 {!course.trusted && <span className="badge badge--warning">{t.readOnlyPreviewBadge}</span>}
               </div>
               {course.trusted && !course.isBuiltin && onRevokeTrust && (
-                <button type="button" className="btn btn--ghost btn--xs" disabled={switching} onClick={onRevokeTrust}>{w.revokeTrust}</button>
+                <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={switching} onClick={onRevokeTrust}>{w.revokeTrust}</ArcButton>
               )}
             </div>
             <div className="workspace-stage">
@@ -1965,14 +1967,14 @@ export function CourseWorkbench({
               <div className="workspace-stage-actions">
                 {course.trusted ? (
                   <>
-                    {recentWorkspacePath && <button type="button" className="btn btn--primary btn--sm"
-                      disabled={switching} onClick={onResumeWorkspace}>{w.resume}</button>}
-                    <button type="button" className={recentWorkspacePath ? "btn btn--secondary btn--sm" : "btn btn--primary btn--sm"}
-                      disabled={switching} onClick={onChooseWorkspace}>{w.choose}</button>
+                    {recentWorkspacePath && <ArcButton type="button" className="btn btn--primary btn--sm"
+                      disabled={switching} onClick={onResumeWorkspace}>{w.resume}</ArcButton>}
+                    <ArcButton type="button" className={recentWorkspacePath ? "btn btn--secondary btn--sm" : "btn btn--primary btn--sm"}
+                      disabled={switching} onClick={onChooseWorkspace}>{w.choose}</ArcButton>
                   </>
-                ) : <button type="button" className="btn btn--primary btn--sm" disabled={switching} onClick={onRequestTrust}>{w.trust}</button>}
-                {onReturnToDraft && <button type="button" className="btn btn--secondary btn--sm"
-                  disabled={switching} onClick={onReturnToDraft}>{messages.coursePack.returnDraft}</button>}
+                ) : <ArcButton type="button" className="btn btn--primary btn--sm" disabled={switching} onClick={onRequestTrust}>{w.trust}</ArcButton>}
+                {onReturnToDraft && <ArcButton type="button" className="btn btn--secondary btn--sm"
+                  disabled={switching} onClick={onReturnToDraft}>{messages.coursePack.returnDraft}</ArcButton>}
               </div>
             </div>
           </>
@@ -2037,7 +2039,7 @@ export function CourseWorkbench({
         onConfirm={()=>{ const pending=verification.confirmation!; void verification.run(pending.chapterId,pending.detail.token); }} />}
       {resetOpen && session && <WorkspaceDialog title={messages.verification.resetTitle} detail={messages.verification.resetDetail}
         cancel={messages.workspace.cancel} onCancel={()=>setResetOpen(false)}>
-        <button className="btn btn--danger btn--sm" type="button" onClick={()=>{setResetOpen(false); void verification.update({type:"resetProgress",payload:{workspaceId:session.workspace.id}});}}>{messages.verification.reset}</button>
+        <ArcButton className="btn btn--danger btn--sm execution-danger-button" type="button" onClick={()=>{setResetOpen(false); void verification.update({type:"resetProgress",payload:{workspaceId:session.workspace.id}});}}>{messages.verification.reset}</ArcButton>
       </WorkspaceDialog>}
       {workbench && pendingConfirmation && (
         <CommandConfirmationDialog detail={pendingConfirmation.detail} messages={messages}

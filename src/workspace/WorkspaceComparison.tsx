@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { Select } from "../components/Select";
 import type { GlobalSettings } from "../core/contracts";
@@ -20,10 +21,10 @@ export function WorkspaceComparisonTrigger({ disabled, ...props }: ComparisonPro
   const { comparison } = props.messages;
   return (
     <>
-      <button type="button" className="btn btn--secondary btn--xs"
+      <ArcButton type="button" className="btn btn--secondary btn--xs"
         disabled={disabled} onClick={() => setOpen(true)}>
         {props.chapterId === undefined ? comparison.starterTrigger : comparison.referenceTrigger}
-      </button>
+      </ArcButton>
       {open && <ComparisonDialog {...props} close={() => setOpen(false)} />}
     </>
   );
@@ -156,10 +157,10 @@ function ComparisonDialog({ session, settings, messages, chapterId, activePath, 
           )}
         </div>
       }>
-      <button type="button" className="btn btn--primary btn--sm"
+      <ArcButton type="button" className="btn btn--primary btn--sm"
         disabled={!canApply} onClick={() => void apply()}>
         {starter ? t.starterApply : t.referenceApply}
-      </button>
+      </ArcButton>
     </WorkspaceDialog>
   );
 }

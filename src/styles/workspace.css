@@ -65,13 +65,18 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .workspace-location,
 .workspace-controls {
   background: var(--sidebar-fill);
+}
+
+.workspace-controls {
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .workspace-root,
@@ -85,17 +90,7 @@
 .workspace-root {
   flex: 1;
   color: var(--text-muted);
-  font-size: 11px;
-}
-
-.workspace-controls {
-  gap: 4px;
-  flex-wrap: wrap;
-  align-content: center;
-}
-
-.workspace-controls-spacer {
-  flex: 1;
+  font-size: var(--text-2xs);
 }
 
 .workspace-ide {
@@ -111,14 +106,37 @@
 .workspace-file-form input {
   flex: 1;
   min-width: 80px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+}
+
+.workspace-file-form input:focus-visible {
+  outline: none;
+  border-color: var(--foreground);
+  box-shadow: var(--focus-outline);
 }
 
 .workspace-error,
 .workspace-comparison-message {
   margin: 0;
-  padding: 8px 12px;
-  color: var(--foreground);
+  padding: 7px 12px;
   font-size: 12px;
+}
+
+.workspace-error {
+  color: var(--danger);
+  background: color-mix(in oklab, var(--danger) var(--badge-tint), var(--surface));
+  border-bottom: 1px solid color-mix(in oklab, var(--danger) 24%, var(--border-subtle));
+}
+
+.workspace-comparison-message {
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .workspace-conflict {
@@ -143,7 +161,7 @@
 .workspace-conflict .mono {
   overflow-wrap: anywhere;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 .workspace-content {
@@ -177,28 +195,34 @@
   padding: 0;
 }
 
-.workspace-tree-row {
+.arc-action-button.workspace-tree-row {
   display: flex;
   width: 100%;
+  min-height: 26px;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
-  padding: 5px 6px;
+  padding: 4px 8px;
   border-radius: var(--radius-xs);
   color: var(--foreground);
   text-align: start;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
-.workspace-tree-row:hover,
-.workspace-tree-row[aria-current="true"] {
+.arc-action-button.workspace-tree-row:hover,
+.arc-action-button.workspace-tree-row[aria-current="true"] {
   background: var(--surface-subtle);
+  color: var(--foreground);
 }
 
-.workspace-tree-row > svg {
+.arc-action-button.workspace-tree-row > svg,
+.arc-action-button.workspace-tree-row svg {
   flex: none;
+  color: var(--text-muted);
 }
 
-.workspace-tree-row > span {
+.arc-action-button.workspace-tree-row span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -340,7 +364,7 @@
   border-bottom: 0;
   color: var(--text-muted);
   background: var(--sidebar-fill);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 .workspace-status-message {
@@ -373,6 +397,7 @@
     width: min(var(--tree-width, 204px), 45%);
     min-width: 0;
     background: var(--surface);
+    box-shadow: var(--shadow-floating);
   }
 
   .split-x--tree {

@@ -1,3 +1,4 @@
+import { ArcButton } from "./arc/ArcButton";
 import { useEffect, useRef } from "react";
 import type { Chapter } from "../core/contracts";
 import { formatChapterTitle, interpolate, type Messages } from "../i18n";
@@ -46,6 +47,14 @@ export function ChapterOutlineDrawer({
 
   useEffect(() => {
     if (!open) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target || drawerRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[aria-controls="chapter-outline-drawer"]')) {
+        return;
+      }
+      onClose();
+    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -54,8 +63,10 @@ export function ChapterOutlineDrawer({
         trapFocusOnTab(drawerRef.current, event);
       }
     };
+    document.addEventListener("mousedown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [open, onClose]);
@@ -67,6 +78,7 @@ export function ChapterOutlineDrawer({
   return (
     <div
       ref={drawerRef}
+      id="chapter-outline-drawer"
       className="outline-drawer"
       role="dialog"
       aria-label={t.outlineTitle}
@@ -82,7 +94,7 @@ export function ChapterOutlineDrawer({
             })}
           </p>
         </div>
-        <button
+        <ArcButton
           ref={closeButtonRef}
           type="button"
           className="btn btn--ghost btn--icon btn--xs"
@@ -90,7 +102,7 @@ export function ChapterOutlineDrawer({
           onClick={onClose}
         >
           <CloseIcon size={13} />
-        </button>
+        </ArcButton>
       </div>
 
       <ul
@@ -102,7 +114,7 @@ export function ChapterOutlineDrawer({
           const isGuide = chapter.kind === "guide";
           return (
             <li key={chapter.chapterId}>
-              <button
+              <ArcButton
                 type="button"
                 aria-current={isActive ? "step" : undefined}
                 className={`ch-item${isActive ? " is-active" : ""}`}
@@ -122,7 +134,7 @@ export function ChapterOutlineDrawer({
                 >
                   {isGuide ? t.chapterKindGuide : t.chapterKindExercise}
                 </span>
-              </button>
+              </ArcButton>
             </li>
           );
         })}

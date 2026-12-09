@@ -1,7 +1,10 @@
+import { ArcButton } from "./arc/ArcButton";
+import { ArcSegmentedControl } from "./arc/ArcSegmentedControl";
 import { useEffect, useRef } from "react";
 import {
   ACCENT_PRESETS,
   CODE_FONT_SIZE_PRESETS,
+  type AccentPreset,
   type GlobalSettings,
   type Locale,
   type ThemeMode,
@@ -12,6 +15,17 @@ import { ACCENT_SWATCH_COLOR } from "../theme/applyTheme";
 import { CheckIcon, CloseIcon, CopyIcon } from "./Icons";
 import { trapFocusOnTab } from "./focusTrap";
 
+const ACCENT_SWATCH_COLOR_DARK: Record<AccentPreset, string> = {
+  neutral: "#cccccc",
+  violet: "#a78bff",
+  blue: "#6ba3ff",
+  green: "#53dca6",
+  amber: "#ffcb62",
+  orange: "#ffad5e",
+  coral: "#ff9386",
+  rose: "#ff8bc5",
+};
+
 interface SegmentedOption<T extends string | number> {
   value: T;
   label: string;
@@ -21,40 +35,28 @@ interface SegmentedGroupProps<T extends string | number> {
   label: string;
   groupLabel: string;
   options: readonly SegmentedOption<T>[];
-  isSelected: (value: T) => boolean;
+  value: T;
   onSelect: (value: T) => void;
-  buttonHeight?: string;
 }
 
 function SegmentedGroup<T extends string | number>({
   label,
   groupLabel,
   options,
-  isSelected,
+  value,
   onSelect,
-  buttonHeight = "30px",
 }: SegmentedGroupProps<T>) {
   return (
     <div>
       <span className="drawer-label">{label}</span>
-      <div
-        className="seg"
-        style={{ display: "flex", width: "100%" }}
-        role="group"
-        aria-label={groupLabel}
-      >
-        {options.map((option) => (
-          <button
-            key={String(option.value)}
-            type="button"
-            aria-pressed={isSelected(option.value)}
-            style={{ flex: 1, height: buttonHeight }}
-            onClick={() => onSelect(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <ArcSegmentedControl
+        className="appearance-segmented"
+        options={options}
+        value={value}
+        label={groupLabel}
+        fullWidth
+        onValueChange={onSelect}
+      />
     </div>
   );
 }
@@ -128,15 +130,15 @@ export function AppearanceDrawer({
       <div ref={drawerRef} className="appearance-drawer">
         <div className="drawer-head">
           <h2>{messages.appearance.title}</h2>
-          <button
+          <ArcButton
             ref={closeButtonRef}
             type="button"
-            className="btn btn--secondary btn--icon btn--xs btn--pill"
+            className="btn btn--ghost btn--icon btn--xs"
             aria-label={messages.appearance.close}
             onClick={onClose}
           >
             <CloseIcon />
-          </button>
+          </ArcButton>
         </div>
 
         <div className="drawer-body">
@@ -144,12 +146,17 @@ export function AppearanceDrawer({
             label={messages.appearance.themeLabel}
             groupLabel={messages.appearance.themeGroupLabel}
             options={themeOptions}
-            isSelected={(value) => settings.theme === value}
+            value={settings.theme}
             onSelect={(theme) => onUpdateSettings({ theme })}
           />
 
           <div>
-            <span className="drawer-label">{messages.appearance.accentLabel}</span>
+            <div className="drawer-label-row">
+              <span className="drawer-label">{messages.appearance.accentLabel}</span>
+              <span className="drawer-label-value">
+                {messages.appearance.accents[settings.accent]}
+              </span>
+            </div>
             <div
               className="swatch-row"
               role="group"
@@ -157,31 +164,38 @@ export function AppearanceDrawer({
             >
               {ACCENT_PRESETS.map((preset) => {
                 const selected = settings.accent === preset;
+                const swatchColor =
+                  settings.theme === "dark"
+                    ? ACCENT_SWATCH_COLOR_DARK[preset]
+                    : ACCENT_SWATCH_COLOR[preset];
                 return (
-                  <button
+                  <ArcButton
                     key={preset}
                     type="button"
                     className="swatch"
                     aria-label={messages.appearance.accents[preset]}
                     aria-pressed={selected}
                     title={messages.appearance.accents[preset]}
-                    style={{ background: ACCENT_SWATCH_COLOR[preset] }}
+                    style={{
+                      background: swatchColor,
+                      color: settings.theme === "dark" ? "#111111" : "#ffffff",
+                    }}
                     onClick={() => onUpdateSettings({ accent: preset })}
                   >
                     {selected ? <CheckIcon /> : null}
-                  </button>
+                  </ArcButton>
                 );
               })}
             </div>
-            <button
+            <ArcButton
               type="button"
               className="btn btn--secondary btn--sm btn--pill"
-              style={{ marginTop: "14px" }}
+              style={{ marginTop: "12px" }}
               onClick={onCopyThemeConfig}
             >
               <CopyIcon />
               <span>{messages.appearance.copyConfig}</span>
-            </button>
+            </ArcButton>
           </div>
 
           <div>
@@ -189,8 +203,11 @@ export function AppearanceDrawer({
               label={messages.appearance.codeSizeLabel}
               groupLabel={messages.appearance.codeSizeGroupLabel}
               options={sizeOptions}
-              buttonHeight="28px"
-              isSelected={(value) => Math.abs(settings.codeFontSize - value) < 0.01}
+              value={
+                CODE_FONT_SIZE_PRESETS.find(
+                  (value) => Math.abs(settings.codeFontSize - value) < 0.01
+                ) ?? CODE_FONT_SIZE_PRESETS[1]
+              }
               onSelect={(codeFontSize) => onUpdateSettings({ codeFontSize })}
             />
             <pre
@@ -205,7 +222,7 @@ export function AppearanceDrawer({
             label={messages.appearance.localeLabel}
             groupLabel={messages.appearance.localeGroupLabel}
             options={localeOptions}
-            isSelected={(value) => settings.locale === value}
+            value={settings.locale}
             onSelect={(locale) => onUpdateSettings({ locale })}
           />
         </div>

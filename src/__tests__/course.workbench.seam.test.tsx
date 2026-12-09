@@ -159,7 +159,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       code: "COURSE_MARKDOWN_TOO_LARGE",
       details: { maxMb: "5" },
     });
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "打开 Markdown 手册" }));
     expect(
       await within(dialog).findByText(
         "Markdown 文件超过 5 MB 上限，已拒绝加载。"
@@ -167,7 +167,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
     ).toBeInTheDocument();
 
     // Retry succeeds and loads the local Markdown course into the workbench
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "打开 Markdown 手册" }));
     expect(
       screen.queryByRole("dialog", { name: "导入或创作课程包" })
     ).not.toBeInTheDocument();
@@ -309,7 +309,7 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       within(dialog).getByRole("button", { name: "本地课程包目录" })
     );
     await user.click(within(dialog).getByRole("button", { name: "浏览目录" }));
-    await user.click(within(dialog).getByRole("button", { name: "打开只读手册" }));
+    await user.click(within(dialog).getByRole("button", { name: "导入课程包" }));
 
     expect(client.commandLog).toContainEqual({
       type: "openCourse",

@@ -92,7 +92,7 @@ it("keeps a local Course in preview until confirmation and locks it again on rev
   render(<App client={client} />);
   await user.click(await screen.findByRole("button", { name: "Import Local Markdown / Course Pack" }));
   await user.type(screen.getByLabelText("Local Markdown file path"), source);
-  await user.click(screen.getByRole("button", { name: "Open Read-Only Manual" }));
+  await user.click(screen.getByRole("button", { name: "Open Markdown Manual" }));
 
   expect(await screen.findByText("Read-only preview")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Choose Workspace" })).not.toBeInTheDocument();

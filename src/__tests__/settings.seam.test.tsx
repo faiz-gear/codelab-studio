@@ -193,7 +193,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     const importDialog = screen.getByRole("dialog");
     await user.click(within(importDialog).getByRole("button", { name: "Local Course Pack Directory" }));
     await user.type(within(importDialog).getByLabelText("Local Course Pack directory path"), externalPath);
-    await user.click(within(importDialog).getByRole("button", { name: "Open Read-Only Manual" }));
+    await user.click(within(importDialog).getByRole("button", { name: "Import Course Pack" }));
     await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
 
     // Simulate Exercise progress (1 / 10)

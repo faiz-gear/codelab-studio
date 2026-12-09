@@ -1,4 +1,5 @@
-.cwd-pill--editable {
+.cwd-pill--editable,
+.arc-action-button.cwd-pill--editable {
   min-width: 0;
   cursor: pointer;
 }
@@ -118,7 +119,7 @@
 .terminal-exit {
   padding: 2px 8px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 .terminal-pulse {
@@ -139,16 +140,27 @@
 
 .terminal-recovery {
   color: var(--warning);
-  background: color-mix(in oklch, var(--warning) 8%, var(--surface));
+  background: color-mix(in oklab, var(--warning) var(--badge-tint), var(--surface));
 }
 
 .execution-danger-dialog {
   border-color: var(--danger);
 }
 
-.execution-danger-dialog h2,
-.btn.execution-danger-button {
+.execution-danger-dialog h2 {
   color: var(--danger);
+}
+
+.arc-action-button.execution-danger-button {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
+.arc-action-button.execution-danger-button:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  opacity: 0.9;
 }
 
 .terminal-command-preview {

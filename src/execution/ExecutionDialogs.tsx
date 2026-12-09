@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import { useState } from "react";
 
 import type { CommandBlock, CommandConfirmation, Locale } from "../core/contracts";
@@ -18,7 +19,7 @@ export function CommandConfirmationDialog({ detail, messages, onCancel, onConfir
       <span className="workspace-dialog-path mono">{detail.cwd}</span>
       <pre className="terminal-command-preview mono">{detail.command}</pre>
     </>} cancel={messages.workspace.cancel} onCancel={onCancel}>
-      <button className="btn btn--secondary btn--sm execution-danger-button" type="button" onClick={onConfirm}>{t.confirmAction}</button>
+      <ArcButton className="btn btn--secondary btn--sm execution-danger-button" type="button" onClick={onConfirm}>{t.confirmAction}</ArcButton>
     </WorkspaceDialog>
   );
 }
@@ -52,8 +53,8 @@ export function CommandCwdDialog({ command, override, messages, locale, onCancel
       </label>
       {error && <p className="terminal-cwd-error" role="alert">{error}</p>}
     </>} cancel={messages.workspace.cancel} busy={saving} onCancel={onCancel}>
-      {override !== undefined && <button className="btn btn--ghost btn--sm" type="button" disabled={saving} onClick={() => save(null)}>{t.resetCwd}</button>}
-      <button className="btn btn--primary btn--sm" type="button" disabled={saving || !value.trim()} onClick={() => save(value.trim())}>{messages.workspace.save}</button>
+      {override !== undefined && <ArcButton className="btn btn--ghost btn--sm" type="button" disabled={saving} onClick={() => save(null)}>{t.resetCwd}</ArcButton>}
+      <ArcButton className="btn btn--primary btn--sm" type="button" disabled={saving || !value.trim()} onClick={() => save(value.trim())}>{messages.workspace.save}</ArcButton>
     </WorkspaceDialog>
   );
 }

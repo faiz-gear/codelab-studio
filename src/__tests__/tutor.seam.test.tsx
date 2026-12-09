@@ -118,7 +118,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     );
     const modal = within(screen.getByRole("dialog"));
     await user.type(modal.getByPlaceholderText("/path/to/handbook.md"), "/tmp/untrusted.md");
-    await user.click(modal.getByRole("button", { name: "Open Read-Only Manual" }));
+    await user.click(modal.getByRole("button", { name: "Open Markdown Manual" }));
     await screen.findByTestId("course-workbench");
 
     // Drawer is closed by default.

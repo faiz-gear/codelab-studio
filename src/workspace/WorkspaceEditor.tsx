@@ -1,3 +1,4 @@
+import { ArcButton } from "../components/arc/ArcButton";
 import {
   lazy,
   Suspense,
@@ -302,17 +303,17 @@ export function WorkspaceEditor({
       <div className="workspace-location" hidden={hideChrome}>
         {workspaceLabel && <span className="badge badge--neutral">{workspaceLabel}</span>}
         <span className="mono workspace-root" title={session.workspace.root}>{session.workspace.root}</span>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onChangeWorkspace}>{workspaceActionLabel ?? t.change}</button>
-        {onRevokeTrust && <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onRevokeTrust}>{t.revokeTrust}</button>}
+        <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onChangeWorkspace}>{workspaceActionLabel ?? t.change}</ArcButton>
+        {onRevokeTrust && <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onRevokeTrust}>{t.revokeTrust}</ArcButton>}
       </div>
       <div className="workspace-controls" hidden={hideChrome}>
-        <button type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={toggleFileTree}>
+        <ArcButton type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={toggleFileTree}>
           <FolderIcon />{t.files}
-        </button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={() => setFileForm({ rename: null, value: "" })}>{t.newFile}</button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={!active || active.file.kind === "missing" || !!active.unavailable || busy}
-          onClick={() => path && setFileForm({ rename: path, value: path })}>{t.rename}</button>
-        <button type="button" className="btn btn--ghost btn--xs" disabled={text === null || busy}
+        </ArcButton>
+        <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={() => setFileForm({ rename: null, value: "" })}>{t.newFile}</ArcButton>
+        <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={!active || active.file.kind === "missing" || !!active.unavailable || busy}
+          onClick={() => path && setFileForm({ rename: path, value: path })}>{t.rename}</ArcButton>
+        <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={text === null || busy}
           aria-pressed={pickingComparison || comparing}
           onClick={() => {
             if (pickingComparison || comparing) setComparison(null);
@@ -320,7 +321,7 @@ export function WorkspaceEditor({
               setComparison({ left: path, right: null });
               openFileTree();
             }
-          }}>{pickingComparison || comparing ? t.endCompare : t.compare}</button>
+          }}>{pickingComparison || comparing ? t.endCompare : t.compare}</ArcButton>
         <WorkspaceComparisonTrigger session={session} settings={settings} messages={messages}
           activePath={path} disabled={busy} />
         {extraControls}
@@ -337,11 +338,11 @@ export function WorkspaceEditor({
               onUpdateSettings?.({ preferredIde: nextIde });
             }}
           />
-          <button type="button" className="btn btn--ghost btn--xs" disabled={busy || active?.file.kind === "missing" || !!active?.unavailable}
-            onClick={() => void session.openIde(path ?? "", ide)}>{t.openIde}</button>
+          <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy || active?.file.kind === "missing" || !!active?.unavailable}
+            onClick={() => void session.openIde(path ?? "", ide)}>{t.openIde}</ArcButton>
         </div>
-        <button type="button" className="btn btn--secondary btn--xs" aria-keyshortcuts="Meta+S Control+S"
-          disabled={!dirty || busy} onClick={() => void session.save()}>{t.save}</button>
+        <ArcButton type="button" className={dirty ? "btn btn--primary btn--xs" : "btn btn--secondary btn--xs"} aria-keyshortcuts="Meta+S Control+S"
+          disabled={!dirty || busy} onClick={() => void session.save()}>{t.save}</ArcButton>
       </div>
 
       {fileForm && (
@@ -357,8 +358,8 @@ export function WorkspaceEditor({
         }}>
           <input aria-label={t.filePath} placeholder={t.filePath} className="text-input text-input--sm mono" required value={fileForm.value}
             onChange={(event) => setFileForm({ ...fileForm, value: event.target.value })} />
-          <button className="btn btn--primary btn--xs" disabled={busy} type="submit">{fileForm.rename ? t.rename : t.newFile}</button>
-          <button className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => setFileForm(null)}>{t.cancel}</button>
+          <ArcButton className="btn btn--primary btn--xs" disabled={busy} type="submit">{fileForm.rename ? t.rename : t.newFile}</ArcButton>
+          <ArcButton className="btn btn--ghost btn--xs" type="button" disabled={busy} onClick={() => setFileForm(null)}>{t.cancel}</ArcButton>
         </form>
       )}
 
@@ -370,8 +371,8 @@ export function WorkspaceEditor({
             <strong>{conflicted.conflict.kind === "missing" ? t.deletedOnDisk : t.changedOnDisk}</strong>
             <span className="mono">{conflicted.file.path}</span>
           </div>
-          <button type="button" className="btn btn--secondary btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, true)}>{t.loadDisk}</button>
-          <button type="button" className="btn btn--ghost btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, false)}>{t.keepDraft}</button>
+          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, true)}>{t.loadDisk}</ArcButton>
+          <ArcButton type="button" className="btn btn--ghost btn--xs" onClick={() => session.resolveConflict(conflicted.file.path, false)}>{t.keepDraft}</ArcButton>
         </div>
       )}
 
@@ -419,9 +420,9 @@ export function WorkspaceEditor({
                       <span>{filePath.slice(filePath.lastIndexOf("/") + 1)}</span>
                       {tab.draft !== null && <span className="workspace-draft" role="img" aria-label={t.unsaved} title={t.unsaved} />}
                     </button>
-                    <button className="btn btn--ghost btn--icon btn--xs" type="button" disabled={busy}
+                    <ArcButton className="btn btn--ghost btn--icon btn--xs" type="button" disabled={busy}
                       aria-label={interpolate(t.closeTab, { path: filePath })}
-                      onClick={() => tab.draft !== null ? setClosingFile(filePath) : closeTab(filePath)}><CloseIcon size={12} /></button>
+                      onClick={() => tab.draft !== null ? setClosingFile(filePath) : closeTab(filePath)}><CloseIcon size={12} /></ArcButton>
                   </div>
                 );
               })}
@@ -475,18 +476,18 @@ export function WorkspaceEditor({
                   {active.file.kind !== "missing" && <span className="mono">{interpolate(t.bytes, { size: active.file.sizeBytes })}</span>}
                 </>
               ) : (
-                <button type="button" className="btn btn--secondary btn--sm" onClick={openFileTree}>{t.openFile}</button>
+                <ArcButton type="button" className="btn btn--secondary btn--sm" onClick={openFileTree}>{t.openFile}</ArcButton>
               )}
             </div>
           )}
           {active && <div className="workspace-status" role="status">
             <span className="mono workspace-status-path" title={active.file.path}>{active.file.path}</span>
-            {editorText(active) !== null && <span className="workspace-status-message">{dirty ? t.unsaved : t.saved}</span>}
+            {editorText(active) !== null && <span className="workspace-status-message">{active.draft !== null ? t.unsaved : t.saved}</span>}
             {languageStatus && onOpenRuntimeSettings && (
-              <button type="button" className="btn btn--ghost btn--xs workspace-language-status"
+              <ArcButton type="button" className="btn btn--ghost btn--xs workspace-language-status"
                 onClick={(event) => onOpenRuntimeSettings(event.currentTarget, languageStatus.language)}>
                 {interpolate(t.languageStatus[languageStatus.status], { language: languageStatus.language })}
-              </button>
+              </ArcButton>
             )}
           </div>}
         </div>
@@ -496,11 +497,11 @@ export function WorkspaceEditor({
       {closingFile && (
         <WorkspaceDialog title={t.closeTitle} detail={<span className="mono">{closingFile}</span>} cancel={t.cancel} busy={busy}
           onCancel={() => setClosingFile(null)}>
-          <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => closeTab(closingFile)}>{t.discard}</button>
-          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={async () => {
+          <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => closeTab(closingFile)}>{t.discard}</ArcButton>
+          <ArcButton type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={async () => {
             if (await session.save(closingFile)) closeTab(closingFile);
             else setClosingFile(null);
-          }}>{t.saveAndClose}</button>
+          }}>{t.saveAndClose}</ArcButton>
         </WorkspaceDialog>
       )}
     </div>

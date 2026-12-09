@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 describe("CodeLab Studio frontend seam (CoreClient)", () => {
-  it("renders Welcome Home hero, language filter, 2x2 course placeholders, and recent Workspaces from CoreClient", async () => {
+  it("renders Welcome Home hero, language filter, 2x2 course grid, and recent Workspaces from CoreClient", async () => {
     const client = new FakeCoreClient({
       recents: [
         {
@@ -45,7 +45,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       document.documentElement.style.getPropertyValue("--code-size")
     ).toBe("13.5px");
 
-    // 2x2 Course placeholder grid shows all 4 languages initially
+    // 2x2 Course grid shows all 4 built-in languages initially
     const courseGrid = screen.getByTestId("course-grid");
     expect(within(courseGrid).getAllByRole("button")).toHaveLength(4);
 
@@ -88,6 +88,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       within(accentGroup).getByRole("button", { name: "玫红" })
     );
     expect(document.documentElement.dataset.accent).toBe("rose");
+    expect(within(dialog).getByText("玫红")).toBeInTheDocument();
 
     // Switch to Dark theme
     await user.click(within(dialog).getByRole("button", { name: "深色" }));
@@ -144,7 +145,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(document.documentElement.lang).toBe("en-US");
   });
 
-  it("renders structured DomainError codes in zh-CN and en-US and reacts to CoreClient events", async () => {
+  it("renders structured DomainError codes in zh-CN and en-US, allows dismissing persistent alerts, and reacts to CoreClient events", async () => {
     const client = new FakeCoreClient({
       recoveryNotices: [
         {
@@ -157,12 +158,18 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    // Startup corruption recovery toast localized in zh-CN
+    // Startup corruption recovery toast localized in zh-CN with manual dismiss
     expect(
       await screen.findByText(
         "检测到 最近工作区 配置文件损坏，已自动备份并恢复默认配置。"
       )
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "关闭提示" }));
+    expect(
+      screen.queryByText(
+        "检测到 最近工作区 配置文件损坏，已自动备份并恢复默认配置。"
+      )
+    ).not.toBeInTheDocument();
 
     // Inject structured DomainError on next updateSettings in zh-CN
     client.failNext("updateSettings", {
@@ -295,5 +302,96 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       await user.click(within(menu).getByRole("menuitem", { name: "返回课程主页" }));
       await screen.findByRole("heading", { level: 1 });
     }
+  });
+
+  it("traps keyboard focus inside ImportCourseModal and AppearanceDrawer, supports roving mode keys, and preserves per-mode paths", async () => {
+    const client = new FakeCoreClient({
+      settings: { locale: "en-US" },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await screen.findByRole("heading", { level: 1 });
+
+    // Open Import modal from Welcome Home CTA
+    const importTrigger = screen.getByRole("button", {
+      name: "Import Local Markdown / Course Pack",
+    });
+    importTrigger.focus();
+    await user.click(importTrigger);
+
+    const importDialog = screen.getByRole("dialog", {
+      name: "Import or Author a Course Pack",
+    });
+
+    // Type a Markdown path, switch via ArrowRight on ArcSegmentedControl, verify draft preservation
+    const mdInput = within(importDialog).getByLabelText("Local Markdown file path");
+    await user.type(mdInput, "/tmp/handbook.md");
+
+    const mdModeBtn = within(importDialog).getByRole("button", {
+      name: "Single Markdown File",
+    });
+    mdModeBtn.focus();
+    await user.keyboard("{ArrowRight}");
+    const packModeBtn = within(importDialog).getByRole("button", {
+      name: "Local Course Pack Directory",
+    });
+    expect(packModeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(packModeBtn).toHaveFocus();
+
+    const packInput = within(importDialog).getByLabelText("Local Course Pack directory path");
+    expect(packInput).toHaveValue("");
+    await user.type(packInput, "/tmp/pack-dir");
+
+    await user.click(mdModeBtn);
+    expect(within(importDialog).getByLabelText("Local Markdown file path")).toHaveValue(
+      "/tmp/handbook.md"
+    );
+
+    // Tab wraps cleanly inside ImportCourseModal (never leaves dialog)
+    const submitBtn = within(importDialog).getByRole("button", {
+      name: "Open Markdown Manual",
+    });
+    const closeBtn = within(importDialog).getByRole("button", {
+      name: "Close import dialog",
+    });
+    submitBtn.focus();
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(submitBtn).toHaveFocus();
+
+    // Author mode validates Course name independently and hides create-only fields on Open existing draft
+    await user.click(within(importDialog).getByRole("button", { name: "Author Course Pack" }));
+    await user.click(within(importDialog).getByRole("button", { name: "Create draft" }));
+    expect(within(importDialog).getByLabelText("Course name")).toHaveAttribute("aria-invalid", "true");
+    expect(within(importDialog).getByLabelText("Course Pack directory")).toHaveAttribute("aria-invalid", "false");
+    expect(within(importDialog).getByRole("alert")).toHaveTextContent(
+      "Enter a course name to create a new draft."
+    );
+    await user.click(within(importDialog).getByRole("button", { name: "Open existing draft" }));
+    expect(within(importDialog).queryByLabelText("Course name")).not.toBeInTheDocument();
+    expect(within(importDialog).getByRole("button", { name: "Open draft" })).toBeInTheDocument();
+
+    // Escape closes modal and restores focus to opener
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Import or Author a Course Pack" })
+    ).not.toBeInTheDocument();
+    expect(importTrigger).toHaveFocus();
+
+    // Open AppearanceDrawer and verify Tab wraps inside drawer
+    const appearanceTrigger = screen.getByRole("button", { name: "Appearance" });
+    await user.click(appearanceTrigger);
+    const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
+    const drawerClose = within(drawer).getByRole("button", {
+      name: "Close appearance drawer",
+    });
+    expect(drawerClose).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(drawerClose);
+    await user.tab();
+    expect(drawerClose).toHaveFocus();
   });
 });

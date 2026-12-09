@@ -63,14 +63,14 @@
   --space-12: 2.5rem;
 
   /* Radii — Sculptural Arc Geometry */
-  --radius-xs: 6px;
-  --radius-control: 10px;
-  --radius-control-lg: 14px;
-  --radius-panel: 16px;
-  --radius-card: 18px;
-  --radius-modal: 20px;
-  --radius-drawer: 22px;
-  --radius-surface: 24px;
+  --radius-xs: 5px;
+  --radius-control: 8px;
+  --radius-control-lg: 12px;
+  --radius-panel: 14px;
+  --radius-card: 15px;
+  --radius-modal: 16px;
+  --radius-drawer: 18px;
+  --radius-surface: 22px;
   --radius-pill: 9999px;
 
   /* Motion — Arc Critically Damped Spring & Easing Curves */
@@ -86,19 +86,19 @@
   --duration-spring: 440ms;
 
   /* Workbench & Component Geometry (B · Balanced density) */
-  --topbar-h: 48px;
-  --tabbar-h: 36px;
-  --cmdhead-h: 34px;
-  --tree-w: 204px;
+  --topbar-h: 42px;
+  --tabbar-h: 32px;
+  --cmdhead-h: 30px;
+  --tree-w: 190px;
   --manual-w: 35%;
   --ai-w: 360px;
-  --term-h: 256px;
+  --term-h: 224px;
   --home-max-w: 1080px;
-  --home-section-gap: 24px;
-  --course-gap: 12px;
-  --course-padding: 16px 20px;
-  --manual-padding: 20px 22px 28px;
-  --manual-section-gap: 17px;
+  --home-section-gap: 18px;
+  --course-gap: 10px;
+  --course-padding: 12px 16px;
+  --manual-padding: 16px 18px 22px;
+  --manual-section-gap: 14px;
   --editor-docked-min-w: 560px;
   --btn-h-xs: 26px;
   --btn-h-sm: 30px;
@@ -107,6 +107,9 @@
   --input-h: 36px;
   --tree-row-h: 28px;
   --float-bar-h: 34px;
+  --control-height-sm: 28px;
+  --control-height-md: 32px;
+  --control-height-lg: 36px;
 }
 
 /* ---------- Layer 2 · Semantic — Light Mode (Default) ---------- */
@@ -138,6 +141,8 @@
   --control-on: oklch(18% 0 0);
   --control-glyph: oklch(100% 0 0);
   --control-track: oklch(89.5% 0 0);
+  --seg-track: var(--surface-muted);
+  --seg-thumb: var(--surface);
 
   /* Cool Pastel Categorical & Status Tones (WCAG 2.1 AA calibrated on light) */
   --tone-teal: oklch(50% 0.095 182);
@@ -149,22 +154,18 @@
   --tone-green: oklch(50% 0.12 162);
 
   --success: var(--tone-green);
+  --success-ink: #ffffff;
   --warning: var(--tone-amber);
   --danger: var(--tone-rose);
   --danger-glyph: var(--neutral-0);
+  --danger-ink: var(--danger-glyph);
   --info: var(--tone-sky);
   --ai: var(--tone-violet);
 
   --badge-tint: 10%;
   --badge-ink: 86%;
 
-  /* Arc Brand Gradient & Atmospheric Hero Mesh (Welcome Home only) */
-  --arc-gradient-from: oklch(91% 0.042 300);
-  --arc-gradient-to: oklch(93% 0.042 65);
-  --arc-gradient: linear-gradient(100deg, var(--arc-gradient-from), var(--arc-gradient-to));
-  --arc-gradient-foreground: oklch(22% 0.01 300);
-  --arc-gradient-soft: linear-gradient(135deg, oklch(97.5% 0.016 300), oklch(98% 0.015 65));
-  --arc-gradient-line: linear-gradient(100deg, oklch(84% 0.055 300), oklch(87% 0.055 65));
+  /* Atmospheric Hero Mesh (Welcome Home only) */
   --arc-hero-bg:
     radial-gradient(ellipse 38% 52% at 2% 98%, #ecd0d1 0%, transparent 100%),
     radial-gradient(ellipse 40% 58% at 98% 2%, #c9daf9 0%, transparent 100%),
@@ -217,6 +218,8 @@
   --control-on: oklch(94% 0 0);
   --control-glyph: oklch(18% 0 0);
   --control-track: oklch(33% 0 0);
+  --seg-track: var(--sidebar-fill);
+  --seg-thumb: var(--surface-muted);
 
   /* Luminous Pastel Categorical & Status Tones (WCAG 2.1 AA/AAA on dark) */
   --tone-teal: oklch(79% 0.13 182);
@@ -228,21 +231,17 @@
   --tone-green: oklch(79% 0.14 162);
 
   --success: var(--tone-green);
+  --success-ink: #0a1711;
   --warning: var(--tone-amber);
   --danger: var(--tone-rose);
   --danger-glyph: oklch(15% 0 0);
+  --danger-ink: var(--danger-glyph);
   --info: var(--tone-sky);
   --ai: var(--tone-violet);
 
   --badge-tint: 14%;
   --badge-ink: 94%;
 
-  --arc-gradient-from: oklch(38% 0.05 300);
-  --arc-gradient-to: oklch(40% 0.045 60);
-  --arc-gradient: linear-gradient(100deg, var(--arc-gradient-from), var(--arc-gradient-to));
-  --arc-gradient-foreground: oklch(96% 0.005 300);
-  --arc-gradient-soft: linear-gradient(135deg, oklch(24.5% 0.018 300), oklch(25% 0.015 65));
-  --arc-gradient-line: linear-gradient(100deg, oklch(48% 0.06 300), oklch(52% 0.055 65));
   --arc-hero-bg:
     radial-gradient(ellipse 38% 52% at 2% 98%, #543135 0%, transparent 100%),
     radial-gradient(ellipse 40% 58% at 98% 2%, #253654 0%, transparent 100%),

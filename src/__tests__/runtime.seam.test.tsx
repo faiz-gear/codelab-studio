@@ -60,10 +60,10 @@ it("shows the same global install progress in Settings and Preflight after switc
   });
   render(<App client={client} />);
 
-  const trigger = await screen.findByRole("button", { name: /Preflight/ });
+  const trigger = await screen.findByRole("button", { name: /Runtimes/ });
   await user.click(trigger);
   const popover = () =>
-    within(screen.getByRole("dialog", { name: "Preflight" }));
+    within(screen.getByRole("dialog", { name: "Runtimes" }));
   expect(
     popover().getByText("https://proxy.golang.org,direct"),
   ).toBeInTheDocument();
