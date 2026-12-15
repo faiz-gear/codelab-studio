@@ -204,6 +204,7 @@ export interface RecentWorkspace {
   completedExercises: number;
   totalExercises: number;
   lastOpenedAt: string;
+  lastChapterId?: string | null;
 }
 
 export interface RecordRecentWorkspaceInput {
@@ -530,6 +531,7 @@ export interface WorkspaceSummary {
   id: number;
   root: string;
   recoveryNotices: StorageRecoveryNotice[];
+  lastChapterId?: string | null;
 }
 
 export interface WorkspacePath {
@@ -1011,6 +1013,7 @@ export type AppCommand =
   | { type: "closeActiveCourse" }
   | { type: "bindWorkspace"; payload: { path: string } }
   | { type: "openRecentWorkspace"; payload: { path: string } }
+  | { type: "setWorkspaceChapter"; payload: { chapterId: string } }
   | { type: "listWorkspaceFiles"; payload: WorkspacePath }
   | { type: "readWorkspaceFile"; payload: WorkspacePath }
   | { type: "syncLanguageDocument"; payload: { workspaceId: number; version: number; document: LanguageDocument | null } }
@@ -1074,6 +1077,7 @@ export type AppResponse =
   | { type: "courseClosed" }
   | { type: "workspaceBound"; payload: WorkspaceSummary }
   | { type: "recentWorkspaceOpened"; payload: { course: LoadedCourse; workspace: WorkspaceSummary | null } }
+  | { type: "workspaceChapterUpdated" }
   | { type: "workspaceEntries"; payload: WorkspaceEntry[] }
   | { type: "workspaceFile"; payload: WorkspaceFile }
   | { type: "languageDocumentSynced" }

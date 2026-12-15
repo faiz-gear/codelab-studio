@@ -123,6 +123,8 @@ pub struct RecentWorkspace {
     pub completed_exercises: u32,
     pub total_exercises: u32,
     pub last_opened_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_chapter_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
