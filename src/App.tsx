@@ -14,9 +14,11 @@ import {
   CoreCommandError,
   courseSourceKey,
   courseSourceLocation,
+  EMPTY_LEARNING_ACTIVITY,
   type CourseDraft,
   type CourseLanguage,
   type DraftPreview,
+  type LearningActivitySummary,
   type TrustSource,
   openRequestFromSource,
   type CourseSourceChangedEvent,
@@ -82,6 +84,7 @@ export function App({ client }: AppProps) {
   const [settings, setSettings] = useState<GlobalSettings>(readCachedSettings);
   const [recents, setRecents] = useState<RecentWorkspace[]>([]);
   const [trustEntries, setTrustEntries] = useState<TrustEntry[]>([]);
+  const [activity, setActivity] = useState<LearningActivitySummary>(EMPTY_LEARNING_ACTIVITY);
   const [builtinCourses, setBuiltinCourses] = useState<CourseSummary[]>([]);
   const [importedCourses, setImportedCourses] = useState<CourseSummary[]>([]);
   const [activeCourse, setActiveCourse] = useState<LoadedCourse | null>(null);
@@ -219,6 +222,8 @@ export function App({ client }: AppProps) {
             setRecents(event.payload);
           } else if (event.type === "trustUpdated") {
             setTrustEntries(event.payload);
+          } else if (event.type === "activityUpdated") {
+            setActivity(event.payload);
           } else if (event.type === "builtinCoursesUpdated") {
             setBuiltinCourses(event.payload);
           } else if (event.type === "courseLoaded") {
@@ -293,6 +298,7 @@ export function App({ client }: AppProps) {
         setSettings(bootstrap.settings);
         setRecents(bootstrap.recents);
         setTrustEntries(bootstrap.trustEntries);
+        setActivity(bootstrap.activity);
         setBuiltinCourses(bootstrap.builtinCourses);
         applySettingsToDocument(bootstrap.settings, {
           disableTransitions: true,
@@ -438,6 +444,17 @@ export function App({ client }: AppProps) {
     },
     [client, messages.settings.privacy.resetProgressToast, pushToast]
   );
+
+  const handleClearLearningActivity = useCallback(async () => {
+    try {
+      const response = await client.dispatch({ type: "clearLearningActivity" });
+      const updated = expectResponse(response, "activityUpdated").payload;
+      setActivity(updated);
+      pushToast(messages.settings.privacy.clearActivityToast, "ok");
+    } catch (error) {
+      pushToast(formatDomainError(domainError(error), localeRef.current), "err");
+    }
+  }, [client, messages.settings.privacy.clearActivityToast, pushToast]);
 
   const handleCopyThemeConfig = useCallback(async () => {
     const snippet = buildThemeConfigSnippet(settings);
@@ -856,12 +873,14 @@ export function App({ client }: AppProps) {
           settings={settings}
           initialTab={settingsInitialTab}
           trustEntries={trustEntries}
+          activity={activity}
           activeWorkspace={workspace?.workspace ?? null}
           activeCourseTrusted={Boolean(activeCourse?.trusted)}
           onUpdateSettings={handleUpdateSettings}
           onCopyThemeConfig={() => void handleCopyThemeConfig()}
           onSavedTutorConfig={() => pushToast(messages.tutor.savedConfigToast, "ok")}
           onRevokeTrustEntry={handleRevokeTrustEntry}
+          onClearLearningActivity={handleClearLearningActivity}
           onClearTutorHistory={handleClearTutorHistory}
           onResetWorkspaceProgress={handleResetWorkspaceProgress}
           onClose={closeRuntimeSettings}

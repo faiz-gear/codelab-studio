@@ -565,6 +565,13 @@ export interface Messages {
       trustKindGit: string;
       revokeTrust: string;
       trustRevokedToast: string;
+      activityHeading: string;
+      activityHint: string;
+      activitySummary: string;
+      clearActivityTitle: string;
+      clearActivityHint: string;
+      clearActivityAction: string;
+      clearActivityToast: string;
       workspaceDataHeading: string;
       workspaceDataHint: string;
       noActiveWorkspaceHint: string;
@@ -1288,6 +1295,7 @@ export const zhCN: Messages = {
     settings: "全局偏好",
     recents: "最近工作区",
     trust: "信任列表",
+    activity: "学习活动记录",
     dataDir: "应用数据目录",
   },
   settings: {
@@ -1321,6 +1329,13 @@ export const zhCN: Messages = {
       trustKindGit: "Git 仓库",
       revokeTrust: "撤销信任",
       trustRevokedToast: "已撤销外部课程信任",
+      activityHeading: "全局学习活动记录",
+      activityHint: "跨工作区按本地日期统计首次完成的练习次数，仅保存在本机，用于首页热力图与连续学习天数。",
+      activitySummary: "累计完成 {total} 题 · 连续 {streak} 天",
+      clearActivityTitle: "清空学习活动记录",
+      clearActivityHint: "将所有日期的完成记录与连续学习天数归零，不会影响代码文件或工作区内的练习进度。",
+      clearActivityAction: "清空学习记录",
+      clearActivityToast: "已清空全局学习活动记录",
       workspaceDataHeading: "当前工作区本地数据清理",
       workspaceDataHint: "以下操作仅作用于当前活跃工作区的 .codelab/ 元数据，不会删除你的代码文件。",
       noActiveWorkspaceHint: "打开一门课程并绑定本地工作区后，可在此清空助教历史或重置练习进度。",

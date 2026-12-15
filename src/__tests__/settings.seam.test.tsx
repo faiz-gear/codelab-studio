@@ -405,5 +405,83 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
       expect(zh, `zh-CN ${code} should contain CJK characters`).toMatch(/[\u4e00-\u9fff]/);
       expect(en, `en-US ${code} should not contain CJK characters`).not.toMatch(/[\u4e00-\u9fff]/);
     }
+
+    expect(
+      formatDomainError({ code: "STORAGE_CORRUPTED", details: { store: "activity" } }, "zh-CN")
+    ).toContain("学习活动记录");
+    expect(
+      formatDomainError({ code: "STORAGE_CORRUPTED", details: { store: "activity" } }, "en-US")
+    ).toContain("learning activity");
+  });
+
+  it("clears global learning activity from Privacy settings without an active Workspace and shows localized feedback in en-US and zh-CN", async () => {
+    // 1. en-US flow (no active workspace)
+    const enClient = new FakeCoreClient({
+      settings: { ...DEFAULT_SETTINGS, locale: "en-US" },
+      activity: {
+        days: [
+          { date: "2026-12-14", completedCount: 2 },
+          { date: "2026-12-15", completedCount: 1 },
+        ],
+        currentStreakDays: 2,
+        totalCompleted: 3,
+      },
+    });
+    const user = userEvent.setup();
+    const { unmount } = render(<App client={enClient} />);
+
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    const enDialog = screen.getByRole("dialog", { name: "Settings" });
+    await user.click(within(enDialog).getByRole("tab", { name: "Privacy & Local Data" }));
+
+    const enPrivacy = within(enDialog).getByTestId("privacy-settings-panel");
+    expect(enPrivacy).toHaveTextContent("3 completed · 2-day streak");
+
+    await user.click(within(enPrivacy).getByRole("button", { name: "Clear learning activity" }));
+    await waitFor(() =>
+      expect(enClient.commandLog).toContainEqual({ type: "clearLearningActivity" })
+    );
+    expect(await screen.findByText("Cleared global learning activity")).toBeVisible();
+    expect(enPrivacy).toHaveTextContent("0 completed · 0-day streak");
+
+    // Live core event updates learning activity immediately
+    act(() => {
+      enClient.emitEvent({
+        type: "activityUpdated",
+        payload: {
+          days: [{ date: "2026-12-15", completedCount: 1 }],
+          currentStreakDays: 1,
+          totalCompleted: 1,
+        },
+      });
+    });
+    expect(enPrivacy).toHaveTextContent("1 completed · 1-day streak");
+
+    unmount();
+
+    // 2. zh-CN flow (no active workspace)
+    const zhClient = new FakeCoreClient({
+      settings: { ...DEFAULT_SETTINGS, locale: "zh-CN" },
+      activity: {
+        days: [{ date: "2026-12-15", completedCount: 4 }],
+        currentStreakDays: 1,
+        totalCompleted: 4,
+      },
+    });
+    render(<App client={zhClient} />);
+
+    await user.click(await screen.findByRole("button", { name: "设置" }));
+    const zhDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(zhDialog).getByRole("tab", { name: "隐私与本地数据" }));
+
+    const zhPrivacy = within(zhDialog).getByTestId("privacy-settings-panel");
+    expect(zhPrivacy).toHaveTextContent("累计完成 4 题 · 连续 1 天");
+
+    await user.click(within(zhPrivacy).getByRole("button", { name: "清空学习记录" }));
+    await waitFor(() =>
+      expect(zhClient.commandLog).toContainEqual({ type: "clearLearningActivity" })
+    );
+    expect(await screen.findByText("已清空全局学习活动记录")).toBeVisible();
+    expect(zhPrivacy).toHaveTextContent("累计完成 0 题 · 连续 0 天");
   });
 });

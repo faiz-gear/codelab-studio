@@ -3,6 +3,7 @@ import { expectResponse, type CoreClient } from "../core/client";
 import {
   METRIC_EVENT_NAMES,
   type DomainError,
+  type LearningActivitySummary,
   type Locale,
   type TrustEntry,
   type TrustSource,
@@ -18,9 +19,11 @@ export interface PrivacySettingsPanelProps {
   locale: Locale;
   messages: Messages;
   trustEntries: TrustEntry[];
+  activity: LearningActivitySummary;
   activeWorkspace: WorkspaceSummary | null;
   activeCourseTrusted: boolean;
   onRevokeTrustEntry: (source: TrustSource) => Promise<void>;
+  onClearLearningActivity: () => Promise<void>;
   onClearTutorHistory: (workspaceId: number) => Promise<void>;
   onResetWorkspaceProgress: (workspaceId: number) => Promise<void>;
 }
@@ -30,9 +33,11 @@ export function PrivacySettingsPanel({
   locale,
   messages,
   trustEntries,
+  activity,
   activeWorkspace,
   activeCourseTrusted,
   onRevokeTrustEntry,
+  onClearLearningActivity,
   onClearTutorHistory,
   onResetWorkspaceProgress,
 }: PrivacySettingsPanelProps) {
@@ -163,6 +168,42 @@ export function PrivacySettingsPanel({
             })}
           </ul>
         )}
+      </section>
+
+      <section className="settings-card" aria-labelledby={`${id}-activity`}>
+        <div className="settings-card-head">
+          <h3 id={`${id}-activity`}>{p.activityHeading}</h3>
+          <span className="badge badge--neutral mono" data-testid="privacy-activity-summary">
+            {interpolate(p.activitySummary, {
+              total: activity.totalCompleted,
+              streak: activity.currentStreakDays,
+            })}
+          </span>
+        </div>
+        <p className="field-hint">{p.activityHint}</p>
+        <div className="settings-danger-actions">
+          <div className="settings-action-row">
+            <div className="settings-action-copy">
+              <strong>{p.clearActivityTitle}</strong>
+              <span>{p.clearActivityHint}</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              disabled={busyAction !== null}
+              onClick={async () => {
+                setBusyAction("clearActivity");
+                try {
+                  await onClearLearningActivity();
+                } finally {
+                  setBusyAction(null);
+                }
+              }}
+            >
+              {p.clearActivityAction}
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="settings-card" aria-labelledby={`${id}-workspace-data`}>

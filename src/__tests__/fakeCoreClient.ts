@@ -4,6 +4,7 @@ import {
   CoreCommandError,
   DEFAULT_SETTINGS,
   DEFAULT_TUTOR_SETTINGS,
+  EMPTY_LEARNING_ACTIVITY,
   MAX_CONTEXT_INPUT_TOKENS,
   type AppCommand,
   type AppEvent,
@@ -16,6 +17,7 @@ import {
   type CourseSummary,
   type DomainError,
   type GlobalSettings,
+  type LearningActivitySummary,
   type LoadedCourse,
   type Locale,
   type LocalMetricEvent,
@@ -957,6 +959,7 @@ export interface FakeCoreClientOptions {
   settings?: Partial<GlobalSettings>;
   recents?: RecentWorkspace[];
   trustEntries?: TrustEntry[];
+  activity?: LearningActivitySummary;
   recoveryNotices?: StorageRecoveryNotice[];
   builtinCourses?: LoadedCourse[];
   localCourses?: Record<string, LoadedCourse>;
@@ -970,6 +973,7 @@ export class FakeCoreClient implements CoreClient {
   private settings: GlobalSettings;
   private recents: RecentWorkspace[];
   private trustEntries: TrustEntry[];
+  private activity: LearningActivitySummary;
   private recoveryNotices: StorageRecoveryNotice[];
   private builtinCourses = new Map<string, LoadedCourse>();
   private readonly hasCustomBuiltins: boolean;
@@ -1003,6 +1007,12 @@ export class FakeCoreClient implements CoreClient {
     };
     this.recents = options.recents ? [...options.recents] : [];
     this.trustEntries = options.trustEntries ? [...options.trustEntries] : [];
+    this.activity = options.activity
+      ? {
+          ...options.activity,
+          days: options.activity.days.map((day) => ({ ...day })),
+        }
+      : { ...EMPTY_LEARNING_ACTIVITY, days: [] };
     this.recoveryNotices = options.recoveryNotices
       ? [...options.recoveryNotices]
       : [];
@@ -1673,6 +1683,10 @@ export class FakeCoreClient implements CoreClient {
             builtinCourses: Array.from(this.builtinCourses.values()).map(
               summarizeCourse
             ),
+            activity: {
+              ...this.activity,
+              days: this.activity.days.map((day) => ({ ...day })),
+            },
           },
         };
       case "getSettings":
@@ -2130,6 +2144,12 @@ export class FakeCoreClient implements CoreClient {
         return { type: "verificationStarted", payload: { progress: this.progress, saved } };
       }
       case "exportLearningRecord": return { type: "learningRecord", payload: { progress: this.progress } };
+      case "clearLearningActivity": {
+        this.activity = { ...EMPTY_LEARNING_ACTIVITY, days: [] };
+        const payload = { ...this.activity, days: [] };
+        this.emitEvent({ type: "activityUpdated", payload });
+        return { type: "activityUpdated", payload };
+      }
       case "getPreflight":
         return { type: "preflight", payload: this.preflight };
       case "refreshPreflight": {

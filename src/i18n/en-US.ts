@@ -678,6 +678,7 @@ export const enUS: Messages = {
     settings: "global settings",
     recents: "recent Workspaces",
     trust: "trust registry",
+    activity: "learning activity",
     dataDir: "application data directory",
   },
   settings: {
@@ -713,6 +714,15 @@ export const enUS: Messages = {
       trustKindGit: "Git repository",
       revokeTrust: "Revoke trust",
       trustRevokedToast: "Revoked trust for external Course",
+      activityHeading: "Global Learning Activity",
+      activityHint:
+        "Counts first-time Exercise completions by local date across all Workspaces to power the heatmap and streak, stored locally only.",
+      activitySummary: "{total} completed · {streak}-day streak",
+      clearActivityTitle: "Clear learning activity",
+      clearActivityHint:
+        "Reset all recorded daily completion counts and streak days to zero without touching your code or Workspace progress.",
+      clearActivityAction: "Clear learning activity",
+      clearActivityToast: "Cleared global learning activity",
       workspaceDataHeading: "Active Workspace Local Data Cleanup",
       workspaceDataHint:
         "These actions only affect metadata inside the active Workspace's .codelab/ folder; your source files are untouched.",
