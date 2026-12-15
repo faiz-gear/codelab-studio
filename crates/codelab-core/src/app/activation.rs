@@ -719,5 +719,6 @@ fn workspace_recent(workspace: &Workspace, course: &LoadedCourse) -> RecentWorks
         completed_exercises: workspace.completed_exercises(),
         total_exercises: course.total_exercises,
         last_opened_at: Utc::now().to_rfc3339(),
+        last_chapter_id: workspace.last_chapter_id().map(str::to_owned),
     }
 }

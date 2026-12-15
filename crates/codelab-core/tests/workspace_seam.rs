@@ -783,3 +783,277 @@ fn revocation_removes_the_original_grant_after_the_source_path_is_redirected() {
         OpenCourseRequest::LocalPack { path: path(&other) }
     ));
 }
+
+#[test]
+fn set_workspace_chapter_persists_per_workspace_across_restarts_and_emits_recents() {
+    let temp = TempDir::new().unwrap();
+    let data = temp.path().join("app-data");
+    let first = temp.path().join("work-a");
+    let second = temp.path().join("work-b");
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+
+    let app = open_app(&data);
+    let AppResponse::LoadedCourse(course) = app.execute(AppCommand::OpenCourse(builtin())).unwrap()
+    else {
+        panic!("expected loaded Course");
+    };
+    let chapter_a = course.chapters[1].chapter_id.clone();
+    let chapter_b = course.chapters[2].chapter_id.clone();
+    assert_ne!(chapter_a, chapter_b);
+
+    let AppResponse::WorkspaceBound(first_bound) = bind(&app, &first).unwrap() else {
+        panic!("expected bound Workspace");
+    };
+    assert_eq!(first_bound.last_chapter_id, None);
+
+    let sub = app.subscribe();
+    let response = app
+        .execute(AppCommand::SetWorkspaceChapter {
+            chapter_id: chapter_a.clone(),
+        })
+        .unwrap();
+    assert_eq!(response, AppResponse::WorkspaceChapterUpdated);
+
+    let mut saw_recents_event = false;
+    while let Ok(event) = sub.recv_timeout(std::time::Duration::from_millis(50)) {
+        if let AppEvent::RecentsUpdated(recents) = event
+            && recents
+                .iter()
+                .any(|item| item.last_chapter_id.as_deref() == Some(chapter_a.as_str()))
+        {
+            saw_recents_event = true;
+            break;
+        }
+    }
+    assert!(
+        saw_recents_event,
+        "expected RecentsUpdated event with lastChapterId"
+    );
+
+    // Bind a second workspace for the same course and set a distinct chapter.
+    let AppResponse::WorkspaceBound(second_bound) = bind(&app, &second).unwrap() else {
+        panic!("expected bound second Workspace");
+    };
+    assert_eq!(second_bound.last_chapter_id, None);
+    app.execute(AppCommand::SetWorkspaceChapter {
+        chapter_id: chapter_b.clone(),
+    })
+    .unwrap();
+    drop(app);
+
+    // Restart app and verify both workspaces independently remember their lastChapterId.
+    let app = open_app(&data);
+    let AppResponse::Bootstrap(bootstrap) = app.execute(AppCommand::Bootstrap).unwrap() else {
+        panic!("expected Bootstrap");
+    };
+    assert!(bootstrap.recovery_notices.is_empty());
+    let canonical_first = fs::canonicalize(&first)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let canonical_second = fs::canonicalize(&second)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        bootstrap
+            .recents
+            .iter()
+            .find(|item| item.workspace_path == canonical_first)
+            .and_then(|item| item.last_chapter_id.as_deref()),
+        Some(chapter_a.as_str())
+    );
+    assert_eq!(
+        bootstrap
+            .recents
+            .iter()
+            .find(|item| item.workspace_path == canonical_second)
+            .and_then(|item| item.last_chapter_id.as_deref()),
+        Some(chapter_b.as_str())
+    );
+
+    let AppResponse::RecentWorkspaceOpened(reopened_first) = app
+        .execute(AppCommand::OpenRecentWorkspace { path: path(&first) })
+        .unwrap()
+    else {
+        panic!("expected RecentWorkspaceOpened");
+    };
+    assert_eq!(
+        reopened_first.workspace.unwrap().last_chapter_id.as_deref(),
+        Some(chapter_a.as_str())
+    );
+
+    let AppResponse::RecentWorkspaceOpened(reopened_second) = app
+        .execute(AppCommand::OpenRecentWorkspace {
+            path: path(&second),
+        })
+        .unwrap()
+    else {
+        panic!("expected RecentWorkspaceOpened");
+    };
+    assert_eq!(
+        reopened_second
+            .workspace
+            .unwrap()
+            .last_chapter_id
+            .as_deref(),
+        Some(chapter_b.as_str())
+    );
+}
+
+#[test]
+fn legacy_recents_and_workspace_json_without_last_chapter_id_load_losslessly() {
+    let temp = TempDir::new().unwrap();
+    let data = temp.path().join("app-data");
+    let root = temp.path().join("legacy-work");
+    fs::create_dir_all(&data).unwrap();
+    fs::create_dir_all(root.join(".codelab")).unwrap();
+    let canonical_root = fs::canonicalize(&root).unwrap();
+    let canonical_root_str = canonical_root.to_string_lossy().into_owned();
+
+    // Seed legacy schemaVersion=1 recents.json and workspace.json without lastChapterId.
+    fs::write(
+        data.join("recents.json"),
+        serde_json::json!({
+            "schemaVersion": 1,
+            "data": [{
+                "workspacePath": canonical_root_str,
+                "courseId": "go-goframe-practice",
+                "courseTitle": "Go / GoFrame",
+                "language": "Go",
+                "courseSource": { "kind": "builtin", "courseId": "go-goframe-practice" },
+                "completedExercises": 0,
+                "totalExercises": 10,
+                "lastOpenedAt": "2026-01-01T00:00:00Z"
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        root.join(".codelab/workspace.json"),
+        serde_json::json!({
+            "schemaVersion": 1,
+            "data": {
+                "courseId": "go-goframe-practice",
+                "source": { "kind": "builtin", "courseId": "go-goframe-practice" }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let app = open_app(&data);
+    let AppResponse::Bootstrap(bootstrap) = app.execute(AppCommand::Bootstrap).unwrap() else {
+        panic!("expected Bootstrap");
+    };
+    assert!(
+        bootstrap.recovery_notices.is_empty(),
+        "legacy recents.json must not trigger corruption recovery"
+    );
+    assert_eq!(bootstrap.recents.len(), 1);
+    assert_eq!(bootstrap.recents[0].last_chapter_id, None);
+
+    let AppResponse::RecentWorkspaceOpened(opened) = app
+        .execute(AppCommand::OpenRecentWorkspace { path: path(&root) })
+        .unwrap()
+    else {
+        panic!("expected RecentWorkspaceOpened");
+    };
+    let summary = opened.workspace.expect("trusted builtin workspace");
+    assert!(
+        summary.recovery_notices.is_empty(),
+        "legacy workspace.json must not trigger corruption recovery"
+    );
+    assert_eq!(summary.last_chapter_id, None);
+
+    // Wire JSON roundtrip for setWorkspaceChapter command.
+    let chapter_id = opened.course.chapters[1].chapter_id.clone();
+    let wire_cmd: AppCommand = serde_json::from_value(serde_json::json!({
+        "type": "setWorkspaceChapter",
+        "payload": { "chapterId": chapter_id }
+    }))
+    .unwrap();
+    let wire_resp = app.execute(wire_cmd).unwrap();
+    assert_eq!(
+        serde_json::to_value(&wire_resp).unwrap(),
+        serde_json::json!({ "type": "workspaceChapterUpdated" })
+    );
+
+    // Re-binding the same workspace must preserve lastChapterId in workspace.json.
+    let AppResponse::WorkspaceBound(rebound) = bind(&app, &root).unwrap() else {
+        panic!("expected WorkspaceBound");
+    };
+    assert_eq!(
+        rebound.last_chapter_id.as_deref(),
+        Some(chapter_id.as_str())
+    );
+    let saved_json: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join(".codelab/workspace.json")).unwrap()).unwrap();
+    assert_eq!(saved_json["schemaVersion"], 1);
+    assert_eq!(saved_json["data"]["lastChapterId"], chapter_id);
+}
+
+#[test]
+fn set_workspace_chapter_is_safe_noop_when_unbound_untrusted_or_trial() {
+    let temp = TempDir::new().unwrap();
+    let data = temp.path().join("app-data");
+    let app = open_app(&data);
+
+    // 1) Completely unbound.
+    assert_eq!(
+        app.execute(AppCommand::SetWorkspaceChapter {
+            chapter_id: "ex-0".into(),
+        })
+        .unwrap(),
+        AppResponse::WorkspaceChapterUpdated
+    );
+
+    // 2) Course open, workspace unbound.
+    let AppResponse::LoadedCourse(course) = app.execute(AppCommand::OpenCourse(builtin())).unwrap()
+    else {
+        panic!("expected LoadedCourse");
+    };
+    assert_eq!(
+        app.execute(AppCommand::SetWorkspaceChapter {
+            chapter_id: course.chapters[0].chapter_id.clone(),
+        })
+        .unwrap(),
+        AppResponse::WorkspaceChapterUpdated
+    );
+
+    // 3) Trial workspace should not write to recents.
+    let draft_dir = temp.path().join("draft-pack");
+    fs::create_dir(&draft_dir).unwrap();
+    let AppResponse::CourseDraft(draft) = app
+        .execute(AppCommand::CreateCourseDraft(
+            codelab_core::CourseDraftRequest {
+                path: path(&draft_dir),
+                title: "Trial Course".into(),
+                language: codelab_core::CourseLanguage::Go,
+                reference_solution: false,
+            },
+        ))
+        .unwrap()
+    else {
+        panic!("expected CourseDraft");
+    };
+    let AppResponse::TrialWorkspaceOpened(trial) = app
+        .execute(AppCommand::StartTrialWorkspace { draft_id: draft.id })
+        .unwrap()
+    else {
+        panic!("expected TrialWorkspaceOpened");
+    };
+    assert_eq!(
+        app.execute(AppCommand::SetWorkspaceChapter {
+            chapter_id: trial.course.chapters[0].chapter_id.clone(),
+        })
+        .unwrap(),
+        AppResponse::WorkspaceChapterUpdated
+    );
+    let AppResponse::Recents(recents) = app.execute(AppCommand::ListRecents).unwrap() else {
+        panic!("expected Recents");
+    };
+    assert!(recents.is_empty());
+}

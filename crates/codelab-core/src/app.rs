@@ -108,6 +108,10 @@ pub enum AppCommand {
     OpenRecentWorkspace {
         path: String,
     },
+    SetWorkspaceChapter {
+        #[serde(rename = "chapterId")]
+        chapter_id: String,
+    },
     ListWorkspaceFiles(WorkspacePath),
     ReadWorkspaceFile(WorkspacePath),
     SyncLanguageDocument(LanguageDocumentUpdate),
@@ -180,6 +184,7 @@ pub enum AppResponse {
     CourseClosed,
     WorkspaceBound(WorkspaceSummary),
     RecentWorkspaceOpened(RecentWorkspaceOpened),
+    WorkspaceChapterUpdated,
     WorkspaceEntries(Vec<WorkspaceEntry>),
     WorkspaceFile(WorkspaceFile),
     LanguageDocumentSynced,
@@ -633,6 +638,9 @@ impl App {
             AppCommand::CloseActiveCourse => Ok(self.session.close_active_course()),
             AppCommand::BindWorkspace { path } => self.session.bind_workspace(&path),
             AppCommand::OpenRecentWorkspace { path } => self.session.open_recent_workspace(&path),
+            AppCommand::SetWorkspaceChapter { chapter_id } => {
+                self.set_workspace_chapter(&chapter_id)
+            }
             AppCommand::ListWorkspaceFiles(target) => self
                 .lock_state()
                 .workspace(target.workspace_id)?
@@ -1405,6 +1413,7 @@ impl App {
             completed_exercises: input.completed_exercises,
             total_exercises: input.total_exercises,
             last_opened_at: Utc::now().to_rfc3339(),
+            last_chapter_id: None,
         };
 
         let (updated, event) = {
@@ -1413,6 +1422,56 @@ impl App {
         };
         self.emit(event);
         Ok(AppResponse::Recents(updated))
+    }
+
+    fn set_workspace_chapter(&self, chapter_id: &str) -> Result<AppResponse, DomainError> {
+        let trimmed = chapter_id.trim();
+        if trimmed.is_empty() {
+            return Ok(AppResponse::WorkspaceChapterUpdated);
+        }
+        let recents_event = {
+            let mut state = self.lock_state();
+            if state.shut_down || state.trial_workspace.is_some() {
+                return Ok(AppResponse::WorkspaceChapterUpdated);
+            }
+            let valid_for_course = state.active_course.as_ref().is_some_and(|active| {
+                active.course.trusted
+                    && active
+                        .course
+                        .chapters
+                        .iter()
+                        .any(|chapter| chapter.chapter_id == trimmed)
+            });
+            if !valid_for_course {
+                return Ok(AppResponse::WorkspaceChapterUpdated);
+            }
+            let Some(workspace) = state.active_workspace.as_mut() else {
+                return Ok(AppResponse::WorkspaceChapterUpdated);
+            };
+            let workspace_root = workspace.summary.root.clone();
+            let _ = workspace.set_last_chapter_id(trimmed)?;
+            let mut recents_changed = false;
+            let mut next_recents = state.recents.clone();
+            for recent in &mut next_recents {
+                if recent.workspace_path == workspace_root
+                    && recent.last_chapter_id.as_deref() != Some(trimmed)
+                {
+                    recent.last_chapter_id = Some(trimmed.to_owned());
+                    recents_changed = true;
+                }
+            }
+            if recents_changed {
+                self.recents_store.save_atomic(&next_recents)?;
+                state.recents = next_recents.clone();
+                Some(AppEvent::RecentsUpdated(next_recents))
+            } else {
+                None
+            }
+        };
+        if let Some(event) = recents_event {
+            self.emit(event);
+        }
+        Ok(AppResponse::WorkspaceChapterUpdated)
     }
 
     fn remove_recent_workspace(&self, workspace_path: &str) -> Result<AppResponse, DomainError> {
@@ -1554,6 +1613,15 @@ fn stage_recent(
                 recent.workspace_path == entry.workspace_path && recent.course_id == entry.course_id
             })
             .and_then(|recent| recent.course_source.clone());
+    }
+    if entry.last_chapter_id.is_none() {
+        entry.last_chapter_id = state
+            .recents
+            .iter()
+            .find(|recent| {
+                recent.workspace_path == entry.workspace_path && recent.course_id == entry.course_id
+            })
+            .and_then(|recent| recent.last_chapter_id.clone());
     }
     stage_recents_mutation(state, recents_store, |next| {
         next.retain(|item| item.workspace_path != entry.workspace_path);

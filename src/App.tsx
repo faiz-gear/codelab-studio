@@ -25,6 +25,7 @@ import {
   type CourseSummary,
   type DomainError,
   type GlobalSettings,
+  type LearningProgress,
   type LoadedCourse,
   type LocalPathPickKind,
   type OpenCourseRequest,
@@ -50,6 +51,7 @@ import { TopBar } from "./components/TopBar";
 import { WelcomeHome } from "./components/WelcomeHome";
 import { WorkspaceDialog } from "./workspace/WorkspaceDialog";
 import { domainError, WorkspaceEditorSession } from "./workspace/editorSession";
+import { resolveResumeChapterId } from "./workspace/resumeChapter";
 import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
 import { formatDomainError, getMessages, interpolate } from "./i18n";
 import {
@@ -62,11 +64,6 @@ import {
 
 export interface AppProps {
   client: CoreClient;
-}
-
-function pickInitialChapterId(course: LoadedCourse): string {
-  const firstExercise = course.chapters.find((ch) => ch.kind === "exercise");
-  return firstExercise?.chapterId ?? course.chapters[0]?.chapterId ?? "";
 }
 
 function toCourseSummary(course: LoadedCourse): CourseSummary {
@@ -127,6 +124,7 @@ export function App({ client }: AppProps) {
   const nextToastId = useRef(1);
   const localeRef = useRef(settings.locale);
   const activeCourseRef = useRef<LoadedCourse | null>(null);
+  const recentsRef = useRef<RecentWorkspace[]>([]);
   const trialRef = useRef(false);
   const setTrialMode = useCallback((next: boolean) => {
     trialRef.current = next;
@@ -141,6 +139,10 @@ export function App({ client }: AppProps) {
     activeSurfaceRef.current = activeSurface;
     applySurfaceToDocument(activeSurface, settings);
   }, [activeSurface, settings]);
+
+  useEffect(() => {
+    recentsRef.current = recents;
+  }, [recents]);
 
   const handleDraftPreviewChange = useCallback(
     (draftId: number, preview: DraftPreview) => {
@@ -164,41 +166,47 @@ export function App({ client }: AppProps) {
     pushToast(formatDomainError(domainError(error), localeRef.current), "err");
   }, [pushToast]);
 
-  const applyLoadedCourse = useCallback((loaded: LoadedCourse, addToLibrary = true) => {
-    const prevCourse = activeCourseRef.current;
-    const isSameCourse = prevCourse && courseSourceKey(prevCourse.source) === courseSourceKey(loaded.source);
+  const applyLoadedCourse = useCallback(
+    (loaded: LoadedCourse, addToLibrary = true, preferredChapterId?: string) => {
+      const prevCourse = activeCourseRef.current;
+      const isSameCourse = prevCourse && courseSourceKey(prevCourse.source) === courseSourceKey(loaded.source);
 
-    if (!isSameCourse) {
-      workspaceRef.current?.setTrusted(false);
-      workspaceRef.current = null;
-      setWorkspace(null);
-      setTutorSnapshot(null);
-      setTutorOpen(false);
-      setResumePath(null);
-    }
-    activeCourseRef.current = loaded;
-    setActiveCourse(loaded);
-    setPendingReload(null);
-    setActiveChapterId((currentId) => {
-      if (
-        isSameCourse &&
-        currentId &&
-        loaded.chapters.some((ch) => ch.chapterId === currentId)
-      ) {
-        return currentId;
+      if (!isSameCourse) {
+        workspaceRef.current?.setTrusted(false);
+        workspaceRef.current = null;
+        setWorkspace(null);
+        setTutorSnapshot(null);
+        setTutorOpen(false);
+        setResumePath(null);
       }
-      return pickInitialChapterId(loaded);
-    });
+      activeCourseRef.current = loaded;
+      setActiveCourse(loaded);
+      setPendingReload(null);
+      setActiveChapterId((currentId) => {
+        if (preferredChapterId && loaded.chapters.some((ch) => ch.chapterId === preferredChapterId)) {
+          return preferredChapterId;
+        }
+        if (
+          isSameCourse &&
+          currentId &&
+          loaded.chapters.some((ch) => ch.chapterId === currentId)
+        ) {
+          return currentId;
+        }
+        return resolveResumeChapterId(loaded, null, null);
+      });
 
-    if (addToLibrary && !loaded.isBuiltin) {
-      const summary = toCourseSummary(loaded);
-      const key = courseSourceKey(summary.source);
-      setImportedCourses((prev) => [
-        summary,
-        ...prev.filter((item) => courseSourceKey(item.source) !== key),
-      ]);
-    }
-  }, []);
+      if (addToLibrary && !loaded.isBuiltin) {
+        const summary = toCourseSummary(loaded);
+        const key = courseSourceKey(summary.source);
+        setImportedCourses((prev) => [
+          summary,
+          ...prev.filter((item) => courseSourceKey(item.source) !== key),
+        ]);
+      }
+    },
+    []
+  );
 
   const acceptPreflight = useCallback((report: PreflightReport) => {
     // A streamed update can arrive ahead of the response to the command that started it.
@@ -248,7 +256,7 @@ export function App({ client }: AppProps) {
               setActiveChapterId((currentId) =>
                 currentId && loaded.chapters.some((ch) => ch.chapterId === currentId)
                   ? currentId
-                  : pickInitialChapterId(loaded)
+                  : resolveResumeChapterId(loaded, null, null)
               );
               if (trialRef.current) {
                 setDraft((currentDraft) =>
@@ -544,10 +552,44 @@ export function App({ client }: AppProps) {
     void handleOpenCourseRequest(openRequestFromSource(summary.source));
   }
 
+  async function fetchWorkspaceProgress(workspaceId: number): Promise<LearningProgress | null> {
+    try {
+      const response = await client.dispatch({
+        type: "getProgress",
+        payload: { workspaceId },
+      });
+      return expectResponse(response, "progress").payload;
+    } catch {
+      return null;
+    }
+  }
+
+  const handleSelectChapter = useCallback(
+    (chapterId: string) => {
+      setActiveChapterId(chapterId);
+      if (workspaceRef.current && !trialRef.current && chapterId) {
+        void client
+          .dispatch({ type: "setWorkspaceChapter", payload: { chapterId } })
+          .catch(() => {});
+      }
+    },
+    [client]
+  );
+
   async function bindWorkspace(path: string) {
     const response = await client.dispatch({ type: "bindWorkspace", payload: { path } });
-    applyBoundWorkspace(expectResponse(response, "workspaceBound").payload);
+    const bound = expectResponse(response, "workspaceBound").payload;
+    const progress = await fetchWorkspaceProgress(bound.id);
+    applyBoundWorkspace(bound);
     setResumePath(null);
+    const course = activeCourseRef.current;
+    if (course) {
+      const lastChapterId =
+        bound.lastChapterId ??
+        recentsRef.current.find((item) => item.workspacePath === bound.root)?.lastChapterId ??
+        null;
+      setActiveChapterId(resolveResumeChapterId(course, lastChapterId, progress));
+    }
   }
 
   async function chooseWorkspace() {
@@ -566,7 +608,17 @@ export function App({ client }: AppProps) {
     void navigation.navigate(async () => {
       const response = await client.dispatch({ type: "openRecentWorkspace", payload: { path } });
       const opened = expectResponse(response, "recentWorkspaceOpened").payload;
-      applyLoadedCourse(opened.course);
+      const progress = opened.workspace
+        ? await fetchWorkspaceProgress(opened.workspace.id)
+        : null;
+      const lastChapterId =
+        opened.workspace?.lastChapterId ??
+        recentsRef.current.find((item) => item.workspacePath === path)?.lastChapterId ??
+        null;
+      const targetChapterId = opened.workspace
+        ? resolveResumeChapterId(opened.course, lastChapterId, progress)
+        : undefined;
+      applyLoadedCourse(opened.course, true, targetChapterId);
       applyBoundWorkspace(opened.workspace);
       setDraft(null);
       setTrialMode(false);
@@ -620,7 +672,16 @@ export function App({ client }: AppProps) {
         const reloaded = activeCourseRef.current?.source.kind === "gitPack"
           ? expectResponse(await client.dispatch({ type: "refreshGitCourse" }), "loadedCourse").payload
           : await reloadActiveCourse(client);
-        applyLoadedCourse(reloaded);
+        const activeWorkspace = workspaceRef.current;
+        let preferredChapterId: string | undefined;
+        if (
+          activeWorkspace &&
+          !reloaded.chapters.some((ch) => ch.chapterId === activeChapterId)
+        ) {
+          const progress = await fetchWorkspaceProgress(activeWorkspace.workspace.id);
+          preferredChapterId = resolveResumeChapterId(reloaded, null, progress);
+        }
+        applyLoadedCourse(reloaded, true, preferredChapterId);
         pushToast(interpolate(messages.workbench.reloadedToast, { title: reloaded.title }), "ok");
       } finally {
         setReloadingCourse(false);
@@ -801,7 +862,7 @@ export function App({ client }: AppProps) {
             pendingReload={pendingReload}
             reloading={reloadingCourse}
             messages={messages}
-            onSelectChapter={setActiveChapterId}
+            onSelectChapter={handleSelectChapter}
             onToggleFocusMode={() => setFocusMode((prev) => !prev)}
             onReloadCourse={() => void handleReloadCourse()}
             onDismissReload={() => setPendingReload(null)}

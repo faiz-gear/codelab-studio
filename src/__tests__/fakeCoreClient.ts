@@ -966,6 +966,7 @@ export interface FakeCoreClientOptions {
   pickedPaths?: Partial<Record<LocalPathPickKind, string | null>>;
   chapterSolutions?: Record<string, Record<string, string>>;
   starterFiles?: Record<string, string>;
+  workspaceProgress?: Record<string, Omit<import("../core/contracts").LearningProgress, "workspaceId">>;
 }
 
 export class FakeCoreClient implements CoreClient {
@@ -1006,6 +1007,16 @@ export class FakeCoreClient implements CoreClient {
       installDir: "/codelab/runtimes",
     };
     this.recents = options.recents ? [...options.recents] : [];
+    for (const recent of this.recents) {
+      if (recent.lastChapterId) {
+        this.workspaceLastChapter.set(recent.workspacePath, recent.lastChapterId);
+      }
+    }
+    if (options.workspaceProgress) {
+      for (const [root, progress] of Object.entries(options.workspaceProgress)) {
+        this.workspaceProgressByRoot.set(root, progress);
+      }
+    }
     this.trustEntries = options.trustEntries ? [...options.trustEntries] : [];
     this.activity = options.activity
       ? {
@@ -1032,6 +1043,11 @@ export class FakeCoreClient implements CoreClient {
   }
 
   private workspace: WorkspaceSummary | null = null;
+  private workspaceLastChapter = new Map<string, string>();
+  private workspaceProgressByRoot = new Map<
+    string,
+    Omit<import("../core/contracts").LearningProgress, "workspaceId">
+  >();
   private nextWorkspaceId = 1;
   private nextTerminalId = 1;
   private pendingConfirmation: number | null = null;
@@ -1181,7 +1197,14 @@ export class FakeCoreClient implements CoreClient {
   }
 
   emitEvent(event: AppEvent): void {
-    if (event.type === "progressUpdated") this.progress = event.payload;
+    if (event.type === "progressUpdated") {
+      this.progress = event.payload;
+      if (this.workspace && this.workspace.id === event.payload.workspaceId) {
+        const { workspaceId: _ignored, ...rest } = event.payload;
+        void _ignored;
+        this.workspaceProgressByRoot.set(this.workspace.root, rest);
+      }
+    }
     if (event.type === "preflightUpdated") {
       this.preflight = event.payload;
     }
@@ -1260,7 +1283,17 @@ export class FakeCoreClient implements CoreClient {
     const active = this.activeCourse();
     if (!active) throw new CoreCommandError({ code: "NO_ACTIVE_COURSE" });
     if (!this.withTrust(active).trusted) throw new CoreCommandError({ code: "COURSE_UNTRUSTED" });
-    this.workspace = { id: this.nextWorkspaceId++, root, recoveryNotices: [] };
+    const existingRecent = this.recents.find((recent) => recent.workspacePath === root);
+    const lastChapterId =
+      this.workspaceLastChapter.get(root) ?? existingRecent?.lastChapterId ?? null;
+    this.workspace = {
+      id: this.nextWorkspaceId++,
+      root,
+      recoveryNotices: [],
+      ...(lastChapterId ? { lastChapterId } : {}),
+    };
+    const savedProgress = this.workspaceProgressByRoot.get(root);
+    this.progress = savedProgress ? { ...savedProgress, workspaceId: this.workspace.id } : null;
     for (const pending of this.pendingMetrics.splice(0)) {
       this.pushMetricRecord(root, pending);
     }
@@ -1278,9 +1311,10 @@ export class FakeCoreClient implements CoreClient {
       courseId: active.courseId,
       courseTitle: active.title,
       language: active.language,
-      completedExercises: 0,
+      completedExercises: savedProgress?.completedExercises ?? existingRecent?.completedExercises ?? 0,
       totalExercises: active.totalExercises,
       lastOpenedAt: new Date().toISOString(),
+      ...(lastChapterId ? { lastChapterId } : {}),
     }, ...this.recents.filter((recent) => recent.workspacePath !== root)];
     this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
     return this.workspace;
@@ -1930,6 +1964,34 @@ export class FakeCoreClient implements CoreClient {
         const workspace = course.trusted ? this.bindWorkspace(recent.workspacePath) : null;
         return { type: "recentWorkspaceOpened", payload: { course, workspace } };
       }
+      case "setWorkspaceChapter": {
+        const trimmed = command.payload.chapterId.trim();
+        const active = this.activeCourse();
+        if (
+          !trimmed ||
+          !this.workspace ||
+          !active ||
+          !this.withTrust(active).trusted ||
+          !active.chapters.some((chapter) => chapter.chapterId === trimmed)
+        ) {
+          return { type: "workspaceChapterUpdated" };
+        }
+        const root = this.workspace.root;
+        this.workspaceLastChapter.set(root, trimmed);
+        this.workspace = { ...this.workspace, lastChapterId: trimmed };
+        let changed = false;
+        this.recents = this.recents.map((item) => {
+          if (item.workspacePath === root && item.lastChapterId !== trimmed) {
+            changed = true;
+            return { ...item, lastChapterId: trimmed };
+          }
+          return item;
+        });
+        if (changed) {
+          this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
+        }
+        return { type: "workspaceChapterUpdated" };
+      }
       case "listWorkspaceFiles": {
         const { workspaceId, path } = command.payload;
         const root = this.workspaceRoot(workspaceId);
@@ -2110,6 +2172,12 @@ export class FakeCoreClient implements CoreClient {
           chapters: {},
         };
         this.progress = reset;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises: 0,
+          totalExercises,
+          runningChapterId: null,
+          chapters: {},
+        });
         this.recents = this.recents.map((item) =>
           item.workspacePath === root ? { ...item, completedExercises: 0 } : item
         );
