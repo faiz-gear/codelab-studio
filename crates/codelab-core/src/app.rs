@@ -7,9 +7,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{Local, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::activity;
 
 use crate::course::authoring::{
     CourseDraft, CourseDraftRequest, Draft, DraftFilePath, DraftFileWrite, DraftPreview,
@@ -28,9 +30,10 @@ use crate::lsp::{
     LanguageServers, LanguageStatusChanged, REQUEST_TIMEOUT,
 };
 use crate::model::{
-    AppBootstrap, GlobalSettings, Locale, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
-    RecordRecentWorkspaceInput, ShutdownReport, StorageRecoveryNotice, StoreKind, TrustEntry,
-    TrustSource, TrustSourceKind, TrustState, UpdateSettingsPatch,
+    AppBootstrap, DailyActivity, GlobalSettings, LearningActivitySummary, Locale,
+    MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace, RecordRecentWorkspaceInput,
+    ShutdownReport, StorageRecoveryNotice, StoreKind, TrustEntry, TrustSource, TrustSourceKind,
+    TrustState, UpdateSettingsPatch,
 };
 use crate::runtime::{PreflightReport, RuntimeAdapters, RuntimeManager, RuntimePreference};
 use crate::storage::JsonStore;
@@ -140,6 +143,7 @@ pub enum AppCommand {
     CompleteExercise(ExerciseTarget),
     ResetProgress(WorkspaceTerminalRequest),
     ExportLearningRecord(WorkspaceTerminalRequest),
+    ClearLearningActivity,
     GetPreflight,
     RefreshPreflight,
     SetRuntimePreference(RuntimePreference),
@@ -195,6 +199,7 @@ pub enum AppResponse {
     VerificationStarted(VerificationStarted),
     Progress(LearningProgress),
     LearningRecord(Value),
+    ActivityUpdated(LearningActivitySummary),
     Preflight(PreflightReport),
     TutorHandshake(TutorHandshakeResult),
     TutorContext(ContextSnapshot),
@@ -207,6 +212,7 @@ pub enum AppResponse {
 #[serde(tag = "type", content = "payload", rename_all = "camelCase")]
 pub enum AppEvent {
     ProgressUpdated(LearningProgress),
+    ActivityUpdated(LearningActivitySummary),
     SettingsUpdated(GlobalSettings),
     RecentsUpdated(Vec<RecentWorkspace>),
     TrustUpdated(Vec<TrustEntry>),
@@ -264,6 +270,7 @@ struct AppState {
     settings: GlobalSettings,
     recents: Vec<RecentWorkspace>,
     trust_entries: Vec<TrustEntry>,
+    activity_days: Vec<DailyActivity>,
     recovery_notices: Vec<StorageRecoveryNotice>,
     builtin_courses: Vec<CourseSummary>,
     active_course: Option<ActiveCourseState>,
@@ -288,6 +295,7 @@ pub struct App {
     data_dir: PathBuf,
     settings_store: JsonStore<GlobalSettings>,
     recents_store: Arc<JsonStore<Vec<RecentWorkspace>>>,
+    activity_store: Arc<JsonStore<Vec<DailyActivity>>>,
     state: Arc<Mutex<AppState>>,
     verification: Arc<verification::VerificationController>,
     subscribers: Arc<Subscribers>,
@@ -365,6 +373,11 @@ impl App {
             StoreKind::Recents,
         ));
         let trust_store = JsonStore::new(&data_dir, "trust.json", StoreKind::Trust);
+        let activity_store = Arc::new(JsonStore::new(
+            &data_dir,
+            "activity.json",
+            StoreKind::Activity,
+        ));
 
         let mut settings_loaded = settings_store.load_or_recover(is_valid_settings)?;
         if settings_loaded.value.tutor.migrate_legacy_defaults() {
@@ -382,6 +395,8 @@ impl App {
                 .iter()
                 .all(|item| !item.normalized_source.trim().is_empty())
         })?;
+        let activity_loaded = activity_store
+            .load_or_recover(|days: &Vec<DailyActivity>| activity::is_valid_days(days))?;
 
         let builtin_courses = course::list_builtin_courses(settings_loaded.value.locale)?;
         let subscribers = Arc::new(Subscribers::default());
@@ -453,6 +468,7 @@ impl App {
             settings_loaded.recovery,
             recents_loaded.recovery,
             trust_loaded.recovery,
+            activity_loaded.recovery,
             runtime_recovery,
         ]
         .into_iter()
@@ -496,6 +512,7 @@ impl App {
             settings: settings_loaded.value,
             recents: recents_loaded.value,
             trust_entries: trust_loaded.value,
+            activity_days: activity_loaded.value,
             recovery_notices,
             builtin_courses,
             active_course: None,
@@ -528,6 +545,7 @@ impl App {
             data_dir,
             settings_store,
             recents_store,
+            activity_store,
             state,
             verification,
             subscribers,
@@ -548,6 +566,7 @@ impl App {
                     trust_entries: state.trust_entries.clone(),
                     recovery_notices: state.recovery_notices.clone(),
                     builtin_courses: state.builtin_courses.clone(),
+                    activity: activity::summarize(&state.activity_days, Local::now().date_naive()),
                 }))
             }
             AppCommand::GetSettings => {
@@ -724,6 +743,7 @@ impl App {
             AppCommand::ExportLearningRecord(request) => {
                 self.export_learning_record(request.workspace_id)
             }
+            AppCommand::ClearLearningActivity => self.clear_learning_activity(),
             AppCommand::ReadTerminals(request) => {
                 let mut state = self.lock_state();
                 state.workspace(request.workspace_id)?;
@@ -786,6 +806,18 @@ impl App {
             AppCommand::RecordLocalMetric(request) => self.record_local_metric(request),
             AppCommand::Shutdown => self.shutdown().map(AppResponse::Shutdown),
         }
+    }
+
+    fn clear_learning_activity(&self) -> Result<AppResponse, DomainError> {
+        let summary = {
+            let mut state = self.lock_state();
+            let cleared = Vec::new();
+            self.activity_store.save_atomic(&cleared)?;
+            state.activity_days = cleared;
+            activity::summarize(&state.activity_days, Local::now().date_naive())
+        };
+        self.emit(AppEvent::ActivityUpdated(summary.clone()));
+        Ok(AppResponse::ActivityUpdated(summary))
     }
 
     fn open_terminal(&self, workspace_id: u64) -> Result<AppResponse, DomainError> {

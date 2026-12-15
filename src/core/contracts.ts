@@ -303,10 +303,28 @@ export type StoreKind =
   | "runtimePreferences"
   | "recents"
   | "trust"
+  | "activity"
   | "workspace"
   | "progress"
   | "metrics"
   | "tutorHistory";
+
+export interface DailyActivity {
+  date: string;
+  completedCount: number;
+}
+
+export interface LearningActivitySummary {
+  days: DailyActivity[];
+  currentStreakDays: number;
+  totalCompleted: number;
+}
+
+export const EMPTY_LEARNING_ACTIVITY: LearningActivitySummary = {
+  days: [],
+  currentStreakDays: 0,
+  totalCompleted: 0,
+};
 
 export type StoreDetailKey = StoreKind | "dataDir";
 
@@ -530,6 +548,7 @@ export interface AppBootstrap {
   trustEntries: TrustEntry[];
   recoveryNotices: StorageRecoveryNotice[];
   builtinCourses: CourseSummary[];
+  activity: LearningActivitySummary;
 }
 
 export interface WorkspaceSummary {
@@ -1042,6 +1061,7 @@ export type AppCommand =
   | { type: "getProgress"; payload: WorkspaceTerminalRequest }
   | { type: "resetProgress"; payload: WorkspaceTerminalRequest }
   | { type: "exportLearningRecord"; payload: WorkspaceTerminalRequest }
+  | { type: "clearLearningActivity" }
   | { type: "setSelfCheck"; payload: ExerciseTarget & { checkId: string; checked: boolean } }
   | { type: "completeExercise"; payload: ExerciseTarget }
   | { type: "getPreflight" }
@@ -1099,6 +1119,7 @@ export type AppResponse =
   | { type: "verificationStarted"; payload: { progress: LearningProgress; saved: WorkspaceFile[] } }
   | { type: "progress"; payload: LearningProgress }
   | { type: "learningRecord"; payload: Record<string, unknown> }
+  | { type: "activityUpdated"; payload: LearningActivitySummary }
   | { type: "preflight"; payload: PreflightReport }
   | { type: "tutorHandshake"; payload: TutorHandshakeResult }
   | { type: "tutorContext"; payload: ContextSnapshot }
@@ -1108,6 +1129,7 @@ export type AppResponse =
 
 export type AppEvent =
   | { type: "progressUpdated"; payload: LearningProgress }
+  | { type: "activityUpdated"; payload: LearningActivitySummary }
   | { type: "settingsUpdated"; payload: GlobalSettings }
   | { type: "recentsUpdated"; payload: RecentWorkspace[] }
   | { type: "trustUpdated"; payload: TrustEntry[] }

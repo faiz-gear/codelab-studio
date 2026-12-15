@@ -1,3 +1,4 @@
+mod activity;
 mod app;
 mod course;
 mod error;
@@ -36,10 +37,11 @@ pub use lsp::{
     LanguageStatusChanged, LanguageTextEdit,
 };
 pub use model::{
-    AccentPreset, AppBootstrap, CourseLanguage, DEFAULT_CODE_FONT_SIZE, GLOBAL_DATA_SCHEMA_VERSION,
-    GlobalSettings, Locale, MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace,
-    RecordRecentWorkspaceInput, ShutdownReport, StorageRecoveryNotice, StoreKind, ThemeMode,
-    TrustEntry, TrustSource, TrustSourceKind, TrustState, UpdateSettingsPatch,
+    AccentPreset, AppBootstrap, CourseLanguage, DEFAULT_CODE_FONT_SIZE, DailyActivity,
+    GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings, LearningActivitySummary, Locale,
+    MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace, RecordRecentWorkspaceInput,
+    ShutdownReport, StorageRecoveryNotice, StoreKind, ThemeMode, TrustEntry, TrustSource,
+    TrustSourceKind, TrustState, UpdateSettingsPatch,
 };
 pub use runtime::{
     HostProbeResult, HostTool, HostToolchainProbe, HttpRuntimeDownloader, InstallProgress,

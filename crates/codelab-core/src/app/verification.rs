@@ -176,11 +176,13 @@ impl App {
         let shared = Arc::clone(&self.state);
         let subscribers = Arc::clone(&self.subscribers);
         let recents_store = Arc::clone(&self.recents_store);
+        let activity_store = Arc::clone(&self.activity_store);
         let report = self.runtime.snapshot();
         let handle = run::VerificationRun::new(plan, report, Arc::clone(&cancelled)).spawn(
             shared,
             subscribers,
             recents_store,
+            activity_store,
         );
         let previous = verification.replace(VerificationTask {
             cancelled,
@@ -202,14 +204,23 @@ impl App {
             &request.check_id,
             request.checked,
         )?;
+        let mut activity_summary = None;
         if completed_now {
             record_chapter_done(
                 &mut state,
                 MetricCompletionTrigger::SelfCheck,
                 total_exercises,
             );
+            activity_summary = Some(record_activity_completion(
+                &mut state,
+                &self.activity_store,
+            )?);
         }
-        self.publish_progress(&mut state)
+        let response = self.publish_progress(&mut state)?;
+        if let Some(summary) = activity_summary {
+            emit_to_subscribers(&self.subscribers, AppEvent::ActivityUpdated(summary));
+        }
+        Ok(response)
     }
     pub(super) fn complete_exercise(
         &self,
@@ -223,10 +234,19 @@ impl App {
             .as_mut()
             .unwrap()
             .complete_exercise(&chapter)?;
+        let mut activity_summary = None;
         if completed_now {
             record_chapter_done(&mut state, MetricCompletionTrigger::Manual, total_exercises);
+            activity_summary = Some(record_activity_completion(
+                &mut state,
+                &self.activity_store,
+            )?);
         }
-        self.publish_progress(&mut state)
+        let response = self.publish_progress(&mut state)?;
+        if let Some(summary) = activity_summary {
+            emit_to_subscribers(&self.subscribers, AppEvent::ActivityUpdated(summary));
+        }
+        Ok(response)
     }
     pub(super) fn reset_progress(&self, id: u64) -> Result<AppResponse, DomainError> {
         let mut verification = self.verification.lock();
@@ -306,4 +326,15 @@ fn record_chapter_done(
         completed_exercises,
         total_exercises,
     });
+}
+
+fn record_activity_completion(
+    state: &mut AppState,
+    store: &JsonStore<Vec<DailyActivity>>,
+) -> Result<LearningActivitySummary, DomainError> {
+    let today = Local::now().date_naive();
+    let next_days = activity::increment_day(&state.activity_days, today);
+    store.save_atomic(&next_days)?;
+    state.activity_days = next_days;
+    Ok(activity::summarize(&state.activity_days, today))
 }

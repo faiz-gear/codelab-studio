@@ -217,10 +217,26 @@ pub enum StoreKind {
     RuntimePreferences,
     Recents,
     Trust,
+    Activity,
     Workspace,
     Progress,
     Metrics,
     TutorHistory,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyActivity {
+    pub date: String,
+    pub completed_count: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LearningActivitySummary {
+    pub days: Vec<DailyActivity>,
+    pub current_streak_days: u32,
+    pub total_completed: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,4 +262,5 @@ pub struct AppBootstrap {
     pub trust_entries: Vec<TrustEntry>,
     pub recovery_notices: Vec<StorageRecoveryNotice>,
     pub builtin_courses: Vec<CourseSummary>,
+    pub activity: LearningActivitySummary,
 }

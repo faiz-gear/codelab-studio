@@ -3132,3 +3132,181 @@ fi
         assert_eq!(after["completedExercises"], index as u64);
     }
 }
+
+#[test]
+fn learning_activity_records_first_completion_across_all_paths_and_workspaces_without_double_counting()
+ {
+    use chrono::Local;
+    use codelab_core::{AppEvent, AppResponse, DailyActivity, LearningActivitySummary};
+
+    let today = Local::now().date_naive().format("%Y-%m-%d").to_string();
+    let (temp, app, id1) = fixture(
+        json!([
+            {
+                "chapterId": "ex-1",
+                "checks": [
+                    {"id": "cmd1", "title": "echo ok", "type": "command_test", "command": "echo ok", "expectExitCode": 0}
+                ]
+            },
+            {
+                "chapterId": "ex-2",
+                "checks": [
+                    {"id": "cmd2", "title": "echo ok", "type": "command_test", "command": "echo ok", "expectExitCode": 0},
+                    {"id": "sc2", "title": "verify understanding", "type": "self_check", "required": true}
+                ]
+            },
+            {
+                "chapterId": "ex-3",
+                "checks": [
+                    {"id": "sc3", "title": "manual self check", "type": "self_check", "required": true}
+                ]
+            }
+        ]),
+        "# Course\n\n## Exercise 1\n\n### ③ Check\n\n## Exercise 2\n\n### ③ Check\n\n## Exercise 3\n\n### ③ Check\n",
+    );
+
+    let events = app.subscribe();
+    let drain_activity_events = || -> Vec<LearningActivitySummary> {
+        let mut out = Vec::new();
+        while let Ok(ev) = events.try_recv() {
+            if let AppEvent::ActivityUpdated(summary) = ev {
+                out.push(summary);
+            }
+        }
+        out
+    };
+
+    // Path 1: Automated verification (finish_checks) -> count becomes 1
+    send(
+        &app,
+        "runChecks",
+        json!({"workspaceId": id1, "chapterId": "ex-1"}),
+    );
+    let progress = wait(&app, id1);
+    assert_eq!(progress["chapters"]["ex-1"]["completionState"], "completed");
+    let evs = drain_activity_events();
+    assert_eq!(evs.len(), 1);
+    assert_eq!(
+        evs[0],
+        LearningActivitySummary {
+            days: vec![DailyActivity {
+                date: today.clone(),
+                completed_count: 1,
+            }],
+            current_streak_days: 1,
+            total_completed: 1,
+        }
+    );
+
+    // Re-running automated verification on already completed ex-1 -> sticky, NO increment
+    send(
+        &app,
+        "runChecks",
+        json!({"workspaceId": id1, "chapterId": "ex-1"}),
+    );
+    let _ = wait(&app, id1);
+    assert!(drain_activity_events().is_empty());
+
+    // Path 2: Automated check passes on ex-2, but required self-check is unchecked -> NO increment yet
+    send(
+        &app,
+        "runChecks",
+        json!({"workspaceId": id1, "chapterId": "ex-2"}),
+    );
+    let progress = wait(&app, id1);
+    assert_eq!(
+        progress["chapters"]["ex-2"]["completionState"],
+        "in_progress"
+    );
+    assert!(drain_activity_events().is_empty());
+
+    // Checking required self-check completes ex-2 -> count becomes 2
+    send(
+        &app,
+        "setSelfCheck",
+        json!({"workspaceId": id1, "chapterId": "ex-2", "checkId": "sc2", "checked": true}),
+    );
+    let evs = drain_activity_events();
+    assert_eq!(evs.len(), 1);
+    assert_eq!(evs[0].total_completed, 2);
+    assert_eq!(evs[0].days[0].completed_count, 2);
+
+    // Unchecking and re-checking self-check on completed ex-2 -> sticky, NO increment
+    send(
+        &app,
+        "setSelfCheck",
+        json!({"workspaceId": id1, "chapterId": "ex-2", "checkId": "sc2", "checked": false}),
+    );
+    send(
+        &app,
+        "setSelfCheck",
+        json!({"workspaceId": id1, "chapterId": "ex-2", "checkId": "sc2", "checked": true}),
+    );
+    assert!(drain_activity_events().is_empty());
+
+    // Path 3: Manual completion on pure self-check exercise ex-3 -> count becomes 3
+    send(
+        &app,
+        "setSelfCheck",
+        json!({"workspaceId": id1, "chapterId": "ex-3", "checkId": "sc3", "checked": true}),
+    );
+    assert!(drain_activity_events().is_empty());
+    send(
+        &app,
+        "completeExercise",
+        json!({"workspaceId": id1, "chapterId": "ex-3"}),
+    );
+    let evs = drain_activity_events();
+    assert_eq!(evs.len(), 1);
+    assert_eq!(evs[0].total_completed, 3);
+    assert_eq!(evs[0].days[0].completed_count, 3);
+
+    // Calling completeExercise again on completed ex-3 -> NO increment
+    send(
+        &app,
+        "completeExercise",
+        json!({"workspaceId": id1, "chapterId": "ex-3"}),
+    );
+    assert!(drain_activity_events().is_empty());
+
+    // Multi-workspace aggregation: bind a second workspace and complete ex-1 there -> count becomes 4
+    let work2 = temp.path().join("work2");
+    fs::create_dir(&work2).unwrap();
+    let id2 = send(&app, "bindWorkspace", json!({"path": work2}))["payload"]["id"]
+        .as_u64()
+        .unwrap();
+    send(
+        &app,
+        "runChecks",
+        json!({"workspaceId": id2, "chapterId": "ex-1"}),
+    );
+    let _ = wait(&app, id2);
+    let evs = drain_activity_events();
+    assert_eq!(evs.len(), 1);
+    assert_eq!(evs[0].total_completed, 4);
+    assert_eq!(evs[0].days[0].completed_count, 4);
+
+    // Persists across App restart
+    drop(events);
+    drop(app);
+    let restarted = App::open(AppConfig {
+        data_dir: temp.path().join("data"),
+    })
+    .expect("reopen app");
+    let AppResponse::Bootstrap(bootstrap) =
+        restarted.execute(AppCommand::Bootstrap).expect("bootstrap")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert_eq!(
+        bootstrap.activity,
+        LearningActivitySummary {
+            days: vec![DailyActivity {
+                date: today,
+                completed_count: 4,
+            }],
+            current_streak_days: 1,
+            total_completed: 4,
+        }
+    );
+}
