@@ -979,6 +979,12 @@ impl App {
             if let Some(accent) = patch.accent {
                 next.accent = accent;
             }
+            if let Some(home_theme) = patch.home_theme {
+                next.home_theme = home_theme;
+            }
+            if let Some(workbench_theme) = patch.workbench_theme {
+                next.workbench_theme = workbench_theme;
+            }
             if let Some(size) = patch.code_font_size {
                 next.code_font_size = size;
             }

@@ -18,9 +18,25 @@
     if (!raw) return;
     var parsed = JSON.parse(raw);
     var root = document.documentElement;
+    var homeTheme =
+      parsed && VALID_THEMES[parsed.homeTheme]
+        ? parsed.homeTheme
+        : parsed && VALID_THEMES[parsed.theme]
+          ? parsed.theme
+          : "light";
+    var workbenchTheme =
+      parsed && VALID_THEMES[parsed.workbenchTheme]
+        ? parsed.workbenchTheme
+        : "dark";
+
     if (parsed && VALID_THEMES[parsed.theme]) {
       root.dataset.theme = parsed.theme;
     }
+    root.dataset.homeTheme = homeTheme;
+    root.dataset.workbenchTheme = workbenchTheme;
+    root.dataset.surface = "camp";
+    root.dataset.surfaceTheme = homeTheme;
+
     if (parsed && VALID_ACCENTS[parsed.accent]) {
       root.dataset.accent = parsed.accent;
     }

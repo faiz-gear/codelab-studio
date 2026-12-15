@@ -17,6 +17,10 @@ beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.removeAttribute("data-accent");
+  document.documentElement.removeAttribute("data-home-theme");
+  document.documentElement.removeAttribute("data-workbench-theme");
+  document.documentElement.removeAttribute("data-surface");
+  document.documentElement.removeAttribute("data-surface-theme");
   document.documentElement.lang = "";
 });
 
@@ -405,5 +409,91 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
       expect(zh, `zh-CN ${code} should contain CJK characters`).toMatch(/[\u4e00-\u9fff]/);
       expect(en, `en-US ${code} should not contain CJK characters`).not.toMatch(/[\u4e00-\u9fff]/);
     }
+  });
+
+  it("controls independent Home and Workshop themes alongside locale, code font size, and preferred IDE in EditorSettingsPanel with zero native selects", async () => {
+    const client = new FakeCoreClient({
+      settings: { ...DEFAULT_SETTINGS, locale: "zh-CN" },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "设置" }));
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
+
+    expect(dialog.querySelectorAll("select")).toHaveLength(0);
+
+    const homeGroup = within(dialog).getByRole("radiogroup", { name: "切换首页外观" });
+    const workshopGroup = within(dialog).getByRole("radiogroup", { name: "切换工坊外观" });
+
+    // Defaults: Home = Light, Workshop = Dark
+    expect(within(homeGroup).getByRole("radio", { name: "浅色" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(within(workshopGroup).getByRole("radio", { name: "深色" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+
+    // Toggle Home -> Dark (must not clobber Workshop)
+    await user.click(within(homeGroup).getByRole("radio", { name: "深色" }));
+    await waitFor(() => {
+      expect(document.documentElement.dataset.homeTheme).toBe("dark");
+      expect(document.documentElement.dataset.workbenchTheme).toBe("dark");
+      expect(document.documentElement.dataset.surface).toBe("camp");
+      expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+    });
+
+    // Toggle Workshop -> Light (must not clobber Home)
+    await user.click(within(workshopGroup).getByRole("radio", { name: "浅色" }));
+    await waitFor(() => {
+      expect(document.documentElement.dataset.homeTheme).toBe("dark");
+      expect(document.documentElement.dataset.workbenchTheme).toBe("light");
+      expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+    });
+
+    // Live bilingual switch + code font size + preferred IDE
+    await user.click(within(dialog).getByRole("button", { name: "大字 15" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "默认外部 IDE" }));
+    await user.click(within(dialog).getByRole("option", { name: "Cursor" }));
+    await user.click(within(dialog).getByRole("button", { name: "English" }));
+
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("en-US");
+      expect(document.documentElement.style.getPropertyValue("--code-size")).toBe("15px");
+    });
+
+    const enHomeGroup = within(dialog).getByRole("radiogroup", { name: "Switch Home theme" });
+    const enWorkshopGroup = within(dialog).getByRole("radiogroup", {
+      name: "Switch Workshop theme",
+    });
+    expect(within(enHomeGroup).getByRole("radio", { name: "Dark" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(within(enWorkshopGroup).getByRole("radio", { name: "Light" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(client.commandLog).toContainEqual({
+      type: "updateSettings",
+      payload: { homeTheme: "dark" },
+    });
+    expect(client.commandLog).toContainEqual({
+      type: "updateSettings",
+      payload: { workbenchTheme: "light" },
+    });
+
+    // Close Settings and open a course -> active surface switches to workshop with "light"
+    await user.keyboard("{Escape}");
+    await user.click(
+      await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" })
+    );
+    await waitFor(() => {
+      expect(document.documentElement.dataset.surface).toBe("workshop");
+      expect(document.documentElement.dataset.surfaceTheme).toBe("light");
+    });
   });
 });
