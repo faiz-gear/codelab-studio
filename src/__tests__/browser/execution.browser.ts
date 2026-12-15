@@ -5,7 +5,7 @@ test("xterm renders streamed output and sends ordered input through CoreClient",
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "Next Chapter" }).click();
   const commandHeader = page.locator(".cmd-head").first();
@@ -47,7 +47,7 @@ test("Maximize terminal expands terminal viewport height and visible xterm rows,
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
 
@@ -105,7 +105,7 @@ test("supports resizable workbench splitters (terminal, file tree, manual, and d
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
 
@@ -235,7 +235,7 @@ test("docked AI Tutor keeps manual splitter aria-valuenow within bounds and Arro
   ]) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/src/__tests__/browser/workspace.html");
-    await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
     await page.getByRole("button", { name: "Choose Workspace" }).click();
 
     await page.getByRole("button", { name: "AI Tutor" }).click();
@@ -283,7 +283,7 @@ test("docked AI Tutor keeps manual splitter aria-valuenow within bounds and Arro
   // aria-valuenow <= aria-valuemax and lets ArrowLeft shrink .pane-left on the first keypress.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "AI Tutor" }).click();
   await expect(page.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");

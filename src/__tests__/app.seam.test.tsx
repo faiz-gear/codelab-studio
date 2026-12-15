@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("CodeLab Studio frontend seam (CoreClient)", () => {
-  it("renders Welcome Home hero, language filter, 2x2 course grid, and recent Workspaces from CoreClient", async () => {
+  it("renders Camp Home overview, custom language filter, course list, and recent Workspaces from CoreClient", async () => {
     const client = new FakeCoreClient({
       recents: [
         {
@@ -40,9 +40,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     render(<App client={client} />);
 
     // Cold-start applies authoritative settings from CoreClient
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
-      "开始今天的本地实战。"
-    );
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("学习概览");
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(document.documentElement.dataset.accent).toBe("neutral");
     expect(document.documentElement.lang).toBe("zh-CN");
@@ -50,24 +48,26 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       document.documentElement.style.getPropertyValue("--code-size")
     ).toBe("13.5px");
 
-    // 2x2 Course grid shows all 4 built-in languages initially
+    // Course list shows all 4 built-in languages initially
     const courseGrid = screen.getByTestId("course-grid");
     expect(within(courseGrid).getAllByRole("button")).toHaveLength(4);
 
-    // Language filter narrows the grid
-    const filterGroup = screen.getByRole("group", { name: "按语言筛选" });
-    await user.click(within(filterGroup).getByRole("button", { name: "Go" }));
+    // Custom Arc Select language filter narrows the course list
+    const filterCombo = screen.getByRole("combobox", { name: "筛选课程" });
+    await user.click(filterCombo);
+    await user.click(screen.getByRole("option", { name: "Go" }));
     expect(within(courseGrid).getAllByRole("button")).toHaveLength(1);
     expect(
       within(courseGrid).getByText("Go 与 GoFrame 开发实践")
     ).toBeInTheDocument();
 
-    // Recent Workspace list shows persisted Workspace from CoreClient
+    // Workspaces view shows persisted Workspace from CoreClient
+    await user.click(screen.getByRole("button", { name: "工作区" }));
     const recentList = screen.getByTestId("recent-workspace-list");
     expect(
       within(recentList).getByText("/Users/learner/codelab/go-practice")
     ).toBeInTheDocument();
-    expect(within(recentList).getByText("4/10")).toBeInTheDocument();
+    expect(within(recentList).getByText("4 / 10 题")).toBeInTheDocument();
   });
 
   it("switches theme, 8 accents, code font size, language, copies theme config, and persists via CoreClient", async () => {
@@ -78,11 +78,12 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     await screen.findByRole("heading", { level: 1 });
 
-    // Open Appearance Drawer
-    const trigger = screen.getByRole("button", { name: "外观" });
+    // Open Settings -> Editor & Desktop
+    const trigger = screen.getByRole("button", { name: "设置" });
     await user.click(trigger);
 
-    const dialog = screen.getByRole("dialog", { name: "外观定制" });
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
 
     // Verify all 8 Arc accent swatches exist and pick Rose
     const accentGroup = within(dialog).getByRole("group", {
@@ -93,7 +94,6 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       within(accentGroup).getByRole("button", { name: "玫红" })
     );
     expect(document.documentElement.dataset.accent).toBe("rose");
-    expect(within(dialog).getByText("玫红")).toBeInTheDocument();
 
     // Switch to Dark theme
     await user.click(within(dialog).getByRole("button", { name: "深色" }));
@@ -109,7 +109,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     await user.click(within(dialog).getByRole("button", { name: "English" }));
     expect(document.documentElement.lang).toBe("en-US");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
 
     // Copy theme config in English
@@ -124,12 +124,12 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       await screen.findByText("Copied theme config (Dark · Rose)")
     ).toBeInTheDocument();
 
-    // Escape closes drawer and restores focus to Appearance button
+    // Escape closes Settings dialog and restores focus to Settings button
     await user.keyboard("{Escape}");
     expect(
-      screen.queryByRole("dialog", { name: "Appearance customization" })
+      screen.queryByRole("dialog", { name: "Settings" })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
 
     // Simulate app restart with same CoreClient persistence (no zh-CN flash on initial render)
     unmount();
@@ -137,10 +137,10 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     // Synchronously hydrated from appearance cache before async bootstrap settles
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.dataset.accent).toBe("rose");
@@ -182,8 +182,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       details: { store: "settings" },
     });
 
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const dialog = screen.getByRole("dialog", { name: "外观定制" });
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
     await user.click(within(dialog).getByRole("button", { name: "深色" }));
 
     expect(
@@ -217,6 +218,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     // Reactive CoreClient event stream updates recent Workspaces live
     await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Workspaces" }));
     act(() => {
       client.emitEvent({
         type: "recentsUpdated",
@@ -238,7 +240,7 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(
       await within(recentList).findByText("/Users/learner/codelab/python-clean")
     ).toBeInTheDocument();
-    expect(within(recentList).getByText("3/6")).toBeInTheDocument();
+    expect(within(recentList).getByText("3 / 6")).toBeInTheDocument();
   });
 
   it("hydrates persisted en-US locale synchronously from cache without zh-CN first-frame flash", async () => {
@@ -263,14 +265,14 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     render(<App client={client} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
   });
 
-  it("lights up all 4 language builtin Course Packs in Welcome Home 2x2 grid, language filter, and TopBar dropdown", async () => {
+  it("lights up all 4 language builtin Course Packs in Camp Home list, custom language filter, and TopBar dropdown", async () => {
     const client = new FakeCoreClient();
     const user = userEvent.setup();
     render(<App client={client} />);
@@ -283,8 +285,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       ["Java", "Java 21 并发限流器实战", "java-rate-limiter"],
     ] as const) {
       const courseGrid = screen.getByTestId("course-grid");
-      const filterGroup = screen.getByRole("group", { name: "按语言筛选" });
-      await user.click(within(filterGroup).getByRole("button", { name: lang }));
+      const filterCombo = screen.getByRole("combobox", { name: "筛选课程" });
+      await user.click(filterCombo);
+      await user.click(screen.getByRole("option", { name: lang }));
       expect(within(courseGrid).getAllByRole("button")).toHaveLength(1);
       await user.click(
         within(courseGrid).getByRole("button", { name: new RegExp(expectedTitle) })
@@ -318,9 +321,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     await screen.findByRole("heading", { level: 1 });
 
-    // Open Import modal from Welcome Home CTA
+    // Open Import modal from Camp Home header CTA
     const importTrigger = screen.getByRole("button", {
-      name: "Import Local Markdown / Course Pack",
+      name: "Import Course",
     });
     importTrigger.focus();
     await user.click(importTrigger);
@@ -385,8 +388,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     ).not.toBeInTheDocument();
     expect(importTrigger).toHaveFocus();
 
-    // Open AppearanceDrawer and verify Tab wraps inside drawer
-    const appearanceTrigger = screen.getByRole("button", { name: "Appearance" });
+    // Enter Workbench and verify Tab wraps inside AppearanceDrawer
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    const appearanceTrigger = await screen.findByRole("button", { name: "Appearance" });
     await user.click(appearanceTrigger);
     const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
     const drawerClose = within(drawer).getByRole("button", {
@@ -455,14 +459,14 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     // First frame renders en-US without zh-CN flash and keeps camp surface theme synced
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Start today's local practice."
+      "Overview"
     );
     expect(document.documentElement.dataset.surface).toBe("camp");
     expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
 
     // Opening a course switches active surface to workshop with workbenchTheme ("light")
     await user.click(
-      await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" })
+      await screen.findByRole("button", { name: "Start" })
     );
     expect(
       await screen.findByRole("region", { name: "Read-only manual workbench" })

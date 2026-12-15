@@ -606,6 +606,103 @@ export interface Messages {
     hoursAgo: string;
     daysAgo: string;
   };
+  camp: {
+    ariaLabel: string;
+    navLabel: string;
+    brandBackToOverview: string;
+    quickFindButton: string;
+    collapseSidebar: string;
+    expandSidebar: string;
+    importCourse: string;
+    switchHomeThemeToDark: string;
+    switchHomeThemeToLight: string;
+    views: {
+      overview: string;
+      catalog: string;
+      workspaces: string;
+    };
+    sidebar: {
+      recentHeading: string;
+      recentEmpty: string;
+      newCourse: string;
+      shortcuts: string;
+    };
+    hero: {
+      ariaLabel: string;
+      progressAriaLabel: string;
+      segmentLabel: string;
+      nextExerciseHint: string;
+      allCompletedHint: string;
+      readyToStartHint: string;
+      ctaContinue: string;
+      ctaStart: string;
+      ctaReview: string;
+      chaptersTrigger: string;
+    };
+    courses: {
+      myCoursesHeading: string;
+      catalogHeading: string;
+      filterLabel: string;
+      statusFilterLabel: string;
+      languageFilterLabel: string;
+      filterAll: string;
+      filterActive: string;
+      filterNew: string;
+      filterAllLanguages: string;
+      builtinBadge: string;
+      emptyFiltered: string;
+    };
+    activity: {
+      heading: string;
+      streakLabel: string;
+      streakUnit: string;
+      totalLabel: string;
+      totalUnit: string;
+      emptyTitle: string;
+      emptyHint: string;
+      heatmapAriaLabel: string;
+      dayTooltip: string;
+      monthLabel: string;
+      hoverHint: string;
+      legendLow: string;
+      legendHigh: string;
+    };
+    workspaces: {
+      heading: string;
+      emptyTitle: string;
+      emptyHint: string;
+      progressCount: string;
+    };
+  };
+  commandPalette: {
+    title: string;
+    chaptersTitle: string;
+    close: string;
+    placeholderHome: string;
+    placeholderWorkbench: string;
+    placeholderChapters: string;
+    emptyResults: string;
+    groups: {
+      chapters: string;
+      files: string;
+      courses: string;
+      recents: string;
+      switchCourse: string;
+    };
+    currentChapterTag: string;
+    guideChapterTag: string;
+    exerciseChapterTag: string;
+    resultsAriaLabel: string;
+  };
+  shortcutsModal: {
+    title: string;
+    close: string;
+    quickFind: string;
+    focusMode: string;
+    saveFile: string;
+    runChecks: string;
+    closeOverlay: string;
+  };
 }
 
 export const zhCN: Messages = {
@@ -1461,5 +1558,102 @@ export const zhCN: Messages = {
     minutesAgo: "{n} 分钟前",
     hoursAgo: "{n} 小时前",
     daysAgo: "{n} 天前",
+  },
+  camp: {
+    ariaLabel: "学习营地首页",
+    navLabel: "首页导航",
+    brandBackToOverview: "返回学习概览",
+    quickFindButton: "快速查找",
+    collapseSidebar: "收起侧栏",
+    expandSidebar: "展开侧栏",
+    importCourse: "导入课程",
+    switchHomeThemeToDark: "切换首页为深色外观",
+    switchHomeThemeToLight: "切换首页为浅色外观",
+    views: {
+      overview: "学习概览",
+      catalog: "课程库",
+      workspaces: "工作区",
+    },
+    sidebar: {
+      recentHeading: "最近打开",
+      recentEmpty: "暂无最近打开的工作区",
+      newCourse: "新建课程",
+      shortcuts: "键盘快捷键",
+    },
+    hero: {
+      ariaLabel: "续学课程卡片",
+      progressAriaLabel: "课程练习进度",
+      segmentLabel: "练习 {index}",
+      nextExerciseHint: "已完成 {completed} / {total} 节 · 下一节：练习 {next}",
+      allCompletedHint: "全部 {total} 节练习已完成 · 可随时回顾",
+      readyToStartHint: "共 {total} 节实战练习 · 本地离线即开即练",
+      ctaContinue: "继续练习",
+      ctaStart: "开始练习",
+      ctaReview: "回顾练习",
+      chaptersTrigger: "练习目录",
+    },
+    courses: {
+      myCoursesHeading: "我的课程",
+      catalogHeading: "全部课程",
+      filterLabel: "筛选课程",
+      statusFilterLabel: "按学习状态筛选",
+      languageFilterLabel: "按编程语言筛选",
+      filterAll: "全部",
+      filterActive: "学习中",
+      filterNew: "未开始",
+      filterAllLanguages: "全部语言",
+      builtinBadge: "内置",
+      emptyFiltered: "当前筛选条件下暂无课程。",
+    },
+    activity: {
+      heading: "学习记录",
+      streakLabel: "连续学习",
+      streakUnit: "天",
+      totalLabel: "累计完成",
+      totalUnit: "题",
+      emptyTitle: "暂无完成记录",
+      emptyHint: "完成任意一节练习验收后，这里会记录你的每日学习热力图。",
+      heatmapAriaLabel: "最近 18 周学习记录热力图",
+      dayTooltip: "{month}月{day}日 · 完成 {count} 题",
+      monthLabel: "{month}月",
+      hoverHint: "悬停或聚焦方格查看单日记录",
+      legendLow: "少",
+      legendHigh: "多",
+    },
+    workspaces: {
+      heading: "本地工作区",
+      emptyTitle: "暂无本地工作区记录",
+      emptyHint: "打开课程并绑定本地目录后，所有历史工作区都会在这里完整列出。",
+      progressCount: "{completed} / {total} 题",
+    },
+  },
+  commandPalette: {
+    title: "快速查找",
+    chaptersTitle: "练习目录",
+    close: "关闭快速查找",
+    placeholderHome: "搜索课程或本地工作区…",
+    placeholderWorkbench: "搜索当前课程章节、工作区文件或切换课程…",
+    placeholderChapters: "筛选当前课程章节…",
+    emptyResults: "没有找到匹配项。",
+    groups: {
+      chapters: "当前课程章节",
+      files: "工作区文件",
+      courses: "课程",
+      recents: "最近工作区",
+      switchCourse: "切换课程",
+    },
+    currentChapterTag: "当前",
+    guideChapterTag: "导读",
+    exerciseChapterTag: "练习",
+    resultsAriaLabel: "查找结果",
+  },
+  shortcutsModal: {
+    title: "键盘快捷键",
+    close: "关闭快捷键说明",
+    quickFind: "全局快速查找",
+    focusMode: "切换专注模式",
+    saveFile: "保存当前文件",
+    runChecks: "运行当前练习验收",
+    closeOverlay: "关闭弹窗或浮层",
   },
 };

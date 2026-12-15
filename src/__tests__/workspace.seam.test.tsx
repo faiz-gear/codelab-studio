@@ -19,7 +19,7 @@ async function openWorkspace() {
   client.writeDiskFile(firstRoot, "other.go", "package other\n");
   const user = userEvent.setup();
   render(<App client={client} />);
-  await user.click(await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" }));
+  await user.click(await screen.findByRole("button", { name: "Start" }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
   const files = await screen.findByRole("button", { name: "Files" });
   expect(files).toHaveAttribute("aria-expanded", "false");
@@ -90,7 +90,7 @@ it("keeps a local Course in preview until confirmation and locks it again on rev
   client.writeDiskFile(firstRoot, "hello.go", "package hello");
   const user = userEvent.setup();
   render(<App client={client} />);
-  await user.click(await screen.findByRole("button", { name: "Import Local Markdown / Course Pack" }));
+  await user.click(await screen.findByRole("button", { name: "Import Course" }));
   await user.type(screen.getByLabelText("Local Markdown file path"), source);
   await user.click(screen.getByRole("button", { name: "Open Markdown Manual" }));
 
@@ -122,6 +122,7 @@ it("discards the draft only after a Workspace switch succeeds and reopens the or
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
   expect(await screen.findByText(secondRoot)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/first/ }));
   await user.click(await screen.findByRole("button", { name: "Files" }));
   await user.click(await screen.findByRole("button", { name: "main.go" }));
@@ -214,7 +215,7 @@ it("remembers each Workspace's lastChapterId independently across reopen", async
   const user = userEvent.setup();
   render(<App client={client} />);
 
-  await user.click(await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" }));
+  await user.click(await screen.findByRole("button", { name: "Start" }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
   expect(await screen.findByRole("heading", { name: "Exercise 0: Write Down the System Rules" })).toBeInTheDocument();
 
@@ -243,11 +244,13 @@ it("remembers each Workspace's lastChapterId independently across reopen", async
 
   // Return home and reopen first Workspace -> resumes at Exercise 1.
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/first/ }));
   expect(await screen.findByRole("heading", { name: "Exercise 1: Complete a Single Request Round-Trip" })).toBeInTheDocument();
 
   // Return home and reopen second Workspace -> resumes at guide chapter (workspace-setup).
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/second/ }));
   expect(await screen.findByText(/Choose an empty local directory/)).toBeInTheDocument();
 });
@@ -316,17 +319,20 @@ it("advances past completed lastChapterId and safely degrades deleted lastChapte
   render(<App client={client} />);
 
   // 1) lastChapterId is completed -> advances to next incomplete exercise (ex-1).
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/first/ }));
   expect(await screen.findByRole("heading", { name: "Exercise 1: Complete a Single Request Round-Trip" })).toBeInTheDocument();
 
   // 2) lastChapterId no longer exists -> safely degrades to first incomplete exercise (ex-0).
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/second/ }));
   expect(await screen.findByRole("heading", { name: "Exercise 0: Write Down the System Rules" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
   // 3) All exercises completed -> stays stably on valid lastChapterId (ex-1).
   await user.click(screen.getByRole("button", { name: "CodeLab Studio" }));
+  await user.click(await screen.findByRole("button", { name: "Workspaces" }));
   await user.click(await screen.findByRole("button", { name: /\/work\/third/ }));
   expect(await screen.findByRole("heading", { name: "Exercise 1: Complete a Single Request Round-Trip" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();

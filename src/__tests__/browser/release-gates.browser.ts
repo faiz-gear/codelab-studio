@@ -9,7 +9,7 @@ const BREAKPOINTS = [
 
 async function openWorkbenchExercise1(page: Page) {
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   // Navigate to Exercise 1 (contains a daemon Command Block with cwd + badge + actions)
   await page.getByRole("button", { name: "Next Chapter" }).click();

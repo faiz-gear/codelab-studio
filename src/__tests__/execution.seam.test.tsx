@@ -24,7 +24,7 @@ async function openWorkbench() {
   client.writeDiskFile("/work/sample", "main.go", "package main\n");
   const user = userEvent.setup();
   render(<App client={client} />);
-  await user.click(await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" }));
+  await user.click(await screen.findByRole("button", { name: "Start" }));
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
   await user.click(await screen.findByRole("button", { name: "Files" }));
   await user.click(await screen.findByRole("button", { name: "main.go" }));

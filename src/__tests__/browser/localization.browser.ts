@@ -15,39 +15,40 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
 
-  // 1. Welcome Home in en-US must contain zero CJK anywhere
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Start today's local practice.");
+  // 1. Camp Home in en-US must contain zero CJK anywhere
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
   const enWelcomeText = await page.locator("body").innerText();
   expect(enWelcomeText).not.toMatch(CJK_REGEX);
 
-  // 2. Open Appearance Drawer -> only allowed CJK in en-US is the "简体中文" locale autonym
-  await page.getByRole("button", { name: "Appearance" }).click();
-  const appearanceDialog = page.getByRole("dialog", { name: "Appearance customization" });
-  await expect(appearanceDialog).toBeVisible();
-  const enAppearanceWithoutAutonym = (await appearanceDialog.innerText()).replaceAll("简体中文", "");
-  expect(enAppearanceWithoutAutonym).not.toMatch(CJK_REGEX);
+  // 2. Open Settings -> Editor & Desktop -> only allowed CJK in en-US is the "简体中文" locale autonym
+  await page.getByRole("button", { name: "Settings" }).click();
+  const enSettingsOnHome = page.getByRole("dialog", { name: "Settings" });
+  await expect(enSettingsOnHome).toBeVisible();
+  await enSettingsOnHome.getByRole("tab", { name: "Editor & Desktop" }).click();
+  const enSettingsHomeWithoutAutonym = (await enSettingsOnHome.innerText()).replaceAll("简体中文", "");
+  expect(enSettingsHomeWithoutAutonym).not.toMatch(CJK_REGEX);
 
   // Copy theme config in en-US uses localized theme & accent labels
-  await appearanceDialog.getByRole("button", { name: "Copy theme config" }).click();
+  await enSettingsOnHome.getByRole("button", { name: "Copy theme config" }).click();
   await expect(page.getByText("Copied theme config (Light · Neutral)")).toBeVisible();
 
-  // 3. Switch to zh-CN via Appearance Drawer and inspect Welcome Home + Appearance copy
-  await appearanceDialog.getByRole("button", { name: "简体中文" }).click();
+  // 3. Switch to zh-CN via Settings -> Editor & Desktop and inspect Camp Home + Settings copy
+  await enSettingsOnHome.getByRole("button", { name: "简体中文" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("开始今天的本地实战。");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("学习概览");
 
-  const zhAppearanceDialog = page.getByRole("dialog", { name: "外观定制" });
-  const zhAppearanceText = await zhAppearanceDialog.innerText();
-  expect(zhAppearanceText).not.toMatch(BANNED_ZH_MIXED);
-  await zhAppearanceDialog.getByRole("button", { name: "复制主题配置" }).click();
+  const zhSettingsOnHome = page.getByRole("dialog", { name: "设置" });
+  const zhSettingsHomeText = await zhSettingsOnHome.innerText();
+  expect(zhSettingsHomeText).not.toMatch(BANNED_ZH_MIXED);
+  await zhSettingsOnHome.getByRole("button", { name: "复制主题配置" }).click();
   await expect(page.getByText("已复制主题配置（浅色 · 中性灰）")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  const zhWelcomeChrome = `${await page.locator("header").innerText()}\n${await page.locator("main").innerText()}`;
+  const zhWelcomeChrome = await page.locator("main").innerText();
   expect(zhWelcomeChrome).not.toMatch(BANNED_ZH_MIXED);
 
   // 4. Open built-in Go course & bind workspace in zh-CN, check TopBar, Settings tabs, and AI Tutor drawer
-  await page.getByRole("button", { name: "开始内置 Go / GoFrame 实战" }).click();
+  await page.getByRole("button", { name: "开始练习", exact: true }).click();
   await page.getByRole("button", { name: "选择工作区" }).click();
   await expect(page.getByRole("button", { name: "文件", exact: true })).toBeVisible();
 

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("check results preserve the editor, compare failures, and expose local progress actions", async ({page}) => {
   const errors: string[]=[]; page.on("pageerror",e=>errors.push(e.message));
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button",{name:"Start Built-in Go / GoFrame Lab"}).click();
+  await page.getByRole("button",{name:"Start",exact:true}).click();
   await page.getByRole("button",{name:"Choose Workspace"}).click();
   await page.getByRole("button",{name:"Next Chapter"}).click();
   await page.getByRole("button",{name:"Run checks"}).click();

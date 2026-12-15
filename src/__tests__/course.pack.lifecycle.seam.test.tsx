@@ -81,7 +81,7 @@ it("opens Git in preview, grants trust by URL, and refreshes in the same Workspa
   const user = userEvent.setup();
   render(<App client={client} />);
 
-  await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
+  await user.click(await screen.findByRole("button", { name: "Import Course" }));
   await user.click(screen.getByRole("button", { name: "Git repository" }));
   await user.type(screen.getByLabelText("Git repository URL"), repo);
   await user.click(screen.getByRole("button", { name: "Fetch Git Course Pack" }));
@@ -104,7 +104,7 @@ it("prompts before trying an existing Course Pack and retries only after trust i
   const client = new DraftClient({ settings: { locale: "en-US" }, pickedPaths: { coursePackDir: draftPath } });
   const user = userEvent.setup();
   render(<App client={client} />);
-  await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
+  await user.click(await screen.findByRole("button", { name: "Import Course" }));
   await user.click(screen.getByRole("button", { name: "Author Course Pack" }));
   await user.click(screen.getByRole("button", { name: "Open existing draft" }));
   await user.click(screen.getByRole("button", { name: "Browse folder" }));
@@ -131,7 +131,7 @@ it("creates a draft, previews unsaved Markdown and Schema errors, and saves befo
   const client = new DraftClient({ settings: { locale: "en-US" }, pickedPaths: { coursePackDir: draftPath } });
   const user = userEvent.setup();
   render(<App client={client} />);
-  await user.click(await screen.findByRole("button", { name: /Import Local Markdown/ }));
+  await user.click(await screen.findByRole("button", { name: "Import Course" }));
   await user.click(screen.getByRole("button", { name: "Author Course Pack" }));
   await user.type(screen.getByLabelText("Course name"), "Draft Course");
   await user.click(screen.getByRole("combobox", { name: "Language" }));

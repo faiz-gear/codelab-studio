@@ -116,23 +116,21 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       "0 / 10"
     );
 
-    // 2. Return to Welcome Home via TopBar course dropdown
+    // 2. Return to Camp Home via TopBar course dropdown
     await user.click(courseMenuTrigger);
     const menu = screen.getByRole("menu", { name: "切换或导入课程" });
     await user.click(within(menu).getByRole("menuitem", { name: "返回课程主页" }));
 
     expect(
       await screen.findByRole("heading", { level: 1 })
-    ).toHaveTextContent("开始今天的本地实战。");
+    ).toHaveTextContent("学习概览");
     expect(client.commandLog).toContainEqual({ type: "closeActiveCourse" });
 
-    // 3. Re-open built-in Go/GoFrame directly from TopBar dropdown while on Home
+    // 3. Re-open built-in Go/GoFrame from Camp Home and enter Workbench
     await user.click(
-      screen.getByRole("button", { name: /切换或导入课程/ })
-    );
-    const homeMenu = screen.getByRole("menu", { name: "切换或导入课程" });
-    await user.click(
-      within(homeMenu).getByRole("menuitem", { name: /Go 与 GoFrame 开发实践/ })
+      within(screen.getByTestId("course-grid")).getByRole("button", {
+        name: /Go 与 GoFrame 开发实践/,
+      })
     );
     expect(
       await screen.findByRole("region", { name: "只读手册工作台" })
@@ -300,10 +298,8 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
 
     await screen.findByRole("heading", { level: 1 });
 
-    // Open Import modal from Welcome Home secondary CTA and import a local Course Pack directory
-    await user.click(
-      screen.getByRole("button", { name: "导入本地 Markdown / 课程包" })
-    );
+    // Open Import modal from Camp Home header and import a local Course Pack directory
+    await user.click(screen.getByRole("button", { name: "导入课程" }));
     const dialog = screen.getByRole("dialog", { name: "导入或创作课程包" });
     await user.click(
       within(dialog).getByRole("button", { name: "本地课程包目录" })

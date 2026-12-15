@@ -5,7 +5,7 @@ test("Monaco preserves a draft after a disk change and renders a side-by-side di
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "Files", exact: true }).click();
   const tree = page.getByRole("navigation", { name: "Files" });
@@ -46,7 +46,7 @@ test("Monaco preserves a draft after a disk change and renders a side-by-side di
 
 test("shows the reviewed Reference Solution in Monaco before enabling confirmation", async ({ page }) => {
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   const trigger = page.getByRole("button", { name: "View reference hints and diff" });
   await trigger.click();
@@ -66,7 +66,7 @@ test("shows the reviewed Reference Solution in Monaco before enabling confirmati
 
 test("Monaco shows completion, hover documentation and diagnostic markers from CoreClient", async ({ page }) => {
   await page.goto("/src/__tests__/browser/workspace.html?language-server");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await page.getByRole("button", { name: "Files", exact: true }).click();
   await page.getByRole("navigation", { name: "Files" }).getByRole("button", { name: "main.go", exact: true }).click();

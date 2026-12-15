@@ -114,7 +114,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
 
     // Open untrusted course via Import modal.
     await user.click(
-      screen.getByRole("button", { name: "Import Local Markdown / Course Pack" })
+      screen.getByRole("button", { name: "Import Course" })
     );
     const modal = within(screen.getByRole("dialog"));
     await user.type(modal.getByPlaceholderText("/path/to/handbook.md"), "/tmp/untrusted.md");

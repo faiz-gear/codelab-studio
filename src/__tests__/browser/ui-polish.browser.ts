@@ -8,7 +8,7 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
 
   // Zero native <select> controls remain in the workbench
@@ -107,7 +107,7 @@ test("Settings category navigation, inactive tab collapse (#44), task-grouped AC
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
 
   // Create editor draft and terminal output to verify Return to Workspace preserves live state
