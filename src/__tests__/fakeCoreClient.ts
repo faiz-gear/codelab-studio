@@ -1725,6 +1725,10 @@ export class FakeCoreClient implements CoreClient {
           ...this.settings,
           ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
           ...(patch.accent !== undefined ? { accent: patch.accent } : {}),
+          ...(patch.homeTheme !== undefined ? { homeTheme: patch.homeTheme } : {}),
+          ...(patch.workbenchTheme !== undefined
+            ? { workbenchTheme: patch.workbenchTheme }
+            : {}),
           ...(patch.codeFontSize !== undefined
             ? { codeFontSize: patch.codeFontSize }
             : {}),

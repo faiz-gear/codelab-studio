@@ -73,16 +73,53 @@ impl CourseLanguage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "GlobalSettingsWire")]
 pub struct GlobalSettings {
     pub theme: ThemeMode,
     pub accent: AccentPreset,
+    pub home_theme: ThemeMode,
+    pub workbench_theme: ThemeMode,
     pub code_font_size: f32,
     pub locale: Locale,
-    #[serde(default)]
     pub preferred_ide: crate::workspace::ExternalIde,
-    #[serde(default)]
     pub tutor: crate::tutor::TutorSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GlobalSettingsWire {
+    #[serde(default)]
+    theme: Option<ThemeMode>,
+    #[serde(default)]
+    accent: AccentPreset,
+    #[serde(default)]
+    home_theme: Option<ThemeMode>,
+    #[serde(default)]
+    workbench_theme: Option<ThemeMode>,
+    code_font_size: f32,
+    locale: Locale,
+    #[serde(default)]
+    preferred_ide: crate::workspace::ExternalIde,
+    #[serde(default)]
+    tutor: crate::tutor::TutorSettings,
+}
+
+impl From<GlobalSettingsWire> for GlobalSettings {
+    fn from(wire: GlobalSettingsWire) -> Self {
+        let home_theme = wire.home_theme.or(wire.theme).unwrap_or(ThemeMode::Light);
+        let workbench_theme = wire.workbench_theme.unwrap_or(ThemeMode::Dark);
+        let theme = wire.theme.unwrap_or(home_theme);
+        Self {
+            theme,
+            accent: wire.accent,
+            home_theme,
+            workbench_theme,
+            code_font_size: wire.code_font_size,
+            locale: wire.locale,
+            preferred_ide: wire.preferred_ide,
+            tutor: wire.tutor,
+        }
+    }
 }
 
 impl Default for GlobalSettings {
@@ -90,6 +127,8 @@ impl Default for GlobalSettings {
         Self {
             theme: ThemeMode::Light,
             accent: AccentPreset::Neutral,
+            home_theme: ThemeMode::Light,
+            workbench_theme: ThemeMode::Dark,
             code_font_size: DEFAULT_CODE_FONT_SIZE,
             locale: Locale::ZhCn,
             preferred_ide: crate::workspace::ExternalIde::default(),
@@ -103,6 +142,10 @@ impl Default for GlobalSettings {
 pub struct UpdateSettingsPatch {
     pub theme: Option<ThemeMode>,
     pub accent: Option<AccentPreset>,
+    #[serde(default)]
+    pub home_theme: Option<ThemeMode>,
+    #[serde(default)]
+    pub workbench_theme: Option<ThemeMode>,
     pub code_font_size: Option<f32>,
     pub locale: Option<Locale>,
     #[serde(default)]

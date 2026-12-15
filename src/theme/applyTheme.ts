@@ -11,6 +11,8 @@ import {
 
 export const APPEARANCE_CACHE_KEY = "codelab.appearance.v1";
 
+export type AppSurface = "camp" | "workshop";
+
 export const ACCENT_SWATCH_COLOR: Record<AccentPreset, string> = {
   neutral: "#525252",
   violet: "#6836f5",
@@ -31,6 +33,23 @@ export function computeCodeLineHeight(size: number): number {
   return Math.round(size + 8.5);
 }
 
+export function resolveSurfaceTheme(
+  surface: AppSurface,
+  settings: Pick<GlobalSettings, "homeTheme" | "workbenchTheme">
+): ThemeMode {
+  return surface === "workshop" ? settings.workbenchTheme : settings.homeTheme;
+}
+
+export function applySurfaceToDocument(
+  surface: AppSurface,
+  settings: Pick<GlobalSettings, "homeTheme" | "workbenchTheme">
+): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.surface = surface;
+  root.dataset.surfaceTheme = resolveSurfaceTheme(surface, settings);
+}
+
 export function readCachedSettings(): GlobalSettings {
   if (typeof window === "undefined") return { ...DEFAULT_SETTINGS };
   try {
@@ -39,10 +58,19 @@ export function readCachedSettings(): GlobalSettings {
     const parsed = JSON.parse(raw) as Partial<GlobalSettings> | null;
     if (!parsed || typeof parsed !== "object") return { ...DEFAULT_SETTINGS };
 
-    const theme =
-      parsed.theme && VALID_THEMES.has(parsed.theme)
-        ? parsed.theme
-        : DEFAULT_SETTINGS.theme;
+    const validLegacyTheme =
+      parsed.theme && VALID_THEMES.has(parsed.theme) ? parsed.theme : null;
+    const validHomeTheme =
+      parsed.homeTheme && VALID_THEMES.has(parsed.homeTheme)
+        ? parsed.homeTheme
+        : null;
+    const homeTheme =
+      validHomeTheme ?? validLegacyTheme ?? DEFAULT_SETTINGS.homeTheme;
+    const workbenchTheme =
+      parsed.workbenchTheme && VALID_THEMES.has(parsed.workbenchTheme)
+        ? parsed.workbenchTheme
+        : DEFAULT_SETTINGS.workbenchTheme;
+    const theme = validLegacyTheme ?? homeTheme;
     const accent =
       parsed.accent && VALID_ACCENTS.has(parsed.accent)
         ? parsed.accent
@@ -66,6 +94,8 @@ export function readCachedSettings(): GlobalSettings {
     return {
       theme,
       accent,
+      homeTheme,
+      workbenchTheme,
       codeFontSize,
       locale,
       preferredIde,
@@ -78,11 +108,19 @@ export function readCachedSettings(): GlobalSettings {
 
 export function applySettingsToDocument(
   settings: GlobalSettings,
-  options: { disableTransitions?: boolean } = {}
+  options: { disableTransitions?: boolean; surface?: AppSurface } = {}
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const themeChanged = root.dataset.theme !== settings.theme;
+  const surface: AppSurface =
+    options.surface ??
+    (root.dataset.surface === "workshop" ? "workshop" : "camp");
+  const surfaceTheme = resolveSurfaceTheme(surface, settings);
+  const themeChanged =
+    root.dataset.theme !== settings.theme ||
+    root.dataset.homeTheme !== settings.homeTheme ||
+    root.dataset.workbenchTheme !== settings.workbenchTheme ||
+    root.dataset.surfaceTheme !== surfaceTheme;
 
   if (options.disableTransitions && themeChanged) {
     root.dataset.themeSwitching = "true";
@@ -90,6 +128,10 @@ export function applySettingsToDocument(
 
   root.dataset.theme = settings.theme;
   root.dataset.accent = settings.accent;
+  root.dataset.homeTheme = settings.homeTheme;
+  root.dataset.workbenchTheme = settings.workbenchTheme;
+  root.dataset.surface = surface;
+  root.dataset.surfaceTheme = surfaceTheme;
   root.lang = settings.locale;
   root.style.setProperty("--code-size", `${settings.codeFontSize}px`);
   root.style.setProperty(
@@ -110,6 +152,8 @@ export function applySettingsToDocument(
       JSON.stringify({
         theme: settings.theme,
         accent: settings.accent,
+        homeTheme: settings.homeTheme,
+        workbenchTheme: settings.workbenchTheme,
         codeFontSize: settings.codeFontSize,
         locale: settings.locale,
         preferredIde: settings.preferredIde,

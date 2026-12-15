@@ -446,3 +446,143 @@ describe("Arc UI v3.2 design tokens", () => {
     }
   });
 });
+
+describe("Dual-scene Camp & Workshop design tokens (Spec #70)", () => {
+  const dualScenePalettes = [
+    {
+      name: "camp-light",
+      selector:
+        /:root\[data-surface="camp"\]\[data-surface-theme="light"\],\s*\[data-scene="camp"\]\[data-scene-theme="light"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#ffffff",
+        "--scene-wash": "#f6f7f5",
+        "--scene-stroke": "#e4e7e3",
+        "--scene-ink": "#1b2823",
+        "--scene-accent": "#126349",
+        "--scene-good": "#187457",
+        "--scene-bad": "#b94124",
+        "--scene-sky": "#faf4e5",
+      },
+      hasSky: true,
+    },
+    {
+      name: "camp-dark",
+      selector:
+        /:root\[data-surface="camp"\]\[data-surface-theme="dark"\],\s*\[data-scene="camp"\]\[data-scene-theme="dark"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#181d1c",
+        "--scene-wash": "#131816",
+        "--scene-stroke": "#313936",
+        "--scene-ink": "#f1f5f3",
+        "--scene-accent": "#8be0be",
+        "--scene-good": "#70dcb0",
+        "--scene-bad": "#ffa085",
+        "--scene-sky": "#202f36",
+      },
+      hasSky: true,
+    },
+    {
+      name: "workshop-dark",
+      selector:
+        /:root\[data-surface="workshop"\]\[data-surface-theme="dark"\],\s*\[data-scene="workshop"\]\[data-scene-theme="dark"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#191919",
+        "--scene-wash": "#121214",
+        "--scene-stroke": "#303035",
+        "--scene-ink": "#f6f5fa",
+        "--scene-accent": "#b9afff",
+        "--scene-select": "#29253e",
+      },
+      hasSky: false,
+    },
+    {
+      name: "workshop-light",
+      selector:
+        /:root\[data-surface="workshop"\]\[data-surface-theme="light"\],\s*\[data-scene="workshop"\]\[data-scene-theme="light"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#ffffff",
+        "--scene-wash": "#f7f7fb",
+        "--scene-stroke": "#e4e4ed",
+        "--scene-ink": "#20202e",
+        "--scene-accent": "#5846bd",
+        "--scene-select": "#ecebf9",
+      },
+      hasSky: false,
+    },
+  ] as const;
+
+  it("defines exact Camp Light/Dark and Workshop Dark/Light palette baselines and passes WCAG 2.1 AA (>= 4.5:1) across all foreground/background pairs", () => {
+    const allForegrounds = [
+      "--scene-ink",
+      "--scene-sub",
+      "--scene-quiet",
+      "--scene-accent",
+      "--scene-good",
+      "--scene-bad",
+    ];
+    const baseSurfaces = ["--scene-paper", "--scene-wash"];
+
+    for (const palette of dualScenePalettes) {
+      const vars = {
+        ...rootBase,
+        ...extractVarsForBlock(tokensCss, palette.selector),
+      };
+
+      for (const [token, hex] of Object.entries(palette.expected)) {
+        expect(vars[token], `${palette.name} ${token}`).toBe(hex);
+      }
+
+      for (const fg of allForegrounds) {
+        for (const bg of baseSurfaces) {
+          const ratio = contrastRatio(parseColor(vars[fg], vars), parseColor(vars[bg], vars));
+          expect(
+            ratio,
+            `${palette.name} ${fg} on ${bg} was ${ratio.toFixed(2)}:1`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+
+      for (const fg of ["--scene-ink", "--scene-sub", "--scene-accent"]) {
+        const ratio = contrastRatio(
+          parseColor(vars[fg], vars),
+          parseColor(vars["--scene-select"], vars)
+        );
+        expect(
+          ratio,
+          `${palette.name} ${fg} on --scene-select was ${ratio.toFixed(2)}:1`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      const primaryBtnRatio = contrastRatio(
+        parseColor(vars["--scene-on-accent"], vars),
+        parseColor(vars["--scene-accent"], vars)
+      );
+      expect(
+        primaryBtnRatio,
+        `${palette.name} --scene-on-accent on --scene-accent was ${primaryBtnRatio.toFixed(2)}:1`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const passedDotRatio = contrastRatio(
+        parseColor(vars["--scene-paper"], vars),
+        parseColor(vars["--scene-good"], vars)
+      );
+      expect(
+        passedDotRatio,
+        `${palette.name} --scene-paper on --scene-good was ${passedDotRatio.toFixed(2)}:1`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      if (palette.hasSky) {
+        for (const fg of ["--scene-ink", "--scene-sub", "--scene-quiet", "--scene-accent"]) {
+          const ratio = contrastRatio(
+            parseColor(vars[fg], vars),
+            parseColor(vars["--scene-sky"], vars)
+          );
+          expect(
+            ratio,
+            `${palette.name} ${fg} on --scene-sky was ${ratio.toFixed(2)}:1`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+});

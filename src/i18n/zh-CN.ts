@@ -385,6 +385,10 @@ export interface Messages {
     copyFailedToast: string;
     themeLabel: string;
     themeGroupLabel: string;
+    homeThemeLabel: string;
+    homeThemeGroupLabel: string;
+    workbenchThemeLabel: string;
+    workbenchThemeGroupLabel: string;
     themeLight: string;
     themeDark: string;
     codeSizeLabel: string;
@@ -1040,6 +1044,10 @@ export const zhCN: Messages = {
     copyFailedToast: "无法访问剪贴板，请手动复制配置。",
     themeLabel: "主题模式",
     themeGroupLabel: "切换主题模式",
+    homeThemeLabel: "首页外观",
+    homeThemeGroupLabel: "切换首页外观",
+    workbenchThemeLabel: "工坊外观",
+    workbenchThemeGroupLabel: "切换工坊外观",
     themeLight: "浅色",
     themeDark: "深色",
     codeSizeLabel: "代码字号",

@@ -171,6 +171,8 @@ export const EXTERNAL_IDES: readonly {
 export interface GlobalSettings {
   theme: ThemeMode;
   accent: AccentPreset;
+  homeTheme: ThemeMode;
+  workbenchTheme: ThemeMode;
   codeFontSize: number;
   locale: Locale;
   preferredIde: ExternalIde;
@@ -180,6 +182,8 @@ export interface GlobalSettings {
 export const DEFAULT_SETTINGS: GlobalSettings = {
   theme: "light",
   accent: "neutral",
+  homeTheme: "light",
+  workbenchTheme: "dark",
   codeFontSize: 13.5,
   locale: "zh-CN",
   preferredIde: "vsCode",
@@ -189,6 +193,8 @@ export const DEFAULT_SETTINGS: GlobalSettings = {
 export interface UpdateSettingsPatch {
   theme?: ThemeMode;
   accent?: AccentPreset;
+  homeTheme?: ThemeMode;
+  workbenchTheme?: ThemeMode;
   codeFontSize?: number;
   locale?: Locale;
   preferredIde?: ExternalIde;

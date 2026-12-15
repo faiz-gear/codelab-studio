@@ -53,6 +53,46 @@ export function EditorSettingsPanel({
 
       <div className="settings-two-col">
         <div className="field">
+          <span className="tutor-field-label">{a.homeThemeLabel}</span>
+          <div className="seg settings-seg" role="radiogroup" aria-label={a.homeThemeGroupLabel}>
+            {themeOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={settings.homeTheme === option.value}
+                onClick={() => void onUpdateSettings({ homeTheme: option.value })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="tutor-field-label">{a.workbenchThemeLabel}</span>
+          <div
+            className="seg settings-seg"
+            role="radiogroup"
+            aria-label={a.workbenchThemeGroupLabel}
+          >
+            {themeOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={settings.workbenchTheme === option.value}
+                onClick={() => void onUpdateSettings({ workbenchTheme: option.value })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-two-col">
+        <div className="field">
           <span className="tutor-field-label">{a.themeLabel}</span>
           <div className="seg settings-seg" role="group" aria-label={a.themeGroupLabel}>
             {themeOptions.map((option) => (

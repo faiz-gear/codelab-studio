@@ -25,6 +25,8 @@ fn cold_start_bootstrap_returns_default_settings_and_empty_collections() {
                 GlobalSettings {
                     theme: ThemeMode::Light,
                     accent: AccentPreset::Neutral,
+                    home_theme: ThemeMode::Light,
+                    workbench_theme: ThemeMode::Dark,
                     code_font_size: 13.5,
                     locale: Locale::ZhCn,
                     preferred_ide: Default::default(),
@@ -61,6 +63,8 @@ fn updating_settings_emits_event_and_persists_across_restart() {
     let expected = GlobalSettings {
         theme: ThemeMode::Dark,
         accent: AccentPreset::Violet,
+        home_theme: ThemeMode::Light,
+        workbench_theme: ThemeMode::Dark,
         code_font_size: 15.0,
         locale: Locale::EnUs,
         preferred_ide: Default::default(),
@@ -778,4 +782,140 @@ fn custom_tutor_commands_are_preserved_across_restarts_for_every_preset() {
         assert_eq!(settings.tutor.preset, preset);
         assert_eq!(settings.tutor.command, custom_cmd);
     }
+}
+
+#[test]
+fn dual_scene_themes_default_and_persist_independently_across_restarts() {
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app");
+    let events = app.subscribe();
+
+    let AppResponse::Bootstrap(bootstrap) = app.execute(AppCommand::Bootstrap).expect("bootstrap")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert_eq!(bootstrap.settings.home_theme, ThemeMode::Light);
+    assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
+
+    // Updating homeTheme must not clobber workbenchTheme.
+    let AppResponse::Settings(after_home) = app
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            home_theme: Some(ThemeMode::Dark),
+            ..Default::default()
+        }))
+        .expect("update homeTheme")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(after_home.home_theme, ThemeMode::Dark);
+    assert_eq!(after_home.workbench_theme, ThemeMode::Dark);
+    assert_eq!(
+        events.try_recv().expect("homeTheme event"),
+        AppEvent::SettingsUpdated(after_home.clone())
+    );
+
+    // Updating workbenchTheme must not clobber homeTheme.
+    let AppResponse::Settings(after_workbench) = app
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            workbench_theme: Some(ThemeMode::Light),
+            ..Default::default()
+        }))
+        .expect("update workbenchTheme")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(after_workbench.home_theme, ThemeMode::Dark);
+    assert_eq!(after_workbench.workbench_theme, ThemeMode::Light);
+    assert_eq!(
+        events.try_recv().expect("workbenchTheme event"),
+        AppEvent::SettingsUpdated(after_workbench.clone())
+    );
+
+    drop(app);
+
+    let restarted = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("reopen app");
+    let AppResponse::Settings(persisted) = restarted
+        .execute(AppCommand::GetSettings)
+        .expect("get settings after restart")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(persisted.home_theme, ThemeMode::Dark);
+    assert_eq!(persisted.workbench_theme, ThemeMode::Light);
+}
+
+#[test]
+fn legacy_settings_without_dual_scene_themes_load_losslessly_with_theme_fallback() {
+    for (legacy_theme, expected_home) in [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)] {
+        let dir = TempDir::new().expect("temp dir");
+        std::fs::write(
+            dir.path().join("settings.json"),
+            serde_json::json!({
+                "schemaVersion": GLOBAL_DATA_SCHEMA_VERSION,
+                "data": {
+                    "theme": legacy_theme,
+                    "accent": "blue",
+                    "codeFontSize": 15.0,
+                    "locale": "en-US",
+                    "preferredIde": "goLand"
+                }
+            })
+            .to_string(),
+        )
+        .expect("write legacy settings.json");
+
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+
+        assert!(
+            bootstrap.recovery_notices.is_empty(),
+            "legacy settings must not trigger recovery: {:?}",
+            bootstrap.recovery_notices
+        );
+        assert_eq!(bootstrap.settings.home_theme, expected_home);
+        assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.theme, expected_home);
+        assert_eq!(bootstrap.settings.accent, AccentPreset::Blue);
+        assert_eq!(bootstrap.settings.code_font_size, 15.0);
+        assert_eq!(bootstrap.settings.locale, Locale::EnUs);
+
+        let corrupt_files: Vec<_> = std::fs::read_dir(dir.path())
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt."))
+            .collect();
+        assert!(
+            corrupt_files.is_empty(),
+            "unexpected corrupt backups: {corrupt_files:?}"
+        );
+    }
+
+    // Also verify IPC wire JSON roundtrip for homeTheme / workbenchTheme
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app");
+    let cmd: AppCommand = serde_json::from_str(
+        r#"{"type":"updateSettings","payload":{"homeTheme":"dark","workbenchTheme":"light"}}"#,
+    )
+    .expect("parse dual-scene patch JSON");
+    let response = app.execute(cmd).expect("execute patch");
+    let json = serde_json::to_value(&response).expect("serialize response");
+    assert_eq!(json["type"], "settings");
+    assert_eq!(json["payload"]["homeTheme"], "dark");
+    assert_eq!(json["payload"]["workbenchTheme"], "light");
 }

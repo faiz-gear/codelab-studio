@@ -52,8 +52,10 @@ import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
 import { formatDomainError, getMessages, interpolate } from "./i18n";
 import {
   applySettingsToDocument,
+  applySurfaceToDocument,
   buildThemeConfigSnippet,
   readCachedSettings,
+  type AppSurface,
 } from "./theme/applyTheme";
 
 export interface AppProps {
@@ -109,6 +111,8 @@ export function App({ client }: AppProps) {
   const [trial, setTrial] = useState(false);
   const [draftGuard, setDraftGuard] = useState<DraftNavigation | null>(null);
   const authoring = draft !== null && !trial;
+  const activeSurface: AppSurface = activeCourse || authoring ? "workshop" : "camp";
+  const activeSurfaceRef = useRef<AppSurface>(activeSurface);
   const [importSubmitting, setImportSubmitting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -129,6 +133,11 @@ export function App({ client }: AppProps) {
   useEffect(() => {
     localeRef.current = settings.locale;
   }, [settings.locale]);
+
+  useEffect(() => {
+    activeSurfaceRef.current = activeSurface;
+    applySurfaceToDocument(activeSurface, settings);
+  }, [activeSurface, settings]);
 
   const handleDraftPreviewChange = useCallback(
     (draftId: number, preview: DraftPreview) => {
@@ -214,6 +223,7 @@ export function App({ client }: AppProps) {
             setSettings(event.payload);
             applySettingsToDocument(event.payload, {
               disableTransitions: true,
+              surface: activeSurfaceRef.current,
             });
           } else if (event.type === "recentsUpdated") {
             setRecents(event.payload);
@@ -296,6 +306,7 @@ export function App({ client }: AppProps) {
         setBuiltinCourses(bootstrap.builtinCourses);
         applySettingsToDocument(bootstrap.settings, {
           disableTransitions: true,
+          surface: activeSurfaceRef.current,
         });
 
         for (const notice of bootstrap.recoveryNotices) {
@@ -381,7 +392,10 @@ export function App({ client }: AppProps) {
       try {
         const updated = await updateSettings(client, patch);
         setSettings(updated);
-        applySettingsToDocument(updated, { disableTransitions: true });
+        applySettingsToDocument(updated, {
+          disableTransitions: true,
+          surface: activeSurfaceRef.current,
+        });
       } catch (err) {
         if (err instanceof CoreCommandError) {
           pushToast(formatDomainError(err.domainError, localeRef.current), "err");

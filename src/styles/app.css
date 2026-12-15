@@ -352,14 +352,16 @@ p {
   color: var(--foreground);
 }
 
-.seg button[aria-pressed="true"] {
+.seg button[aria-pressed="true"],
+.seg button[aria-checked="true"] {
   background: var(--seg-thumb);
   color: var(--foreground);
   border-color: var(--border);
   box-shadow: var(--shadow-resting);
 }
 
-.seg button[aria-pressed="true"]:focus-visible {
+.seg button[aria-pressed="true"]:focus-visible,
+.seg button[aria-checked="true"]:focus-visible {
   box-shadow: var(--focus-outline);
 }
 

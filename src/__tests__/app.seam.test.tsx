@@ -1,15 +1,20 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import themeInitScript from "../../public/theme-init.js?raw";
 import { App } from "../App";
 import { formatDomainError } from "../i18n";
-import { APPEARANCE_CACHE_KEY } from "../theme/applyTheme";
+import { APPEARANCE_CACHE_KEY, readCachedSettings } from "../theme/applyTheme";
 import { FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
   window.localStorage.clear();
   document.documentElement.dataset.theme = "light";
   document.documentElement.dataset.accent = "neutral";
+  document.documentElement.dataset.homeTheme = "light";
+  document.documentElement.dataset.workbenchTheme = "dark";
+  document.documentElement.dataset.surface = "camp";
+  document.documentElement.dataset.surfaceTheme = "light";
   document.documentElement.lang = "zh-CN";
   document.documentElement.style.removeProperty("--code-size");
   document.documentElement.style.removeProperty("--code-lh");
@@ -393,5 +398,88 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(document.activeElement).not.toBe(drawerClose);
     await user.tab();
     expect(drawerClose).toHaveFocus();
+  });
+
+  it("hydrates dual-scene themes, legacy cache fallback, and active surface dataset before first paint and across views", async () => {
+    // 1. Legacy cache with only theme/accent falls back homeTheme -> legacy theme and workbenchTheme -> dark
+    window.localStorage.setItem(
+      APPEARANCE_CACHE_KEY,
+      JSON.stringify({
+        theme: "dark",
+        accent: "blue",
+        codeFontSize: 12.5,
+        locale: "en-US",
+      })
+    );
+    window.eval(themeInitScript);
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("dark");
+    expect(document.documentElement.dataset.surface).toBe("camp");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(document.documentElement.style.getPropertyValue("--code-size")).toBe("12.5px");
+
+    const legacyCached = readCachedSettings();
+    expect(legacyCached.homeTheme).toBe("dark");
+    expect(legacyCached.workbenchTheme).toBe("dark");
+
+    // 2. Dual-scene cache restores independent homeTheme / workbenchTheme before React mounts
+    window.localStorage.setItem(
+      APPEARANCE_CACHE_KEY,
+      JSON.stringify({
+        homeTheme: "dark",
+        workbenchTheme: "light",
+        codeFontSize: 15,
+        locale: "en-US",
+        preferredIde: "cursor",
+      })
+    );
+    window.eval(themeInitScript);
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("light");
+    expect(document.documentElement.dataset.surface).toBe("camp");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+    expect(document.documentElement.style.getPropertyValue("--code-size")).toBe("15px");
+
+    const client = new FakeCoreClient({
+      settings: {
+        homeTheme: "dark",
+        workbenchTheme: "light",
+        codeFontSize: 15,
+        locale: "en-US",
+        preferredIde: "cursor",
+      },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    // First frame renders en-US without zh-CN flash and keeps camp surface theme synced
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Start today's local practice."
+    );
+    expect(document.documentElement.dataset.surface).toBe("camp");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+
+    // Opening a course switches active surface to workshop with workbenchTheme ("light")
+    await user.click(
+      await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" })
+    );
+    expect(
+      await screen.findByRole("region", { name: "Read-only manual workbench" })
+    ).toBeInTheDocument();
+    expect(document.documentElement.dataset.surface).toBe("workshop");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("light");
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("light");
+
+    // Cache written back preserves both scene themes and preferredIde
+    const persistedCache = JSON.parse(
+      window.localStorage.getItem(APPEARANCE_CACHE_KEY) ?? "{}"
+    ) as Record<string, unknown>;
+    expect(persistedCache.homeTheme).toBe("dark");
+    expect(persistedCache.workbenchTheme).toBe("light");
+    expect(persistedCache.codeFontSize).toBe(15);
+    expect(persistedCache.locale).toBe("en-US");
+    expect(persistedCache.preferredIde).toBe("cursor");
   });
 });
