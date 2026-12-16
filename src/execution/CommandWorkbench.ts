@@ -15,10 +15,11 @@ interface WorkbenchState {
   confirmation: { request: CommandRequest; detail: CommandConfirmation } | null;
   busy: boolean;
   outputVersion: number;
+  commandStartedSeq: number;
 }
 
 export const emptyWorkbench: WorkbenchState = {
-  cwd: {}, terminals: [], active: null, confirmation: null, busy: false, outputVersion: 0,
+  cwd: {}, terminals: [], active: null, confirmation: null, busy: false, outputVersion: 0, commandStartedSeq: 0,
 };
 
 export class CommandWorkbench {
@@ -66,7 +67,10 @@ export class CommandWorkbench {
       if (response?.type === "commandConfirmationRequired") {
         this.update({ confirmation: { request, detail: response.payload } });
       } else if (response?.type === "commandStarted") {
-        this.show(response.payload.terminal);
+        this.show(response.payload.terminal, {
+          commandStarted: true,
+          replacedTerminalId: request.restartTerminalId,
+        });
       }
     } finally {
       this.update({ busy: false });
@@ -86,12 +90,23 @@ export class CommandWorkbench {
     }
   }
 
-  private show(terminal: TerminalSummary) {
+  private show(
+    terminal: TerminalSummary,
+    options?: { commandStarted?: boolean; replacedTerminalId?: number }
+  ) {
     this.listVersion++;
-    const terminals = this.state.terminals.filter(({ id }) => id !== terminal.id);
+    const terminals = this.state.terminals.filter(
+      ({ id }) => id !== terminal.id && id !== options?.replacedTerminalId
+    );
     terminals.push(terminal);
     terminals.sort((first, second) => first.id - second.id);
-    this.update({ active: terminal.id, terminals });
+    this.update({
+      active: terminal.id,
+      terminals,
+      ...(options?.commandStarted
+        ? { commandStartedSeq: this.state.commandStartedSeq + 1 }
+        : {}),
+    });
   }
 
   select(id: number) { this.update({ active: id }); }
@@ -105,6 +120,13 @@ export class CommandWorkbench {
       const terminals = this.state.terminals.filter(({ id }) => id !== terminalId);
       const active = this.state.active === terminalId ? terminals.at(-1)?.id ?? null : this.state.active;
       this.update({ terminals, active });
+    } else if (command.type === "stopTerminal") {
+      const { terminalId } = command.payload;
+      this.listVersion++;
+      const terminals = this.state.terminals.map((item) =>
+        item.id === terminalId ? { ...item, running: false } : item
+      );
+      this.update({ terminals });
     }
   }
 

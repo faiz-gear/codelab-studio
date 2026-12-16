@@ -287,8 +287,12 @@ function ChangeExplanationLineWidget({
 
     syncZoneHeight();
 
+    const anchorDocTop = editor.getTopForLineNumber(anchorLine);
+    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
     const viewport = editor.getDomNode()?.getBoundingClientRect();
-    if (viewport) {
+    if (anchorDocTop + lineHeight <= editor.getScrollTop()) {
+      editor.setScrollTop(Math.max(0, anchorDocTop - 8));
+    } else if (viewport) {
       const overflow = card.getBoundingClientRect().bottom + 12 - viewport.bottom;
       if (overflow > 0) {
         editor.setScrollTop(editor.getScrollTop() + overflow);

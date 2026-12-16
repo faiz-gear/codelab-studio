@@ -587,6 +587,260 @@
   background: var(--scene-paper);
 }
 
+/* ---------- Unified Bottom Dual-Tab Pane (Checks / Terminal) ---------- */
+.workshop-bottom-pane {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+  container-type: inline-size;
+}
+
+.desk-check-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  flex: none;
+}
+
+.desk-check-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.desk-check-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.desk-check-tab:hover {
+  background: var(--scene-hover);
+  color: var(--scene-ink);
+}
+
+.desk-check-tab[aria-selected="true"] {
+  background: var(--scene-select);
+  color: var(--scene-accent);
+}
+
+.desk-check-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.desk-check-count {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--scene-ink) 8%, transparent);
+  color: inherit;
+}
+
+.desk-daemon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.desk-daemon-dot--running {
+  background: var(--scene-good);
+  animation: desk-daemon-pulse 1.8s ease-in-out infinite;
+}
+
+.desk-daemon-dot--stale {
+  background: var(--warning);
+}
+
+@keyframes desk-daemon-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.desk-daemon-stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: color-mix(in oklab, var(--warning) var(--badge-tint), var(--scene-paper));
+  color: var(--scene-ink);
+}
+
+.desk-daemon-stale-label {
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.desk-check-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.desk-check-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.desk-check-kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.85;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.desk-check-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.workshop-bottom-pane .desk-check-body {
+  flex: none;
+  height: clamp(116px, 16vh, 168px);
+  min-height: 110px;
+  overflow: auto;
+  border-top: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+}
+
+.workshop-bottom-pane .desk-check-body[hidden] {
+  display: none;
+}
+
+.workshop-bottom-pane .execution-terminal-container {
+  min-height: 110px;
+  border-top: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+}
+
+.workshop-bottom-pane .terminal-panel {
+  border-top: 0;
+  flex: 1 1 auto;
+  min-height: 110px;
+}
+
+.desk-self-checks {
+  padding: 10px 16px 8px;
+  border-bottom: 1px solid var(--scene-stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desk-self-checks-head {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+}
+
+.desk-self-checks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desk-self-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--scene-ink);
+  cursor: pointer;
+}
+
+.desk-self-check-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.desk-check-gate-note {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  color: var(--scene-sub);
+  background: color-mix(in oklab, var(--warning) var(--badge-tint), var(--scene-paper));
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+.desk-check-hint {
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.terminal-stale-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  color: var(--scene-ink);
+  background: color-mix(in oklab, var(--warning) var(--badge-tint), var(--scene-paper));
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+@container (max-width: 580px) {
+  .desk-check-header {
+    padding: 5px 8px;
+    gap: 4px 6px;
+  }
+
+  .desk-check-tab {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  .desk-check-kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-daemon-dot--running {
+    animation: none;
+  }
+}
+
 /* ---------- Central Gate Card (Unbound / Untrusted) ---------- */
 .workshop-gate-shell {
   display: flex;

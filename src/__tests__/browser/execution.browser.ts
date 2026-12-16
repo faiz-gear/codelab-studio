@@ -49,6 +49,7 @@ test("Maximize terminal expands terminal viewport height and visible xterm rows,
   await page.goto("/src/__tests__/browser/workspace.html");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
+  await page.getByRole("tab", { name: "Terminal" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
 
   const terminal = page.getByRole("tabpanel", { name: /Terminal 1/ });
@@ -107,6 +108,7 @@ test("supports resizable workbench splitters (terminal, file tree, manual, and d
   await page.goto("/src/__tests__/browser/workspace.html");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
+  await page.getByRole("tab", { name: "Terminal" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
 
   const terminal = page.getByRole("tabpanel", { name: /Terminal 1/ });

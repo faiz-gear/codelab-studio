@@ -1058,6 +1058,7 @@ export function App({ client }: AppProps) {
             onCloseTutor={handleCloseTutor}
             tutorTriggerRef={tutorTriggerRef}
             onOpenCourseSwitcher={(trigger) => openQuickFind("courses", trigger)}
+            onGoHome={handleGoHome}
           />
         ) : (
           <CampHome

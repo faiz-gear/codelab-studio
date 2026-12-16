@@ -734,6 +734,21 @@ export interface Messages {
     tutorStatusPermission: string;
     gateAriaLabel: string;
     gateReadOnlyHint: string;
+    bottomPaneAriaLabel: string;
+    bottomTabsAriaLabel: string;
+    nextExercise: string;
+    selfChecksHeading: string;
+    selfCheckPendingHint: string;
+    selfCheckReadyHint: string;
+    checksUnboundHint: string;
+    checksUntrustedHint: string;
+    terminalLockedHint: string;
+    guideNoChecksHint: string;
+    manualExerciseHint: string;
+    daemonRunningIndicator: string;
+    daemonStaleIndicator: string;
+    daemonStaleShort: string;
+    daemonStaleNotice: string;
   };
   shortcutsModal: {
     title: string;
@@ -1728,6 +1743,21 @@ export const zhCN: Messages = {
     tutorStatusPermission: "有待审批的工具权限",
     gateAriaLabel: "工作区与课程准入引导",
     gateReadOnlyHint: "右侧练习说明已开放只读预览，完成确认后即可开始编辑与运行命令。",
+    bottomPaneAriaLabel: "底部验收与终端面板",
+    bottomTabsAriaLabel: "切换验收结果与终端",
+    nextExercise: "下一题",
+    selfChecksHeading: "自查清单",
+    selfCheckPendingHint: "请先完成上方所有必选自查项，再点击「标记完成」。",
+    selfCheckReadyHint: "必选自查项已就绪，点击「标记完成」记录本节完成进度。",
+    checksUnboundHint: "绑定本地工作区后，即可运行验收并查看逐项结果。",
+    checksUntrustedHint: "信任此外部课程来源并绑定工作区后，即可运行验收。",
+    terminalLockedHint: "信任课程并绑定本地工作区后，即可打开交互式终端与常驻服务。",
+    guideNoChecksHint: "本节为导读章节，无自动化验收项。",
+    manualExerciseHint: "完成本节练习后，可点击上方「标记完成」记录进度。",
+    daemonRunningIndicator: "常驻服务运行中",
+    daemonStaleIndicator: "源码已保存更新，常驻服务需要重启",
+    daemonStaleShort: "待重启",
+    daemonStaleNotice: "代码已在服务启动后保存，建议重启常驻服务以运行最新改动。",
   },
   shortcutsModal: {
     title: "键盘快捷键",
