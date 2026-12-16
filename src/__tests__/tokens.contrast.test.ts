@@ -83,15 +83,6 @@ function mixOklab(a: Rgb, b: Rgb, pctA: number): Rgb {
   });
 }
 
-function compositeOver(fg: Rgba, bg: Rgb): Rgb {
-  const a = clamp01(fg.a);
-  return {
-    r: fg.r * a + bg.r * (1 - a),
-    g: fg.g * a + bg.g * (1 - a),
-    b: fg.b * a + bg.b * (1 - a),
-  };
-}
-
 function hexToRgb(hex: string): Rgb {
   const clean = hex.replace("#", "");
   return {
@@ -191,34 +182,23 @@ const lightVars = {
   ...rootBase,
   ...extractVarsForBlock(
     tokensCss,
-    /:root,\s*:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/
+    /:root,\s*:root\[data-surface-theme="light"\]\s*\{([\s\S]*?)\}/
   ),
 };
 const darkVars = {
   ...rootBase,
   ...extractVarsForBlock(
     tokensCss,
-    /:root\[data-theme="dark"\]\s*\{([\s\S]*?)\}/
+    /:root\[data-surface-theme="dark"\]\s*\{([\s\S]*?)\}/
   ),
 };
 
-describe("Arc UI v3.2 design tokens", () => {
-  it("keeps all neutral scale tokens strictly zero-chroma", () => {
-    for (let i = 0; i <= 11; i++) {
-      expect(rootBase[`--neutral-${i}`]).toMatch(/^oklch\([\d.]+%\s+0\s+0\)$/);
-    }
-    for (const token of [
-      "--background",
-      "--surface",
-      "--surface-raised",
-      "--surface-muted",
-      "--surface-subtle",
-      "--border",
-      "--border-subtle",
-      "--border-strong",
-    ]) {
-      expect(darkVars[token]).toMatch(/^oklch\([\d.]+%\s+0\s+0\)$/);
-    }
+describe("Camp + Workshop shared semantic & motion tokens", () => {
+  it("retires legacy 8-color data-accent blocks, data-theme selectors, and --arc-hero-bg hero mesh tokens", () => {
+    expect(tokensCss).not.toContain("data-accent=");
+    expect(tokensCss).not.toContain("data-theme=");
+    expect(tokensCss).not.toContain("--arc-hero-bg");
+    expect(tokensCss).not.toContain("--hero-text-secondary");
   });
 
   it("meets WCAG 2.1 AA (>= 4.5:1) for light and dark text, surfaces, semantic tones, danger buttons, badges, and syntax tokens", () => {
@@ -328,104 +308,6 @@ describe("Arc UI v3.2 design tokens", () => {
           ratio,
           `${theme.name} ${fg} on --surface-subtle was ${ratio.toFixed(2)}:1`
         ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
-
-  it("meets WCAG 2.1 AA (>= 4.5:1) for hero secondary text across all hero gradient stops", () => {
-    const lightStops = ["#ecd0d1", "#c9daf9", "#efe5c6", "#faf9f7"];
-    for (const stop of lightStops) {
-      const ratio = contrastRatio(
-        parseColor(lightVars["--hero-text-secondary"], lightVars),
-        hexToRgb(stop)
-      );
-      expect(
-        ratio,
-        `light --hero-text-secondary on hero stop ${stop} was ${ratio.toFixed(2)}:1`
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-
-    const darkStops = ["#543135", "#253654", "#443d2c", "#1c1d20"];
-    for (const stop of darkStops) {
-      const ratio = contrastRatio(
-        parseColor(darkVars["--hero-text-secondary"], darkVars),
-        hexToRgb(stop)
-      );
-      expect(
-        ratio,
-        `dark --hero-text-secondary on hero stop ${stop} was ${ratio.toFixed(2)}:1`
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it("meets WCAG 2.1 AA (>= 4.5:1) for all 8 accent presets across surfaces and soft-tint pills in light and dark themes", () => {
-    const accents = [
-      "neutral",
-      "violet",
-      "blue",
-      "green",
-      "amber",
-      "orange",
-      "coral",
-      "rose",
-    ];
-    const surfaces = [
-      "--background",
-      "--surface",
-      "--surface-raised",
-      "--surface-muted",
-    ];
-
-    for (const accent of accents) {
-      const lightAccent = {
-        ...lightVars,
-        ...extractVarsForBlock(
-          tokensCss,
-          new RegExp(`:root\\[data-accent="${accent}"\\]\\s*\\{([^}]*)\\}`)
-        ),
-      };
-      const darkAccent = {
-        ...darkVars,
-        ...extractVarsForBlock(
-          tokensCss,
-          new RegExp(
-            `:root\\[data-theme="dark"\\]\\[data-accent="${accent}"\\]\\s*\\{([^}]*)\\}`
-          )
-        ),
-      };
-
-      for (const [themeName, themeVars] of [
-        ["light", lightAccent],
-        ["dark", darkAccent],
-      ] as const) {
-        const btnRatio = contrastRatio(
-          parseColor(themeVars["--control-glyph"], themeVars),
-          parseColor(themeVars["--control-on"], themeVars)
-        );
-        expect(
-          btnRatio,
-          `${themeName} accent=${accent} control glyph/on was ${btnRatio.toFixed(2)}:1`
-        ).toBeGreaterThanOrEqual(4.5);
-
-        const accentRgb = parseColor(themeVars["--accent"], themeVars);
-        const accentStrongRgb = parseColor(themeVars["--accent-strong"], themeVars);
-        const accentSubtleRgba = parseRgba(themeVars["--accent-subtle"], themeVars);
-
-        for (const surface of surfaces) {
-          const bgRgb = parseColor(themeVars[surface], themeVars);
-          const directRatio = contrastRatio(accentRgb, bgRgb);
-          expect(
-            directRatio,
-            `${themeName} accent=${accent} --accent on ${surface} was ${directRatio.toFixed(2)}:1`
-          ).toBeGreaterThanOrEqual(4.5);
-
-          const subtleBg = compositeOver(accentSubtleRgba, bgRgb);
-          const subtleRatio = contrastRatio(accentStrongRgb, subtleBg);
-          expect(
-            subtleRatio,
-            `${themeName} accent=${accent} --accent-strong on --accent-subtle over ${surface} was ${subtleRatio.toFixed(2)}:1`
-          ).toBeGreaterThanOrEqual(4.5);
-        }
       }
     }
   });

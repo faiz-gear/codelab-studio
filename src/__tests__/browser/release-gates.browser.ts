@@ -53,8 +53,8 @@ test("enforces zero external telemetry network requests across settings, workben
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: "ACP Tutor" }).click();
   await settings.getByRole("tab", { name: "Editor & Desktop" }).click();
-  await settings.getByRole("button", { name: "Dark" }).click();
-  await settings.getByRole("button", { name: "Violet" }).click();
+  await settings.getByRole("radiogroup", { name: "Switch Home theme" }).getByRole("radio", { name: "Dark" }).click();
+  await settings.getByRole("radiogroup", { name: "Switch Workshop theme" }).getByRole("radio", { name: "Light" }).click();
   await settings.getByRole("tab", { name: "Privacy & Local Data" }).click();
   await expect(settings.getByTestId("local-metrics-grid")).toBeVisible();
   await page.keyboard.press("Escape");

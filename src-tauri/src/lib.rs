@@ -132,7 +132,7 @@ mod tests {
 
         let updated = core
             .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
-                theme: Some(ThemeMode::Dark),
+                home_theme: Some(ThemeMode::Dark),
                 locale: Some(Locale::EnUs),
                 ..Default::default()
             }))
@@ -140,7 +140,7 @@ mod tests {
 
         match updated {
             AppResponse::Settings(settings) => {
-                assert_eq!(settings.theme, ThemeMode::Dark);
+                assert_eq!(settings.home_theme, ThemeMode::Dark);
                 assert_eq!(settings.locale, Locale::EnUs);
             }
             other => panic!("expected Settings, got {other:?}"),

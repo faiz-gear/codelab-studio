@@ -1772,8 +1772,6 @@ export class FakeCoreClient implements CoreClient {
           nextTutor.command !== this.settings.tutor.command;
         this.settings = {
           ...this.settings,
-          ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
-          ...(patch.accent !== undefined ? { accent: patch.accent } : {}),
           ...(patch.homeTheme !== undefined ? { homeTheme: patch.homeTheme } : {}),
           ...(patch.workbenchTheme !== undefined
             ? { workbenchTheme: patch.workbenchTheme }

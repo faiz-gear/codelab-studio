@@ -97,7 +97,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     await waitFor(() => expect(settingsBtn).toHaveFocus());
   });
 
-  it("synchronizes theme, accent, code font size, external IDE, locale, and teaching style bidirectionally across Settings, AppearanceDrawer, WorkspaceEditor, and TutorDrawer", async () => {
+  it("synchronizes dual-scene themes, code font size, external IDE, locale, and teaching style bidirectionally across Settings, WorkshopTopBar, WorkspaceEditor, and TutorDrawer", async () => {
     const client = new FakeCoreClient({
       settings: { ...DEFAULT_SETTINGS, locale: "zh-CN", preferredIde: "vsCode" },
       pickedPaths: { workspaceDir: "/work/sync-lab" },
@@ -115,16 +115,18 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     const dialog = screen.getByRole("dialog", { name: "设置" });
     await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
 
-    await user.click(within(dialog).getByRole("button", { name: "深色" }));
-    await user.click(within(dialog).getByRole("button", { name: "紫罗兰" }));
+    const homeThemeGroup = within(dialog).getByRole("radiogroup", { name: "切换首页外观" });
+    await user.click(within(homeThemeGroup).getByRole("radio", { name: "深色" }));
     await user.click(within(dialog).getByRole("button", { name: "大字 15" }));
     await user.click(within(dialog).getByRole("combobox", { name: "默认外部 IDE" }));
     await user.click(within(dialog).getByRole("option", { name: "Cursor" }));
     await user.click(within(dialog).getByRole("button", { name: "English" }));
 
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe("dark");
-      expect(document.documentElement.dataset.accent).toBe("violet");
+      expect(document.documentElement.dataset.homeTheme).toBe("dark");
+      expect(document.documentElement.dataset.workbenchTheme).toBe("dark");
+      expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+      expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
       expect(document.documentElement.lang).toBe("en-US");
       expect(document.documentElement.style.getPropertyValue("--code-size")).toBe("15px");
     });

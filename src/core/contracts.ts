@@ -1,26 +1,5 @@
 export type ThemeMode = "light" | "dark";
 
-export type AccentPreset =
-  | "neutral"
-  | "violet"
-  | "blue"
-  | "green"
-  | "amber"
-  | "orange"
-  | "coral"
-  | "rose";
-
-export const ACCENT_PRESETS: readonly AccentPreset[] = [
-  "neutral",
-  "violet",
-  "blue",
-  "green",
-  "amber",
-  "orange",
-  "coral",
-  "rose",
-] as const;
-
 export type Locale = "zh-CN" | "en-US";
 
 export type CourseLanguage = "Go" | "JS/TS" | "Python" | "Java";
@@ -169,8 +148,6 @@ export const EXTERNAL_IDES: readonly {
 ] as const;
 
 export interface GlobalSettings {
-  theme: ThemeMode;
-  accent: AccentPreset;
   homeTheme: ThemeMode;
   workbenchTheme: ThemeMode;
   codeFontSize: number;
@@ -180,8 +157,6 @@ export interface GlobalSettings {
 }
 
 export const DEFAULT_SETTINGS: GlobalSettings = {
-  theme: "light",
-  accent: "neutral",
   homeTheme: "light",
   workbenchTheme: "dark",
   codeFontSize: 13.5,
@@ -191,8 +166,6 @@ export const DEFAULT_SETTINGS: GlobalSettings = {
 };
 
 export interface UpdateSettingsPatch {
-  theme?: ThemeMode;
-  accent?: AccentPreset;
   homeTheme?: ThemeMode;
   workbenchTheme?: ThemeMode;
   codeFontSize?: number;

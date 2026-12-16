@@ -1,5 +1,4 @@
 import type {
-  AccentPreset,
   AcpAgentPreset,
   CheckKind,
   CompletionState,
@@ -41,17 +40,6 @@ export interface Messages {
   };
   guided: {
     regionLabel: string;
-    objectivesLabel: string;
-    stepFind: string;
-    stepEdit: string;
-    stepVerify: string;
-    stepDone: string;
-    stepCurrent: string;
-    stepPending: string;
-    showTools: string;
-    hideTools: string;
-    showManual: string;
-    hideManual: string;
     authorNote: string;
     authorNoteAria: string;
     whatLabel: string;
@@ -59,23 +47,7 @@ export interface Messages {
     pinnedLabel: string;
     closeNote: string;
     focusTarget: string;
-    verifyAction: string;
-    verifyAgain: string;
-    verifying: string;
-    readyToEdit: string;
-    readyToVerify: string;
-    checkingStatus: string;
-    failedTitle: string;
-    failedSummary: string;
-    returnToEdit: string;
-    completeTitle: string;
-    completeSummary: string;
-    partialTitle: string;
-    partialSummary: string;
     partialSelfChecksSummary: string;
-    passedCasesCount: string;
-    failedCasesCount: string;
-    checkRegionLabel: string;
   };
   changeExplanations: {
     trigger: string;
@@ -105,45 +77,15 @@ export interface Messages {
   brandTitle: string;
   dismissToast: string;
   topbar: {
-    homeTooltip: string;
-    courseMenuLabel: string;
-    courseMenuEmpty: string;
-    builtinGroupLabel: string;
-    importedGroupLabel: string;
-    importLocalAction: string;
-    backToHomeAction: string;
-    progressLabel: string;
     focusModeLabel: string;
     focusModeTooltip: string;
     envStatusLabel: string;
     envStatusTooltip: string;
-    appearance: string;
-    appearanceTooltip: string;
-    tutorLabel: string;
-    tutorTooltip: string;
     settingsLabel: string;
     settingsTooltip: string;
   };
   welcome: {
-    ariaLabel: string;
-    heroTitle: string;
-    heroSubtitle: string;
-    primaryCtaContinue: string;
-    primaryCtaStart: string;
-    secondaryCtaImport: string;
-    resumeSummaryPrefix: string;
-    localFirstSummary: string;
-    footerDesktop: string;
-    footerLanguages: string;
-    footerTutor: string;
-    coursesHeading: string;
-    filterGroupLabel: string;
-    filterAll: string;
     importedBadge: string;
-    recentHeading: string;
-    newCoursePack: string;
-    recentEmptyTitle: string;
-    recentEmptyHint: string;
   };
   importModal: {
     title: string;
@@ -382,16 +324,6 @@ export interface Messages {
     lspGuidance: Record<OptionalLsp, string>;
   };
   appearance: {
-    dialogLabel: string;
-    title: string;
-    close: string;
-    accentLabel: string;
-    accentGroupLabel: string;
-    copyConfig: string;
-    copiedToast: string;
-    copyFailedToast: string;
-    themeLabel: string;
-    themeGroupLabel: string;
     homeThemeLabel: string;
     homeThemeGroupLabel: string;
     workbenchThemeLabel: string;
@@ -406,7 +338,6 @@ export interface Messages {
     codePreviewLabel: string;
     localeLabel: string;
     localeGroupLabel: string;
-    accents: Record<AccentPreset, string>;
   };
   tutor: {
     settingsTab: string;
@@ -811,17 +742,6 @@ export const zhCN: Messages = {
   },
   guided: {
     regionLabel: "引导式练习工作区",
-    objectivesLabel: "当前练习步骤",
-    stepFind: "定位代码",
-    stepEdit: "修改代码",
-    stepVerify: "运行验收",
-    stepDone: "已完成",
-    stepCurrent: "当前步骤",
-    stepPending: "待完成",
-    showTools: "工作区工具",
-    hideTools: "收起工作区工具",
-    showManual: "完整手册",
-    hideManual: "收起手册",
     authorNote: "作者说明",
     authorNoteAria: "作者说明：{objective}",
     whatLabel: "改动内容",
@@ -829,23 +749,7 @@ export const zhCN: Messages = {
     pinnedLabel: "已固定",
     closeNote: "关闭说明",
     focusTarget: "定位目标代码",
-    verifyAction: "运行验收",
-    verifyAgain: "重新验收",
-    verifying: "验收中…",
-    readyToEdit: "修改高亮的目标代码，然后运行课程测试套件进行验收。",
-    readyToVerify: "已检测到代码改动，点击运行验收执行课程测试套件。",
-    checkingStatus: "正在保存修改并运行课程测试套件…",
-    failedTitle: "验收未通过",
-    failedSummary: "查看下方预期与实际结果，回到高亮代码继续修改。",
-    returnToEdit: "回到目标代码",
-    completeTitle: "练习已完成",
-    completeSummary: "全部测试已通过，工作区学习进度已保存。",
-    partialTitle: "仍有必选验收未完成",
-    partialSummary: "部分检查已运行或被跳过，完成所有必选验收后才会标记本练习完成。",
     partialSelfChecksSummary: "自动验收已通过，请完成剩余必选自查项以完成本练习。",
-    passedCasesCount: "{passed}/{total} 条测试通过",
-    failedCasesCount: "{failed}/{total} 条测试未通过",
-    checkRegionLabel: "练习验收与反馈",
   },
   changeExplanations: {
     trigger: "变更说明",
@@ -875,47 +779,15 @@ export const zhCN: Messages = {
   brandTitle: "CodeLab Studio",
   dismissToast: "关闭提示",
   topbar: {
-    homeTooltip: "返回课程主页",
-    courseMenuLabel: "切换或导入课程",
-    courseMenuEmpty: "选择课程",
-    builtinGroupLabel: "内置课程包",
-    importedGroupLabel: "已导入课程",
-    importLocalAction: "导入本地 Markdown / Git 或创作课程包…",
-    backToHomeAction: "返回课程主页",
-    progressLabel: "实战练习进度",
     focusModeLabel: "专注模式",
-    focusModeTooltip: "折叠 / 展开左侧手册（⌘/Ctrl + B）",
+    focusModeTooltip: "收起 / 展开左右侧栏（⌘/Ctrl + B）",
     envStatusLabel: "运行环境",
     envStatusTooltip: "本机环境与四语言托管运行时状态",
-    appearance: "外观",
-    appearanceTooltip: "外观定制：双主题、8 组强调色、代码字号与界面语言",
-    tutorLabel: "AI 助教",
-    tutorTooltip: "展开 / 收起本机 ACP 助教抽屉",
     settingsLabel: "设置",
     settingsTooltip: "设置（ACP 助教、四语言运行时、编辑器与桌面、隐私与本地数据）",
   },
   welcome: {
-    ariaLabel: "课程主页",
-    heroTitle: "开始今天的本地实战。",
-    heroSubtitle:
-      "打开本地实践手册或课程包，在同一窗口里读文档、写代码、跑终端与自动验收。",
-    primaryCtaContinue: "继续上次工作区：{title}",
-    primaryCtaStart: "开始内置 Go / GoFrame 实战",
-    secondaryCtaImport: "导入本地 Markdown / 课程包",
-    resumeSummaryPrefix: "最近进度 · {title}",
-    localFirstSummary: "本地优先 · 零登录、离线完整可用",
-    footerDesktop: "开源本地桌面端",
-    footerLanguages: "支持 Go / JS·TS / Python / Java",
-    footerTutor: "支持本机 ACP 助教",
-    coursesHeading: "选择一门课程开始",
-    filterGroupLabel: "按语言筛选",
-    filterAll: "全部",
     importedBadge: "已导入",
-    recentHeading: "最近的工作区",
-    newCoursePack: "+ 创作新课程包",
-    recentEmptyTitle: "暂无最近打开的工作区",
-    recentEmptyHint:
-      "从上方选择内置课程或导入本地课程包后，你的工作区记录将显示在这里。",
   },
   importModal: {
     title: "导入或创作课程包",
@@ -1207,16 +1079,6 @@ export const zhCN: Messages = {
     },
   },
   appearance: {
-    dialogLabel: "外观定制",
-    title: "外观定制",
-    close: "关闭外观抽屉",
-    accentLabel: "强调色",
-    accentGroupLabel: "选择强调色",
-    copyConfig: "复制主题配置",
-    copiedToast: "已复制主题配置（{theme} · {accent}）",
-    copyFailedToast: "无法访问剪贴板，请手动复制配置。",
-    themeLabel: "主题模式",
-    themeGroupLabel: "切换主题模式",
     homeThemeLabel: "首页外观",
     homeThemeGroupLabel: "切换首页外观",
     workbenchThemeLabel: "工坊外观",
@@ -1231,16 +1093,6 @@ export const zhCN: Messages = {
     codePreviewLabel: "代码预览",
     localeLabel: "界面语言",
     localeGroupLabel: "切换界面语言",
-    accents: {
-      neutral: "中性灰",
-      violet: "紫罗兰",
-      blue: "钴蓝",
-      green: "翠绿",
-      amber: "琥珀",
-      orange: "暖橙",
-      coral: "珊瑚",
-      rose: "玫红",
-    },
   },
   tutor: {
     settingsTab: "ACP 助教",
@@ -1483,13 +1335,13 @@ export const zhCN: Messages = {
       privacy: "隐私与本地数据",
     },
     editor: {
-      intro: "主题、强调色、代码字号、默认外部 IDE 与界面语言会即时同步到顶部栏、外观抽屉、编辑器与课程主页。",
+      intro: "首页与工坊独立明暗外观、代码字号、默认外部 IDE 与界面语言会即时同步并本地持久化。",
       externalIdeLabel: "默认外部 IDE",
       externalIdeHint: "点击工作区「在 IDE 中打开」时默认使用的本地编辑器。",
       shortcutsHeading: "桌面快捷键",
-      shortcutFocusMode: "折叠 / 展开左侧手册（专注模式）",
+      shortcutFocusMode: "收起 / 展开左右侧栏（专注模式）",
       shortcutSaveFile: "保存当前活跃文件",
-      shortcutCloseOverlay: "关闭当前抽屉、弹窗或菜单",
+      shortcutCloseOverlay: "关闭当前弹窗或浮层",
     },
     privacy: {
       bannerTitle: "100% 本地优先 · 零远程遥测",

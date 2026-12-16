@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import themeInitScript from "../../public/theme-init.js?raw";
 import { App } from "../App";
 import { formatDomainError } from "../i18n";
@@ -9,8 +9,8 @@ import { FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.dataset.accent = "neutral";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.dataset.homeTheme = "light";
   document.documentElement.dataset.workbenchTheme = "dark";
   document.documentElement.dataset.surface = "camp";
@@ -39,10 +39,14 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    // Cold-start applies authoritative settings from CoreClient
+    // Cold-start applies authoritative dual-scene settings from CoreClient without legacy theme/accent attrs
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("学习概览");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(document.documentElement.dataset.accent).toBe("neutral");
+    expect(document.documentElement.dataset.homeTheme).toBe("light");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("dark");
+    expect(document.documentElement.dataset.surface).toBe("camp");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("light");
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
     expect(document.documentElement.lang).toBe("zh-CN");
     expect(
       document.documentElement.style.getPropertyValue("--code-size")
@@ -70,10 +74,9 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(within(recentList).getByText("4 / 10 题")).toBeInTheDocument();
   });
 
-  it("switches theme, 8 accents, code font size, language, copies theme config, and persists via CoreClient", async () => {
+  it("switches dual-scene themes, code font size, and language in Settings without legacy accent swatches, and persists via CoreClient", async () => {
     const client = new FakeCoreClient();
     const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText");
     const { unmount } = render(<App client={client} />);
 
     await screen.findByRole("heading", { level: 1 });
@@ -85,19 +88,22 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     const dialog = screen.getByRole("dialog", { name: "设置" });
     await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
 
-    // Verify all 8 Arc accent swatches exist and pick Rose
-    const accentGroup = within(dialog).getByRole("group", {
-      name: "选择强调色",
-    });
-    expect(within(accentGroup).getAllByRole("button")).toHaveLength(8);
-    await user.click(
-      within(accentGroup).getByRole("button", { name: "玫红" })
-    );
-    expect(document.documentElement.dataset.accent).toBe("rose");
+    // Legacy 8-color accent swatches, single-theme toggle, and copy-config button are retired
+    expect(within(dialog).queryByRole("group", { name: "选择强调色" })).toBeNull();
+    expect(within(dialog).queryByRole("group", { name: "切换明暗主题" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "复制主题配置" })).toBeNull();
 
-    // Switch to Dark theme
-    await user.click(within(dialog).getByRole("button", { name: "深色" }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    // Switch Home theme to Dark and Workshop theme to Light independently
+    const homeThemeGroup = within(dialog).getByRole("radiogroup", { name: "切换首页外观" });
+    await user.click(within(homeThemeGroup).getByRole("radio", { name: "深色" }));
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
+    expect(document.documentElement.dataset.surfaceTheme).toBe("dark");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("dark");
+
+    const workshopThemeGroup = within(dialog).getByRole("radiogroup", { name: "切换工坊外观" });
+    await user.click(within(workshopThemeGroup).getByRole("radio", { name: "浅色" }));
+    expect(document.documentElement.dataset.workbenchTheme).toBe("light");
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
 
     // Switch code font size to Large (15px)
     await user.click(within(dialog).getByRole("button", { name: "大字 15" }));
@@ -111,18 +117,6 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Overview"
     );
-
-    // Copy theme config in English
-    await user.click(
-      within(dialog).getByRole("button", { name: "Copy theme config" })
-    );
-    expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0]).toContain('data-theme="dark"');
-    expect(writeText.mock.calls[0][0]).toContain('data-accent="rose"');
-    expect(writeText.mock.calls[0][0]).toContain("--code-size: 15px;");
-    expect(
-      await screen.findByText("Copied theme config (Dark · Rose)")
-    ).toBeInTheDocument();
 
     // Escape closes Settings dialog and restores focus to Settings button
     await user.keyboard("{Escape}");
@@ -142,8 +136,10 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
       "Overview"
     );
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(document.documentElement.dataset.accent).toBe("rose");
+    expect(document.documentElement.dataset.homeTheme).toBe("dark");
+    expect(document.documentElement.dataset.workbenchTheme).toBe("light");
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
     expect(
       document.documentElement.style.getPropertyValue("--code-size")
     ).toBe("15px");
@@ -185,7 +181,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     await user.click(screen.getByRole("button", { name: "设置" }));
     const dialog = screen.getByRole("dialog", { name: "设置" });
     await user.click(within(dialog).getByRole("tab", { name: "编辑器与桌面" }));
-    await user.click(within(dialog).getByRole("button", { name: "深色" }));
+    const homeGroupZh = within(dialog).getByRole("radiogroup", { name: "切换首页外观" });
+    await user.click(within(homeGroupZh).getByRole("radio", { name: "深色" }));
 
     expect(
       await screen.findByText(
@@ -200,7 +197,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
       code: "STORAGE_WRITE_FAILED",
       details: { store: "settings" },
     });
-    await user.click(within(dialog).getByRole("button", { name: "Dark" }));
+    const homeGroupEn = within(dialog).getByRole("radiogroup", { name: "Switch Home theme" });
+    await user.click(within(homeGroupEn).getByRole("radio", { name: "Dark" }));
 
     expect(
       await screen.findByText(
@@ -247,8 +245,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     window.localStorage.setItem(
       APPEARANCE_CACHE_KEY,
       JSON.stringify({
-        theme: "dark",
-        accent: "blue",
+        homeTheme: "dark",
+        workbenchTheme: "dark",
         codeFontSize: 12.5,
         locale: "en-US",
       })
@@ -256,8 +254,8 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
 
     const client = new FakeCoreClient({
       settings: {
-        theme: "dark",
-        accent: "blue",
+        homeTheme: "dark",
+        workbenchTheme: "dark",
         codeFontSize: 12.5,
         locale: "en-US",
       },
@@ -475,12 +473,14 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     expect(document.documentElement.dataset.homeTheme).toBe("dark");
     expect(document.documentElement.dataset.workbenchTheme).toBe("light");
 
-    // Cache written back preserves both scene themes and preferredIde
+    // Cache written back preserves both scene themes and preferredIde without legacy theme/accent keys
     const persistedCache = JSON.parse(
       window.localStorage.getItem(APPEARANCE_CACHE_KEY) ?? "{}"
     ) as Record<string, unknown>;
     expect(persistedCache.homeTheme).toBe("dark");
     expect(persistedCache.workbenchTheme).toBe("light");
+    expect(persistedCache.theme).toBeUndefined();
+    expect(persistedCache.accent).toBeUndefined();
     expect(persistedCache.codeFontSize).toBe(15);
     expect(persistedCache.locale).toBe("en-US");
     expect(persistedCache.preferredIde).toBe("cursor");

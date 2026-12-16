@@ -23,8 +23,8 @@ import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.dataset.accent = "neutral";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.lang = "zh-CN";
 });
 
@@ -78,12 +78,11 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("interpolates localized theme and accent labels in the copied theme toast in both locales", async () => {
+  it("localizes dual-scene theme labels and switches live between zh-CN and en-US in EditorSettingsPanel", async () => {
     const client = new FakeCoreClient({
-      settings: { locale: "zh-CN", theme: "dark", accent: "violet" },
+      settings: { locale: "zh-CN", homeTheme: "dark", workbenchTheme: "light" },
     });
     const user = userEvent.setup();
-    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 
     render(<App client={client} />);
     await screen.findByRole("heading", { level: 1 });
@@ -91,20 +90,23 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     await user.click(screen.getByRole("button", { name: "设置" }));
     const settingsDialog = screen.getByRole("dialog", { name: "设置" });
     await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
-    await user.click(within(settingsDialog).getByRole("button", { name: "复制主题配置" }));
 
     expect(
-      await screen.findByText("已复制主题配置（深色 · 紫罗兰）")
+      within(settingsDialog).getByRole("radiogroup", { name: "切换首页外观" })
     ).toBeInTheDocument();
+    expect(
+      within(settingsDialog).getByRole("radiogroup", { name: "切换工坊外观" })
+    ).toBeInTheDocument();
+    expect(within(settingsDialog).queryByRole("button", { name: "复制主题配置" })).toBeNull();
 
     await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
-    await user.click(
-      within(settingsDialog).getByRole("button", { name: "Copy theme config" })
-    );
-
     expect(
-      await screen.findByText("Copied theme config (Dark · Violet)")
+      within(settingsDialog).getByRole("radiogroup", { name: "Switch Home theme" })
     ).toBeInTheDocument();
+    expect(
+      within(settingsDialog).getByRole("radiogroup", { name: "Switch Workshop theme" })
+    ).toBeInTheDocument();
+    expect(within(settingsDialog).queryByRole("button", { name: "Copy theme config" })).toBeNull();
   });
 
   it("localizes the custom ACP preset badge in zh-CN across TutorDrawer and TutorSettingsPanel", async () => {
