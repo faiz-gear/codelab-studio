@@ -1,15 +1,15 @@
 ---
 name: verify-codelab-studio
-description: Run CodeLab Studio acceptance checks in the Tauri desktop window for Course Packs, Workspace editing and resume, Reference Solutions, commands and Checks, runtime and language servers, ACP Tutor, Settings, Git import, and authored Trial Workspaces.
+description: Run CodeLab Studio acceptance checks in the Tauri desktop window for Camp Home, Three-Column Workshop layout, Course Packs, Workspace editing and resume, inline Reference Solutions diff, commands and Managed Daemons, Checks and learning activity, language servers, ACP Tutor, Settings, Git import, and authored Trial Workspaces.
 ---
 
 # Verify CodeLab Studio
 
-Run the [feature map](features/README.md) from the repo root. Use the Tauri window and the operating system's folder picker for UI actions. The [Playwright browser fixture](../../../src/__tests__/browser/README.md) runs Vite on port 1421 with `FakeCoreClient`. Its selectors and keyboard actions can guide desktop interaction. Desktop evidence comes from the native window and the Workspace on disk.
+Run the [feature map](features/README.md) from the repo root. Use the Tauri window (at least `1024×720`) and the operating system's folder picker for UI actions. The [Playwright browser fixture](../../../src/__tests__/browser/README.md) runs Vite on port 1421 with `FakeCoreClient`. Its selectors and keyboard actions can guide desktop interaction. Desktop evidence comes from the native window and the Workspace on disk.
 
 ## Launch
 
-Use an unlocked macOS graphical session with pnpm, Rust and the Tauri build prerequisites. Install missing frontend dependencies with `pnpm install --frozen-lockfile`. Use a desktop driver with window capture and input access, or operate the window directly. On macOS, an automated driver needs Accessibility access for interaction and Screen Recording access for capture. Keep the driver focused on the window owned by this run.
+Use an unlocked macOS graphical session with pnpm, Rust and the Tauri build prerequisites. Install missing frontend dependencies with `pnpm install --frozen-lockfile`. Use a desktop driver with window capture and input access (such as `orca computer` on macOS), or operate the window directly. On macOS, an automated driver needs Accessibility access for interaction and Screen Recording access for capture. Keep the driver focused on the window owned by this run.
 
 Create the evidence directory before checking the console. Run the setup in a shell that you can reuse for the second launch.
 
@@ -48,7 +48,7 @@ launch_verify() {
 launch_verify 1
 ```
 
-Tauri starts Vite through `beforeDevCommand` and builds the native shell. The launch log shows Vite and the `Running` line for the checkout's `codelab-studio` binary. Wait for its **CodeLab Studio** window to show the welcome page and built-in course button. On the second launch, expect the welcome page and a recent Workspace with the temporary path. [Tauri config](../../../src-tauri/tauri.conf.json) · [Tauri entry point](../../../src-tauri/src/lib.rs)
+Tauri starts Vite through `beforeDevCommand` and builds the native shell. The launch log shows Vite and the `Running` line for the checkout's `codelab-studio` binary. Wait for its **CodeLab Studio** window to show **Camp Home** (**学习概览** / **Overview**) in the default warm-paper light theme, with the procedural mountain landscape resume hero card (**开始练习** / **Start**), the **我的课程** (**My Courses**) list, and the empty **学习记录** (**Learning Activity**) card. On the second launch, expect **Camp Home** with **继续练习** (**Continue**) on the hero card and the temporary Workspace listed under sidebar **最近打开** (**Recent**) and the **工作区** (**Workspaces**) view. [Tauri config](../../../src-tauri/tauri.conf.json) · [Tauri entry point](../../../src-tauri/src/lib.rs)
 
 ## Doctor
 
@@ -61,13 +61,13 @@ lsof -nP -iTCP:1420 -sTCP:LISTEN
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://localhost:1420/
 ```
 
-Confirm the app executable is the one in the launch log. Use the listener PID reported by `lsof` in `ps -p PID -o pid=,ppid=,pgid=,command=` and match it to the same launch process tree or group. Record both PIDs for teardown. Confirm the expected welcome controls in the native window before reporting readiness. Keep the launch log and report the last observed step if boot, desktop input or capture is blocked.
+Confirm the app executable is the one in the launch log. Use the listener PID reported by `lsof` in `ps -p PID -o pid=,ppid=,pgid=,command=` and match it to the same launch process tree or group. Record both PIDs for teardown. Confirm the expected **Camp Home** controls (**学习概览**, **课程库**, **工作区**, **导入课程**, hero CTA) in the native window before reporting readiness. Keep the launch log and report the last observed step if boot, desktop input or capture is blocked.
 
 If input or capture fails while the app and listener checks pass, repeat the [console lock check](#launch) and append its output to the Doctor log.
 
 ## Drive and evidence
 
-For a full pass, start with the [save and restart journey](features/workspace-save.md), then follow the remaining recipes in the [feature map](features/README.md). Save screenshots, file assertions, process details and launch logs to the per-run directory printed as `evidence`. Record the chosen entry point, visible outcome, and each failed or blocked assertion in `run.txt`. Each screenshot must show this run's app window or the native picker it opened. For macOS window capture, use `screencapture -x -l "$VERIFY_WINDOW_ID" "$VERIFY_EVIDENCE/01-welcome.png"`. For the picker, use its window ID or capture the app window with the attached picker visible.
+For a full pass, start with [Camp Home](features/camp-home.md) and the [save and restart journey](features/workspace-save.md), then follow the remaining recipes in the [feature map](features/README.md). Save screenshots, file assertions, process details and launch logs to the per-run directory printed as `evidence`. Record the chosen entry point, visible outcome, and each failed or blocked assertion in `run.txt`. Each screenshot must show this run's app window or the native picker it opened. For macOS window capture, use `screencapture -x -l "$VERIFY_WINDOW_ID" "$VERIFY_EVIDENCE/01-camp-home.png"` or `orca computer screenshot`. For the picker, use its window ID or capture the app window with the attached picker visible.
 
 For Git import, run `.agents/skills/verify-codelab-studio/scripts/serve-git-fixture.py "$VERIFY_TMP/git"` with the [Git fixture setup](features/git-course-pack.md#loopback-fixture).
 
