@@ -1,0 +1,857 @@
+/* ==========================================================================
+   CodeLab Studio — Phase 2a B Three-Column Workshop Shell
+   Consumes dual-scene tokens (--scene-*) under data-surface="workshop"
+   Desktop-first >= 1024x720 (no <= 740px mobile 3-tab rules)
+   ========================================================================== */
+
+/* ---------- Workshop Surface Semantic Token Bridge ---------- */
+:root[data-surface="workshop"][data-surface-theme="light"] {
+  color-scheme: light;
+  --background: var(--scene-paper);
+  --surface: var(--scene-paper);
+  --surface-raised: var(--scene-paper);
+  --surface-muted: var(--scene-wash);
+  --surface-subtle: var(--scene-select);
+  --sidebar-fill: var(--scene-wash);
+  --hover-fill: var(--scene-hover);
+  --active-fill: var(--scene-select);
+  --foreground: var(--scene-ink);
+  --text-secondary: var(--scene-sub);
+  --text-muted: var(--scene-quiet);
+  --border: var(--scene-stroke);
+  --border-subtle: var(--scene-stroke);
+  --border-strong: color-mix(in srgb, var(--scene-ink) 24%, var(--scene-stroke));
+  --accent: var(--scene-accent);
+  --accent-strong: var(--scene-accent);
+  --accent-subtle: var(--scene-select);
+  --accent-foreground: var(--scene-on-accent);
+  --control-on: var(--scene-accent);
+  --control-glyph: var(--scene-on-accent);
+  --seg-track: var(--scene-wash);
+  --seg-thumb: var(--scene-paper);
+  --success: var(--scene-good);
+  --danger: var(--scene-bad);
+}
+
+:root[data-surface="workshop"][data-surface-theme="dark"] {
+  color-scheme: dark;
+  --background: var(--scene-paper);
+  --surface: var(--scene-paper);
+  --surface-raised: #202026;
+  --surface-muted: #222228;
+  --surface-subtle: #27272e;
+  --sidebar-fill: var(--scene-wash);
+  --hover-fill: var(--scene-hover);
+  --active-fill: var(--scene-select);
+  --foreground: var(--scene-ink);
+  --text-secondary: var(--scene-sub);
+  --text-muted: var(--scene-quiet);
+  --border: var(--scene-stroke);
+  --border-subtle: #25252b;
+  --border-strong: #44444e;
+  --accent: var(--scene-accent);
+  --accent-strong: #d4ceff;
+  --accent-subtle: var(--scene-select);
+  --accent-foreground: var(--scene-on-accent);
+  --control-on: var(--scene-accent);
+  --control-glyph: var(--scene-on-accent);
+  --control-track: #35353d;
+  --seg-track: var(--scene-wash);
+  --seg-thumb: #24242b;
+  --success: var(--scene-good);
+  --success-ink: #0d2118;
+  --danger: var(--scene-bad);
+  --danger-glyph: #2a120c;
+  --danger-ink: #2a120c;
+  --ai: var(--scene-accent);
+  --shadow-resting: 0 1px 2px rgb(0 0 0 / 26%);
+  --shadow-raised: 0 8px 22px rgb(0 0 0 / 34%);
+  --shadow-floating: 0 22px 55px rgb(0 0 0 / 48%);
+  --overlay-scrim: rgb(0 0 0 / 56%);
+}
+
+.view-host--workshop {
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+}
+
+/* ---------- Workshop Top Bar (.desk-top) ---------- */
+.desk-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 14px;
+  background: var(--scene-wash);
+  border-bottom: 1px solid var(--scene-stroke);
+  color: var(--scene-ink);
+  flex-wrap: nowrap;
+  position: relative;
+  z-index: 20;
+}
+
+.desk-top-left,
+.desk-top-center,
+.desk-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.desk-top-left {
+  flex: 0 0 auto;
+}
+
+.desk-top-center {
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 10px;
+}
+
+.desk-top-tools {
+  flex: 0 0 auto;
+}
+
+.desk-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--scene-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.desk-home > svg {
+  color: var(--scene-quiet);
+  transition: transform var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+.desk-home:hover {
+  background: var(--scene-hover);
+}
+
+.desk-home:hover > svg {
+  color: var(--scene-ink);
+  transform: translateX(-2px);
+}
+
+.desk-home .lab-brand {
+  font-size: 15px;
+  gap: 8px;
+}
+
+.desk-home .lab-brand svg {
+  width: 26px;
+  height: 26px;
+}
+
+.desk-search {
+  width: clamp(148px, 20vw, 260px);
+  height: 34px;
+  flex: 0 1 auto;
+}
+
+.desk-search-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.desk-jump-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.desk-jump-current {
+  height: 32px;
+  padding: 0 8px;
+  max-width: 210px;
+  min-width: 0;
+  color: var(--scene-ink);
+}
+
+.desk-jump-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.desk-top-tools .lab-icon[aria-pressed="true"] {
+  background: var(--scene-select);
+  color: var(--scene-accent);
+}
+
+.desk-top :is(.desk-home, .lab-search, .lab-button, .lab-icon):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.desk-top .topbar-preflight-button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--scene-sub);
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+}
+
+.desk-top .topbar-preflight-button:hover {
+  background: var(--scene-hover);
+  color: var(--scene-ink);
+}
+
+/* ---------- B Three-Column Workshop Container ---------- */
+.wb--workshop {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+  position: relative;
+}
+
+.wb--workshop.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.wb--workshop.is-resizing-y {
+  cursor: row-resize;
+  user-select: none;
+}
+
+.wb--workshop .split-x {
+  width: 6px;
+  margin-inline: -3px;
+  flex: none;
+  position: relative;
+  z-index: 8;
+  cursor: col-resize;
+  background: transparent;
+}
+
+.wb--workshop .split-x::after {
+  content: "";
+  position: absolute;
+  inset: 0 2.5px;
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.wb--workshop .split-x:hover::after,
+.wb--workshop .split-x:focus-visible::after,
+.wb--workshop .split-x.is-drag::after {
+  background: var(--scene-accent);
+}
+
+.wb--workshop .split-x:focus-visible {
+  outline: none;
+}
+
+/* ---------- Column 1: Left Rail (.desk-chapters) ---------- */
+.desk-chapters {
+  width: clamp(228px, 19vw, 300px);
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--scene-wash);
+  border-right: 1px solid var(--scene-stroke);
+  overflow: hidden;
+}
+
+.desk-ridge {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  height: clamp(64px, 10vh, 96px);
+  overflow: hidden;
+  mask-image: linear-gradient(black 65%, transparent);
+}
+
+.desk-ridge .lab-valley {
+  width: 132%;
+  left: auto;
+  right: 0;
+}
+
+.desk-rail-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 10px 10px;
+  border-bottom: 1px solid var(--scene-stroke);
+  flex: none;
+}
+
+.lab-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--scene-ink);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.lab-picker:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.lab-picker:hover:not(:disabled) {
+  background: var(--scene-hover);
+}
+
+.desk-picker-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-rail-track {
+  padding-inline: 6px;
+}
+
+.desk-rail-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--scene-ink) 5%, transparent);
+  border: 1px solid var(--scene-stroke);
+}
+
+.desk-rail-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.desk-rail-mode-btn:hover {
+  color: var(--scene-ink);
+}
+
+.desk-rail-mode-btn[aria-pressed="true"] {
+  background: var(--scene-paper);
+  color: var(--scene-accent);
+  box-shadow: var(--shadow-resting);
+}
+
+.desk-rail-mode-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+/* Chapters List inside Left Rail */
+.chapter-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 8px 8px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scroll-padding-block: 8px;
+}
+
+.chapter-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--scene-sub);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.chapter-link:hover {
+  background: var(--scene-hover);
+  color: var(--scene-ink);
+}
+
+.chapter-link[aria-current="step"] {
+  background: var(--scene-select);
+  color: var(--scene-accent);
+  font-weight: 500;
+}
+
+.chapter-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.chapter-link .step-dot {
+  margin-top: 3px;
+}
+
+.chapter-link-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.chapter-link-title {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chapter-link-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chapter-kind-pill {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--scene-ink) 6%, transparent);
+  color: var(--scene-quiet);
+  white-space: nowrap;
+}
+
+.chapter-link[aria-current="step"] .chapter-kind-pill {
+  background: color-mix(in srgb, var(--scene-accent) 14%, transparent);
+  color: var(--scene-accent);
+}
+
+.chapter-entry-file {
+  font-size: 11px;
+  color: var(--scene-quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.chapter-link[aria-current="step"] .chapter-entry-file {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* Extended step-dot states for Workshop Chapters */
+.step-dot[data-state="failure"] {
+  border-color: var(--scene-bad);
+  color: var(--scene-bad);
+}
+
+.step-dot[data-state="running"] {
+  border-color: var(--scene-accent) transparent var(--scene-accent) var(--scene-accent);
+  animation: desk-spin 0.75s linear infinite;
+}
+
+@keyframes desk-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Files Panel inside Left Rail */
+.desk-files-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.desk-files-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--scene-stroke);
+  flex: none;
+}
+
+.desk-files-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.desk-files-icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.desk-files-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+  flex: none;
+}
+
+.desk-files-create-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.desk-files-tree-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.desk-files-panel .workspace-tree {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  border-right: 0;
+  background: transparent;
+  padding: 6px;
+}
+
+.desk-files-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 14px;
+  color: var(--scene-quiet);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.desk-files-empty p {
+  margin: 0;
+}
+
+/* ---------- Column 2: Center Editor + Bottom Pane (.desk-writing) ---------- */
+.wb--workshop .pane-center.desk-writing {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--scene-paper);
+}
+
+/* ---------- Central Gate Card (Unbound / Untrusted) ---------- */
+.workshop-gate-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--scene-paper);
+}
+
+.workshop-gate-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  flex: none;
+}
+
+.workshop-gate-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.workshop-gate-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px 24px;
+  overflow: auto;
+}
+
+.workshop-gate-card {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 26px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  box-shadow: var(--shadow-resting);
+}
+
+.workshop-gate-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--scene-select);
+  color: var(--scene-accent);
+}
+
+.workshop-gate-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--scene-ink);
+}
+
+.workshop-gate-lead {
+  margin: 0;
+  color: var(--scene-sub);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.workshop-gate-source {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+  color: var(--scene-sub);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workshop-gate-note {
+  margin: 0;
+  color: var(--scene-quiet);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.workshop-gate-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---------- Column 3: Right Pane (.desk-guide: Instructions / AI Tutor) ---------- */
+.wb--workshop .pane-right.desk-guide {
+  width: clamp(310px, 26vw, 420px);
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--scene-wash);
+  border-left: 1px solid var(--scene-stroke);
+  overflow: hidden;
+}
+
+.guide-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  height: 44px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  flex: none;
+}
+
+.guide-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.guide-tab-btn:hover {
+  color: var(--scene-ink);
+}
+
+.guide-tab-btn[aria-pressed="true"] {
+  color: var(--scene-accent);
+  box-shadow: inset 0 -2px 0 var(--scene-accent);
+}
+
+.guide-tab-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.desk-guide-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.desk-guide-body .manual-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 14px 14px 20px;
+}
+
+.desk-guide-body .tutor-drawer {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  border-left: 0;
+  background: transparent;
+  animation: none;
+}
+
+.desk-guide-body .cmd-head {
+  gap: 4px;
+  padding: 0 6px 0 8px;
+}
+
+.desk-guide-body .cwd-pill,
+.desk-guide-body .arc-action-button.cwd-pill {
+  min-width: 0;
+  max-width: 92px;
+  padding: 0 6px;
+}
+
+.desk-guide-body .cmd-actions {
+  gap: 3px;
+}
+
+.wb--workshop .desk-chapters[hidden],
+.wb--workshop .pane-right.desk-guide[hidden],
+.wb--workshop .split-x[hidden] {
+  display: none;
+}
+
+@container (max-width: 370px) {
+  .desk-guide-body .cmd-shell > span {
+    display: none;
+  }
+
+  .desk-guide-body .cmd-head .badge {
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
+
+  .desk-guide-body .cmd-actions .btn--xs {
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .desk-guide-body .cwd-pill,
+  .desk-guide-body .arc-action-button.cwd-pill {
+    max-width: 72px;
+    font-size: 10.5px;
+  }
+}
+
+/* ---------- Compact Desktop Breakpoint (1024x720..1180px) ---------- */
+@media (max-width: 1180px) {
+  .desk-top {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  .desk-search {
+    width: clamp(132px, 16vw, 192px);
+  }
+
+  .desk-jump-current {
+    max-width: 150px;
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 1130px) {
+  .desk-chapters {
+    width: 206px;
+  }
+
+  .wb--workshop .pane-right.desk-guide {
+    width: 294px;
+  }
+
+  .desk-guide-body .manual-scroll {
+    padding: 12px 10px 18px;
+  }
+
+  .desk-rail-top {
+    padding: 6px 8px 8px;
+  }
+
+  .chapter-link {
+    padding: 8px;
+    gap: 8px;
+  }
+}

@@ -160,40 +160,40 @@ test("supports resizable workbench splitters (terminal, file tree, manual, and d
   await termSplitter.dblclick();
   await expect.poll(async () => Math.abs((await measureViewport()).height - defaultMetrics.height)).toBeLessThanOrEqual(4);
 
-  // 2. File tree <-> editor splitter at 1440x900
+  // 2. Left Rail (Chapters / Files) <-> Center splitter at 1440x900
   await page.getByRole("button", { name: "Files", exact: true }).click();
-  const tree = page.getByRole("navigation", { name: "Files" });
-  const initialTreeWidth = Math.round((await tree.boundingBox())!.width);
-  const treeSplitter = page.getByTestId("file-tree-splitter");
-  const treeSplitterBox = (await treeSplitter.boundingBox())!;
-  await page.mouse.move(treeSplitterBox.x + treeSplitterBox.width / 2, treeSplitterBox.y + 40);
+  const leftRail = page.getByTestId("workshop-left-rail");
+  const initialLeftWidth = Math.round((await leftRail.boundingBox())!.width);
+  const leftSplitter = page.getByTestId("left-splitter");
+  const leftSplitterBox = (await leftSplitter.boundingBox())!;
+  await page.mouse.move(leftSplitterBox.x + leftSplitterBox.width / 2, leftSplitterBox.y + 80);
   await page.mouse.down();
-  await page.mouse.move(treeSplitterBox.x + 90, treeSplitterBox.y + 40, { steps: 5 });
+  await page.mouse.move(leftSplitterBox.x + 60, leftSplitterBox.y + 80, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => Math.round((await tree.boundingBox())!.width)).toBeGreaterThan(initialTreeWidth + 50);
-  await treeSplitter.dblclick();
-  await expect.poll(async () => Math.abs(Math.round((await tree.boundingBox())!.width) - initialTreeWidth)).toBeLessThanOrEqual(4);
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await expect.poll(async () => Math.round((await leftRail.boundingBox())!.width)).toBeGreaterThan(initialLeftWidth + 40);
+  await leftSplitter.dblclick();
+  await expect.poll(async () => Math.abs(Math.round((await leftRail.boundingBox())!.width) - initialLeftWidth)).toBeLessThanOrEqual(4);
 
-  // 3. Docked AI Tutor <-> editor splitter at 1440x900 preserves >=560px editor floor
+  // 3. Center <-> Right Pane (Instructions / AI Tutor) splitter at 1440x900 preserves >=560px editor floor
   await page.getByRole("button", { name: "AI Tutor" }).click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toHaveAttribute("data-layout", "docked");
-  const initialTutorWidth = Math.round((await tutorDrawer.boundingBox())!.width);
-  const tutorSplitter = page.getByTestId("tutor-splitter");
-  const tutorSplitterBox = (await tutorSplitter.boundingBox())!;
-  await page.mouse.move(tutorSplitterBox.x + tutorSplitterBox.width / 2, tutorSplitterBox.y + 80);
+  const rightPane = page.getByTestId("manual-pane");
+  const initialRightWidth = Math.round((await rightPane.boundingBox())!.width);
+  const rightSplitter = page.getByTestId("right-splitter");
+  const rightSplitterBox = (await rightSplitter.boundingBox())!;
+  await page.mouse.move(rightSplitterBox.x + rightSplitterBox.width / 2, rightSplitterBox.y + 80);
   await page.mouse.down();
-  await page.mouse.move(tutorSplitterBox.x - 100, tutorSplitterBox.y + 80, { steps: 5 });
+  await page.mouse.move(rightSplitterBox.x - 90, rightSplitterBox.y + 80, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => Math.round((await tutorDrawer.boundingBox())!.width)).toBeGreaterThan(initialTutorWidth + 50);
+  await expect.poll(async () => Math.round((await rightPane.boundingBox())!.width)).toBeGreaterThan(initialRightWidth + 50);
   const centerWidth = await page.locator(".pane-center").evaluate((el) => el.getBoundingClientRect().width);
   expect(centerWidth).toBeGreaterThanOrEqual(560);
-  await tutorSplitter.dblclick();
-  await expect.poll(async () => Math.abs(Math.round((await tutorDrawer.boundingBox())!.width) - initialTutorWidth)).toBeLessThanOrEqual(4);
+  await rightSplitter.dblclick();
+  await expect.poll(async () => Math.abs(Math.round((await rightPane.boundingBox())!.width) - initialRightWidth)).toBeLessThanOrEqual(4);
   await page.getByRole("button", { name: "Close AI Tutor drawer" }).click();
 
-  // 4. Narrow desktop viewport (1024x720): maximize/restore, terminal drag floor, and file-tree overlay mode
+  // 4. Narrow desktop viewport (1024x720): maximize/restore, terminal drag floor, and zero horizontal overflow
   await page.setViewportSize({ width: 1024, height: 720 });
   const narrowNormal = await measureViewport();
   await page.getByRole("button", { name: "Maximize terminal" }).click();
@@ -204,34 +204,31 @@ test("supports resizable workbench splitters (terminal, file tree, manual, and d
   await page.getByRole("button", { name: "Restore terminal size" }).click();
   await expect.poll(async () => Math.abs((await measureViewport()).height - narrowNormal.height)).toBeLessThanOrEqual(4);
 
-  // At 1024x720 (<735px editor container), opening Files switches tree into overlay mode and hides inline splitter
-  await page.getByRole("button", { name: "Files", exact: true }).click();
-  await expect(page.getByTestId("file-tree-splitter")).toBeHidden();
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(1024);
 
   expect(errors).toEqual([]);
 });
 
-test("docked AI Tutor keeps manual splitter aria-valuenow within bounds and ArrowLeft shrinks the manual pane at 1440x900 and 1280x800", async ({
+test("3-column Workshop splitters keep aria-valuenow within bounds and support keyboard Arrow resize + Home reset at 1440x900 and 1280x800", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  const readManualSplitterAria = () =>
-    page.getByTestId("workbench-splitter").evaluate((el) => ({
+  const readRightSplitterAria = () =>
+    page.getByTestId("right-splitter").evaluate((el) => ({
       min: Number(el.getAttribute("aria-valuemin")),
       now: Number(el.getAttribute("aria-valuenow")),
       max: Number(el.getAttribute("aria-valuemax")),
     }));
 
-  const measureManualWidth = () =>
-    page.locator(".pane-left").evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  const measureRightWidth = () =>
+    page.getByTestId("manual-pane").evaluate((el) => Math.round(el.getBoundingClientRect().width));
 
   for (const vp of [
-    { name: "1440x900", width: 1440, height: 900, expectedDefaultWidth: 461, expectedMax: 520 },
-    { name: "1280x800", width: 1280, height: 800, expectedDefaultWidth: 358, expectedMax: 400 },
+    { name: "1440x900", width: 1440, height: 900, minCenterFloor: 560 },
+    { name: "1280x800", width: 1280, height: 800, minCenterFloor: 520 },
   ]) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/src/__tests__/browser/workspace.html");
@@ -239,69 +236,41 @@ test("docked AI Tutor keeps manual splitter aria-valuenow within bounds and Arro
     await page.getByRole("button", { name: "Choose Workspace" }).click();
 
     await page.getByRole("button", { name: "AI Tutor" }).click();
-    const tutorDrawer = page.getByTestId("tutor-drawer");
-    await expect(tutorDrawer).toHaveAttribute("data-layout", "docked");
+    await expect(page.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");
 
-    // Wait for the docked CSS width transition on .pane-left to settle.
-    await expect
-      .poll(measureManualWidth)
-      .toBe(vp.expectedDefaultWidth);
-
-    const beforeWidth = await measureManualWidth();
-    const beforeAria = await readManualSplitterAria();
-    expect(beforeAria.max, `${vp.name} aria-valuemax`).toBe(vp.expectedMax);
+    const beforeWidth = await measureRightWidth();
+    const beforeAria = await readRightSplitterAria();
     expect(beforeAria.now, `${vp.name} aria-valuenow >= aria-valuemin`).toBeGreaterThanOrEqual(beforeAria.min);
     expect(beforeAria.now, `${vp.name} aria-valuenow <= aria-valuemax`).toBeLessThanOrEqual(beforeAria.max);
-    expect(Math.abs(beforeAria.now - beforeWidth), `${vp.name} aria-valuenow matches rendered width`).toBeLessThanOrEqual(1);
+    expect(Math.abs(beforeAria.now - beforeWidth), `${vp.name} aria-valuenow matches rendered width`).toBeLessThanOrEqual(2);
 
-    const manualSplitter = page.getByTestId("workbench-splitter");
-    await manualSplitter.focus();
-    await page.keyboard.press("ArrowLeft");
+    const rightSplitter = page.getByTestId("right-splitter");
+    await rightSplitter.focus();
+    await page.keyboard.press("ArrowRight");
 
     await expect
-      .poll(measureManualWidth)
-      .toBe(vp.expectedDefaultWidth - 24);
+      .poll(measureRightWidth)
+      .toBe(beforeWidth - 24);
 
-    const afterWidth = await measureManualWidth();
-    expect(afterWidth, `${vp.name} ArrowLeft shrinks .pane-left`).toBeLessThan(beforeWidth);
+    const afterWidth = await measureRightWidth();
+    expect(afterWidth, `${vp.name} ArrowRight shrinks right pane`).toBeLessThan(beforeWidth);
 
-    const afterAria = await readManualSplitterAria();
-    expect(afterAria.now, `${vp.name} post-ArrowLeft aria-valuenow >= min`).toBeGreaterThanOrEqual(afterAria.min);
-    expect(afterAria.now, `${vp.name} post-ArrowLeft aria-valuenow <= max`).toBeLessThanOrEqual(afterAria.max);
-    expect(Math.abs(afterAria.now - afterWidth), `${vp.name} post-ArrowLeft aria-valuenow matches width`).toBeLessThanOrEqual(1);
+    const afterAria = await readRightSplitterAria();
+    expect(afterAria.now).toBeGreaterThanOrEqual(afterAria.min);
+    expect(afterAria.now).toBeLessThanOrEqual(afterAria.max);
+    expect(Math.abs(afterAria.now - afterWidth)).toBeLessThanOrEqual(2);
 
-    // Home resets manual width to auto docked default and keeps aria-valuenow valid.
+    // Home resets right pane width to default
     await page.keyboard.press("Home");
-    await expect
-      .poll(measureManualWidth)
-      .toBe(vp.expectedDefaultWidth);
-    const resetAria = await readManualSplitterAria();
-    expect(resetAria.now).toBe(vp.expectedDefaultWidth);
+    await expect.poll(measureRightWidth).toBe(beforeWidth);
+
+    // Widening right pane maximally never violates center editor minimum floor
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("ArrowLeft");
+    }
+    const centerWidth = await page.locator(".pane-center").evaluate((el) => el.getBoundingClientRect().width);
+    expect(centerWidth, `${vp.name} center editor floor`).toBeGreaterThanOrEqual(vp.minCenterFloor);
   }
-
-  // At 1440x900, widening docked AI Tutor past the point where manual max-width < 32% still keeps
-  // aria-valuenow <= aria-valuemax and lets ArrowLeft shrink .pane-left on the first keypress.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByRole("button", { name: "Choose Workspace" }).click();
-  await page.getByRole("button", { name: "AI Tutor" }).click();
-  await expect(page.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");
-
-  const tutorSplitter = page.getByTestId("tutor-splitter");
-  await tutorSplitter.focus();
-  // 360 + 4 * 24 = 456px tutor width -> manualBounds.maxPx = 1440 - 560 - 456 = 424px (< 32% = 461px)
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press("ArrowLeft");
-  }
-  await expect.poll(measureManualWidth).toBe(424);
-  const clampedAria = await readManualSplitterAria();
-  expect(clampedAria.max).toBe(424);
-  expect(clampedAria.now).toBe(424);
-
-  await page.getByTestId("workbench-splitter").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(measureManualWidth).toBe(400);
 
   expect(errors).toEqual([]);
 });

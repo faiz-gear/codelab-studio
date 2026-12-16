@@ -297,8 +297,7 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     });
 
     // Return Home
-    await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
-    await user.click(screen.getByRole("menuitem", { name: "返回课程主页" }));
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
     await screen.findByRole("heading", { level: 1 });
 
     // 2. Clicking segment 1 ("练习 1" -> first exercise ex-0) on Hero progress rail jumps directly to ex-0
@@ -312,8 +311,7 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     ).toBeInTheDocument();
 
     // Return Home
-    await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
-    await user.click(screen.getByRole("menuitem", { name: "返回课程主页" }));
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
     await screen.findByRole("heading", { level: 1 });
 
     // 3. Clicking a course WITHOUT a recent workspace (Python) enters workbench workspace-choose gate
@@ -325,8 +323,7 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     expect(await screen.findByRole("button", { name: "选择工作区" })).toBeInTheDocument();
 
     // Return Home
-    await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
-    await user.click(screen.getByRole("menuitem", { name: "返回课程主页" }));
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
     await screen.findByRole("heading", { level: 1 });
 
     // 4. Opening an UNTRUSTED external course workspace enters trust gate (no bound workspace execution)
@@ -415,8 +412,7 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     expect(await screen.findByRole("tab", { name: /handler\.go/ })).toBeInTheDocument();
 
     // 5. Return Home and click Hero "练习目录" quick trigger -> opens course + chapters palette
-    await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
-    await user.click(screen.getByRole("menuitem", { name: "返回课程主页" }));
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
     await screen.findByRole("heading", { level: 1 });
 
     await user.click(screen.getByRole("button", { name: "练习目录" }));

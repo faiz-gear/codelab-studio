@@ -227,10 +227,9 @@ test("keeps Change Explanation markers distinct from language-server .monaco-hov
   await marker.hover();
   await expect(page.getByTestId("change-note-popover-pipeline-imports")).toBeVisible();
 
-  // Switch to Exercise 2 (missing explanation data): no Explain changes toggle or markers, ordinary Exercise intact
-  await page.getByRole("button", { name: "Chapter outline" }).click();
+  // Switch to Exercise 2 (missing explanation data) via persistent Left Rail Chapters view
   await page
-    .getByTestId("chapter-outline-drawer")
+    .getByTestId("workshop-chapter-list")
     .getByRole("button", { name: /Exercise 2: Raw Event Cleaning & Field Normalization/ })
     .click();
   await expect(page.getByTestId("explain-changes-toggle")).toHaveCount(0);

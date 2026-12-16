@@ -300,19 +300,20 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
         payload: { kind: "builtin", courseId },
       });
 
-      // Return Home via TopBar dropdown and verify all 4 builtins are listed
-      await user.click(screen.getByRole("button", { name: /切换或导入课程/ }));
-      const menu = screen.getByRole("menu", { name: "切换或导入课程" });
-      expect(within(menu).getByRole("menuitem", { name: /Go 与 GoFrame 开发实践/ })).toBeInTheDocument();
-      expect(within(menu).getByRole("menuitem", { name: /TypeScript 数据流水线实战/ })).toBeInTheDocument();
-      expect(within(menu).getByRole("menuitem", { name: /Python 数据清洗与订单统计/ })).toBeInTheDocument();
-      expect(within(menu).getByRole("menuitem", { name: /Java 21 并发限流器实战/ })).toBeInTheDocument();
-      await user.click(within(menu).getByRole("menuitem", { name: "返回课程主页" }));
+      // Verify all 4 builtins in Workshop Course Switcher (CommandPalette) and return Home
+      await user.click(screen.getByTestId("workshop-course-switcher"));
+      const palette = await screen.findByTestId("command-palette");
+      expect(within(palette).getByRole("option", { name: /Go 与 GoFrame 开发实践/ })).toBeInTheDocument();
+      expect(within(palette).getByRole("option", { name: /TypeScript 数据流水线实战/ })).toBeInTheDocument();
+      expect(within(palette).getByRole("option", { name: /Python 数据清洗与订单统计/ })).toBeInTheDocument();
+      expect(within(palette).getByRole("option", { name: /Java 21 并发限流器实战/ })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: "返回首页" }));
       await screen.findByRole("heading", { level: 1 });
     }
   });
 
-  it("traps keyboard focus inside ImportCourseModal and AppearanceDrawer, supports roving mode keys, and preserves per-mode paths", async () => {
+  it("traps keyboard focus inside ImportCourseModal and CommandPalette, supports roving mode keys, and preserves per-mode paths", async () => {
     const client = new FakeCoreClient({
       settings: { locale: "en-US" },
     });
@@ -388,20 +389,18 @@ describe("CodeLab Studio frontend seam (CoreClient)", () => {
     ).not.toBeInTheDocument();
     expect(importTrigger).toHaveFocus();
 
-    // Enter Workbench and verify Tab wraps inside AppearanceDrawer
+    // Enter Workshop and verify Tab wraps inside CommandPalette and Escape restores focus
     await user.click(screen.getByRole("button", { name: "Start" }));
-    const appearanceTrigger = await screen.findByRole("button", { name: "Appearance" });
-    await user.click(appearanceTrigger);
-    const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
-    const drawerClose = within(drawer).getByRole("button", {
-      name: "Close appearance drawer",
-    });
-    expect(drawerClose).toHaveFocus();
+    const quickFindTrigger = await screen.findByTestId("workshop-quick-find");
+    await user.click(quickFindTrigger);
+    const palette = screen.getByTestId("command-palette");
+    const paletteInput = within(palette).getByRole("textbox");
+    expect(paletteInput).toHaveFocus();
     await user.tab({ shift: true });
-    expect(drawer.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement).not.toBe(drawerClose);
-    await user.tab();
-    expect(drawerClose).toHaveFocus();
+    expect(palette.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
+    expect(quickFindTrigger).toHaveFocus();
   });
 
   it("hydrates dual-scene themes, legacy cache fallback, and active surface dataset before first paint and across views", async () => {

@@ -677,10 +677,12 @@ export interface Messages {
   commandPalette: {
     title: string;
     chaptersTitle: string;
+    coursesTitle: string;
     close: string;
     placeholderHome: string;
     placeholderWorkbench: string;
     placeholderChapters: string;
+    placeholderCourses: string;
     emptyResults: string;
     groups: {
       chapters: string;
@@ -693,6 +695,41 @@ export interface Messages {
     guideChapterTag: string;
     exerciseChapterTag: string;
     resultsAriaLabel: string;
+  };
+  workshop: {
+    topbarAriaLabel: string;
+    backHome: string;
+    quickFind: string;
+    chapterPickerTitle: string;
+    switchWorkshopThemeToDark: string;
+    switchWorkshopThemeToLight: string;
+    leftRailAriaLabel: string;
+    switchCourse: string;
+    railModeAriaLabel: string;
+    railTabChapters: string;
+    railTabFiles: string;
+    chapterListAriaLabel: string;
+    progressAriaLabel: string;
+    chapterStates: {
+      new: string;
+      current: string;
+      running: string;
+      passed: string;
+      failure: string;
+    };
+    filesLockedHint: string;
+    filesUntrustedHint: string;
+    locateActiveFile: string;
+    refreshFiles: string;
+    leftSplitterAriaLabel: string;
+    leftSplitterTitle: string;
+    rightSplitterAriaLabel: string;
+    rightSplitterTitle: string;
+    rightTabsAriaLabel: string;
+    tabInstructions: string;
+    tabTutor: string;
+    gateAriaLabel: string;
+    gateReadOnlyHint: string;
   };
   shortcutsModal: {
     title: string;
@@ -1630,10 +1667,12 @@ export const zhCN: Messages = {
   commandPalette: {
     title: "快速查找",
     chaptersTitle: "练习目录",
+    coursesTitle: "切换课程",
     close: "关闭快速查找",
     placeholderHome: "搜索课程或本地工作区…",
     placeholderWorkbench: "搜索当前课程章节、工作区文件或切换课程…",
     placeholderChapters: "筛选当前课程章节…",
+    placeholderCourses: "搜索并切换到其它课程…",
     emptyResults: "没有找到匹配项。",
     groups: {
       chapters: "当前课程章节",
@@ -1646,6 +1685,41 @@ export const zhCN: Messages = {
     guideChapterTag: "导读",
     exerciseChapterTag: "练习",
     resultsAriaLabel: "查找结果",
+  },
+  workshop: {
+    topbarAriaLabel: "学习工坊顶栏",
+    backHome: "返回首页",
+    quickFind: "快速查找",
+    chapterPickerTitle: "选择章节",
+    switchWorkshopThemeToDark: "切换工坊为深色外观",
+    switchWorkshopThemeToLight: "切换工坊为浅色外观",
+    leftRailAriaLabel: "章节与文件栏",
+    switchCourse: "切换课程",
+    railModeAriaLabel: "切换左栏视图",
+    railTabChapters: "章节",
+    railTabFiles: "文件",
+    chapterListAriaLabel: "课程章节列表",
+    progressAriaLabel: "练习进度",
+    chapterStates: {
+      new: "未开始",
+      current: "当前章节",
+      running: "正在验收",
+      passed: "已通过",
+      failure: "验收未通过",
+    },
+    filesLockedHint: "选择并绑定本地工作区后，可在此浏览与新建工作区文件。",
+    filesUntrustedHint: "请先信任当前外部课程来源，再绑定本地工作区浏览文件。",
+    locateActiveFile: "定位当前文件",
+    refreshFiles: "刷新文件树",
+    leftSplitterAriaLabel: "调整左侧栏宽度",
+    leftSplitterTitle: "拖拽调整左栏宽度，双击恢复默认",
+    rightSplitterAriaLabel: "调整右侧栏宽度",
+    rightSplitterTitle: "拖拽调整右栏宽度，双击恢复默认",
+    rightTabsAriaLabel: "切换练习说明与 AI 助教",
+    tabInstructions: "练习说明",
+    tabTutor: "AI 助教",
+    gateAriaLabel: "工作区与课程准入引导",
+    gateReadOnlyHint: "右侧练习说明已开放只读预览，完成确认后即可开始编辑与运行命令。",
   },
   shortcutsModal: {
     title: "键盘快捷键",

@@ -13,10 +13,10 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import type * as MonacoApi from "monaco-editor/editor/editor.api.js";
 import {
-  courseSourceLocation,
   type Chapter,
   type ContextQuote,
   type GlobalSettings,
@@ -55,9 +55,6 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   FileCodeIcon,
-  FolderIcon,
-  MenuIcon,
-  PanelLeftOpenIcon,
   RefreshIcon,
   SparklesIcon,
 } from "./Icons";
@@ -85,13 +82,20 @@ import {
 import { mapReferenceRangeToWorkspace } from "../workspace/referenceRange";
 import {
   clamp,
-  computeBottomBounds,
-  computeDockedTutorBounds,
-  computeManualBounds,
+  computeWorkshopBottomBounds,
+  computeWorkshopLeftBounds,
+  computeWorkshopRightBounds,
   DEFAULT_TERMINAL_HEIGHT_PX,
   DEFAULT_VERIFICATION_HEIGHT_PX,
-  resolveHorizontalWorkbenchWidths,
-} from "./workbenchLayout";
+  resolveWorkshopHorizontalWidths,
+  WORKSHOP_SPLITTER_STEP_PX,
+} from "./workshop/workshopLayout";
+import { WorkshopGateCard } from "./workshop/WorkshopGateCard";
+import {
+  WorkshopLeftRail,
+  type WorkshopLeftRailMode,
+} from "./workshop/WorkshopLeftRail";
+import { WorkshopRightPane } from "./workshop/WorkshopRightPane";
 
 const ignoreExecutionError = () => {};
 const staticSnapshot = () => emptyWorkbench;
@@ -146,6 +150,8 @@ export interface CourseWorkbenchProps {
   onOpenTutorSettings?: (trigger: HTMLElement) => void;
   onOpenTutor?: () => void;
   onCloseTutor?: () => void;
+  tutorTriggerRef?: RefObject<HTMLButtonElement | null>;
+  onOpenCourseSwitcher?: (trigger: HTMLElement) => void;
 }
 
 function getFileBasename(filePath: string): string {
@@ -183,37 +189,37 @@ export function CourseWorkbench({
   onOpenTutorSettings,
   onOpenTutor,
   onCloseTutor,
+  tutorTriggerRef,
+  onOpenCourseSwitcher,
 }: CourseWorkbenchProps) {
   const verification = useVerification(course.trusted ? client : undefined, session, onExecutionError);
   const [resultsOpen, setResultsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const handleCloseOutline = useCallback(() => setOutlineOpen(false), []);
-  const [manualWidthPx, setManualWidthPx] = useState<number | null>(null);
-  const [tutorWidthPx, setTutorWidthPx] = useState<number | null>(null);
+  const [leftRailMode, setLeftRailMode] = useState<WorkshopLeftRailMode>("chapters");
+  const externalOpenFileRef = useRef<((path: string) => Promise<void>) | null>(null);
+  const [leftWidthPx, setLeftWidthPx] = useState<number | null>(null);
+  const [rightWidthPx, setRightWidthPx] = useState<number | null>(null);
   const [bottomHeightPx, setBottomHeightPx] = useState<number | null>(null);
   const [terminalMaximized, setTerminalMaximized] = useState(false);
-  const [dragAxis, setDragAxis] = useState<"manual" | "tutor" | "terminal" | null>(null);
+  const [dragAxis, setDragAxis] = useState<"left" | "right" | "terminal" | null>(null);
   const [wbWidth, setWbWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1280
   );
   const [paneCenterHeight, setPaneCenterHeight] = useState(() =>
-    typeof window !== "undefined" ? Math.max(400, window.innerHeight - 48) : 720
+    typeof window !== "undefined" ? Math.max(400, window.innerHeight - 54) : 720
   );
   const [stripHeight, setStripHeight] = useState(38);
-  const [isTutorOverlay, setIsTutorOverlay] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < 1280
-  );
   useEffect(() => {
     if (typeof window === "undefined") return;
     const syncLayout = () => {
-      setIsTutorOverlay(window.innerWidth < 1280);
       const wbRect = wbRef.current?.getBoundingClientRect();
       if (wbRect && wbRect.width > 0) setWbWidth(wbRect.width);
       else setWbWidth(window.innerWidth);
       const centerRect = paneCenterRef.current?.getBoundingClientRect();
       if (centerRect && centerRect.height > 0) setPaneCenterHeight(centerRect.height);
-      else setPaneCenterHeight(Math.max(400, window.innerHeight - 48));
+      else setPaneCenterHeight(Math.max(400, window.innerHeight - 54));
       const measuredStrip = stripRef.current?.getBoundingClientRect().height;
       if (measuredStrip && measuredStrip > 0) setStripHeight(measuredStrip);
     };
@@ -784,20 +790,18 @@ export function CourseWorkbench({
   const mountOutlineInCenter = isGuided && (hideManualForGuided || focusMode);
   const isOutlineVisible = outlineOpen && (!focusMode || isGuided);
 
-  const isTutorDocked = tutorOpen && !isTutorOverlay;
   const hasOpenTerminal = execution.terminals.some(({ id }) => id === execution.active);
   const showBottomWorkbench = !isGuided || guidedToolsOpen || hasOpenTerminal;
   const effectiveTerminalMaximized = terminalMaximized && hasOpenTerminal;
 
-  const horizontalLayout = resolveHorizontalWorkbenchWidths({
+  const horizontalLayout = resolveWorkshopHorizontalWidths({
     containerWidth: wbWidth,
     focusMode,
-    isTutorDocked,
-    manualWidthPx,
-    tutorWidthPx,
+    leftWidthPx,
+    rightWidthPx,
   });
 
-  const bottomBounds = computeBottomBounds(paneCenterHeight, stripHeight);
+  const bottomBounds = computeWorkshopBottomBounds(paneCenterHeight, stripHeight);
   const defaultBottomHeight = resultsOpen
     ? DEFAULT_VERIFICATION_HEIGHT_PX
     : DEFAULT_TERMINAL_HEIGHT_PX;
@@ -810,100 +814,35 @@ export function CourseWorkbench({
     ? bottomBounds.maximizedPx
     : restoredBottomHeightPx;
 
-  const clampManualWidth = useCallback((clientX: number): number | null => {
-    const container = wbRef.current;
-    if (!container) return null;
-    const rect = container.getBoundingClientRect();
-    const containerWidth = rect.width || window.innerWidth || 1280;
-    const { minPx, maxPx } = computeManualBounds(
-      containerWidth,
-      isTutorDocked,
-      horizontalLayout.effectiveTutorWidthPx
-    );
-    const rawPx = Math.round(clientX - rect.left);
-    return clamp(rawPx, minPx, maxPx);
-  }, [horizontalLayout.effectiveTutorWidthPx, isTutorDocked]);
-
-  const handleSplitterMouseDown = (
-    event: React.MouseEvent<HTMLDivElement>
-  ) => {
-    if (focusMode) return;
-    event.preventDefault();
-    setDragAxis("manual");
-
-    const handleMove = (moveEvent: MouseEvent) => {
-      const clamped = clampManualWidth(moveEvent.clientX);
-      if (clamped !== null) {
-        setManualWidthPx(clamped);
-      }
-    };
-
-    const handleUp = () => {
-      setDragAxis(null);
-      window.removeEventListener("mousemove", handleMove);
-      window.removeEventListener("mouseup", handleUp);
-    };
-
-    window.addEventListener("mousemove", handleMove);
-    window.addEventListener("mouseup", handleUp);
-  };
-
-  const handleSplitterDoubleClick = () => {
-    setManualWidthPx(null);
-  };
-
-  const handleSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (focusMode) return;
-    const containerWidth = wbRef.current?.getBoundingClientRect().width || wbWidth || 1280;
-    const liveLayout = resolveHorizontalWorkbenchWidths({
-      containerWidth,
-      focusMode,
-      isTutorDocked,
-      manualWidthPx,
-      tutorWidthPx,
-    });
-    const currentPx = liveLayout.displayManualWidthPx;
-    const { minPx, maxPx } = liveLayout.manualBounds;
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      setManualWidthPx(clamp(currentPx - 24, minPx, maxPx));
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      setManualWidthPx(clamp(currentPx + 24, minPx, maxPx));
-    } else if (event.key === "Home" || event.key === "Enter") {
-      event.preventDefault();
-      setManualWidthPx(null);
-    }
-  };
-
-  const clampTutorWidth = useCallback(
+  const clampLeftWidth = useCallback(
     (clientX: number): number | null => {
       const container = wbRef.current;
       if (!container) return null;
       const rect = container.getBoundingClientRect();
       const containerWidth = rect.width || window.innerWidth || 1280;
-      const { minPx, maxPx } = computeDockedTutorBounds(
+      const { minPx, maxPx } = computeWorkshopLeftBounds(
         containerWidth,
-        focusMode,
-        horizontalLayout.effectiveManualWidthPx
+        horizontalLayout.displayRightWidthPx
       );
-      const rawPx = Math.round(rect.right - clientX);
+      const rawPx = Math.round(clientX - rect.left);
       return clamp(rawPx, minPx, maxPx);
     },
-    [focusMode, horizontalLayout.effectiveManualWidthPx]
+    [horizontalLayout.displayRightWidthPx]
   );
 
-  const handleTutorSplitterMouseDown = (
+  const handleLeftSplitterMouseDown = (
     event: React.MouseEvent<HTMLDivElement>
   ) => {
-    if (!isTutorDocked) return;
+    if (focusMode) return;
     event.preventDefault();
-    setDragAxis("tutor");
+    const measuredWidth = wbRef.current?.getBoundingClientRect().width;
+    if (measuredWidth && measuredWidth > 0) setWbWidth(measuredWidth);
+    setDragAxis("left");
 
     const handleMove = (moveEvent: MouseEvent) => {
-      const clamped = clampTutorWidth(moveEvent.clientX);
+      const clamped = clampLeftWidth(moveEvent.clientX);
       if (clamped !== null) {
-        setTutorWidthPx(clamped);
+        setLeftWidthPx(clamped);
       }
     };
 
@@ -917,24 +856,107 @@ export function CourseWorkbench({
     window.addEventListener("mouseup", handleUp);
   };
 
-  const handleTutorSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!isTutorDocked) return;
-    const containerWidth = wbRef.current?.getBoundingClientRect().width || wbWidth || 1280;
-    const { minPx, maxPx } = computeDockedTutorBounds(
+  const handleLeftSplitterDoubleClick = () => {
+    setLeftWidthPx(null);
+  };
+
+  const handleLeftSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (focusMode) return;
+    const measuredWidth = wbRef.current?.getBoundingClientRect().width;
+    const containerWidth = measuredWidth || wbWidth || 1280;
+    if (measuredWidth && measuredWidth > 0 && measuredWidth !== wbWidth) {
+      setWbWidth(measuredWidth);
+    }
+    const liveLayout = resolveWorkshopHorizontalWidths({
       containerWidth,
       focusMode,
-      horizontalLayout.effectiveManualWidthPx
-    );
-    const currentPx = horizontalLayout.effectiveTutorWidthPx;
+      leftWidthPx,
+      rightWidthPx,
+    });
+    const currentPx = liveLayout.displayLeftWidthPx;
+    const { minPx, maxPx } = liveLayout.leftBounds;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      setTutorWidthPx(clamp(currentPx + 24, minPx, maxPx));
+      setLeftWidthPx(clamp(currentPx - WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      setTutorWidthPx(clamp(currentPx - 24, minPx, maxPx));
+      setLeftWidthPx(clamp(currentPx + WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
     } else if (event.key === "Home" || event.key === "Enter") {
       event.preventDefault();
-      setTutorWidthPx(null);
+      setLeftWidthPx(null);
+    }
+  };
+
+  const clampRightWidth = useCallback(
+    (clientX: number): number | null => {
+      const container = wbRef.current;
+      if (!container) return null;
+      const rect = container.getBoundingClientRect();
+      const containerWidth = rect.width || window.innerWidth || 1280;
+      const { minPx, maxPx } = computeWorkshopRightBounds(
+        containerWidth,
+        horizontalLayout.displayLeftWidthPx
+      );
+      const rawPx = Math.round(rect.right - clientX);
+      return clamp(rawPx, minPx, maxPx);
+    },
+    [horizontalLayout.displayLeftWidthPx]
+  );
+
+  const handleRightSplitterMouseDown = (
+    event: React.MouseEvent<HTMLDivElement>
+  ) => {
+    if (focusMode || hideManualForGuided) return;
+    event.preventDefault();
+    const measuredWidth = wbRef.current?.getBoundingClientRect().width;
+    if (measuredWidth && measuredWidth > 0) setWbWidth(measuredWidth);
+    setDragAxis("right");
+
+    const handleMove = (moveEvent: MouseEvent) => {
+      const clamped = clampRightWidth(moveEvent.clientX);
+      if (clamped !== null) {
+        setRightWidthPx(clamped);
+      }
+    };
+
+    const handleUp = () => {
+      setDragAxis(null);
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+    };
+
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+  };
+
+  const handleRightSplitterDoubleClick = () => {
+    setRightWidthPx(null);
+  };
+
+  const handleRightSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (focusMode || hideManualForGuided) return;
+    const measuredWidth = wbRef.current?.getBoundingClientRect().width;
+    const containerWidth = measuredWidth || wbWidth || 1280;
+    if (measuredWidth && measuredWidth > 0 && measuredWidth !== wbWidth) {
+      setWbWidth(measuredWidth);
+    }
+    const liveLayout = resolveWorkshopHorizontalWidths({
+      containerWidth,
+      focusMode,
+      leftWidthPx,
+      rightWidthPx,
+    });
+    const currentPx = liveLayout.displayRightWidthPx;
+    const { minPx, maxPx } = liveLayout.rightBounds;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setRightWidthPx(clamp(currentPx + WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setRightWidthPx(clamp(currentPx - WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
+    } else if (event.key === "Home" || event.key === "Enter") {
+      event.preventDefault();
+      setRightWidthPx(null);
     }
   };
 
@@ -944,7 +966,7 @@ export function CourseWorkbench({
     const rect = center.getBoundingClientRect();
     const measuredHeight = rect.height || paneCenterHeight || 720;
     const measuredStrip = stripRef.current?.getBoundingClientRect().height || 38;
-    const { minPx, maxPx } = computeBottomBounds(measuredHeight, measuredStrip);
+    const { minPx, maxPx } = computeWorkshopBottomBounds(measuredHeight, measuredStrip);
     const rawPx = Math.round(rect.bottom - clientY - measuredStrip);
     return clamp(rawPx, minPx, maxPx);
   }, [paneCenterHeight]);
@@ -984,16 +1006,16 @@ export function CourseWorkbench({
   const handleBottomSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const measuredHeight = paneCenterRef.current?.getBoundingClientRect().height || paneCenterHeight || 720;
     const measuredStrip = stripRef.current?.getBoundingClientRect().height || 38;
-    const { minPx, maxPx } = computeBottomBounds(measuredHeight, measuredStrip);
+    const { minPx, maxPx } = computeWorkshopBottomBounds(measuredHeight, measuredStrip);
     const currentPx = resultsOpen ? restoredBottomHeightPx : effectiveTerminalHeightPx;
     if (event.key === "ArrowUp") {
       event.preventDefault();
       setTerminalMaximized(false);
-      setBottomHeightPx(clamp(currentPx + 24, minPx, maxPx));
+      setBottomHeightPx(clamp(currentPx + WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setTerminalMaximized(false);
-      setBottomHeightPx(clamp(currentPx - 24, minPx, maxPx));
+      setBottomHeightPx(clamp(currentPx - WORKSHOP_SPLITTER_STEP_PX, minPx, maxPx));
     } else if (event.key === "Home" || event.key === "Enter") {
       event.preventDefault();
       setTerminalMaximized(false);
@@ -1001,7 +1023,47 @@ export function CourseWorkbench({
     }
   };
 
+  const handleLeftRailModeChange = useCallback(
+    (nextMode: WorkshopLeftRailMode) => {
+      setLeftRailMode(nextMode);
+      if (nextMode === "files") {
+        recordLocalMetric({ kind: "fileTreeOpen" });
+      }
+    },
+    [recordLocalMetric]
+  );
+
+  const handleOpenLeftRailFile = useCallback(
+    (filePath: string) => {
+      if (externalOpenFileRef.current) {
+        void externalOpenFileRef.current(filePath);
+      } else {
+        void session?.open(filePath);
+      }
+    },
+    [session]
+  );
+
+  const externalFileTreeBinding = useMemo(
+    () => ({
+      open: leftRailMode === "files" && !focusMode,
+      onOpen: () => {
+        if (focusMode) onToggleFocusMode();
+        setLeftRailMode("files");
+      },
+      onToggle: () => {
+        if (focusMode) onToggleFocusMode();
+        setLeftRailMode((current) => (current === "files" ? "chapters" : "files"));
+      },
+      onRegisterOpenHandler: (handler: ((path: string) => Promise<void>) | null) => {
+        externalOpenFileRef.current = handler;
+      },
+    }),
+    [focusMode, leftRailMode, onToggleFocusMode]
+  );
+
   const t = messages.workbench;
+  const tw = messages.workshop;
 
   const exerciseOrdinal = useMemo(() => {
     if (!activeChapter || activeChapter.kind !== "exercise") return null;
@@ -1027,29 +1089,16 @@ export function CourseWorkbench({
     return map;
   }, [activeChapter]);
 
-  const effectiveManualWidthPx = horizontalLayout.effectiveManualWidthPx;
-  const currentManualDisplayPx = horizontalLayout.displayManualWidthPx;
-
-  const paneLeftStyle =
-    !focusMode && effectiveManualWidthPx !== null
-      ? { width: `${effectiveManualWidthPx}px` }
+  const leftRailStyle: CSSProperties | undefined =
+    !focusMode && horizontalLayout.effectiveLeftWidthPx !== null
+      ? { width: `${horizontalLayout.effectiveLeftWidthPx}px` }
       : undefined;
 
-  const wbStyle: CSSProperties | undefined =
-    isTutorDocked && tutorWidthPx !== null
-      ? ({ "--ai-w": `${horizontalLayout.effectiveTutorWidthPx}px` } as CSSProperties)
+  const rightPaneStyle: CSSProperties | undefined =
+    !focusMode && horizontalLayout.effectiveRightWidthPx !== null
+      ? { width: `${horizontalLayout.effectiveRightWidthPx}px` }
       : undefined;
 
-  const sourceBadge =
-    course.source.kind === "builtin"
-      ? t.builtinBadge
-      : course.source.kind === "gitPack"
-        ? messages.coursePack.gitBadge
-        : course.source.kind === "localPack"
-        ? t.localPackBadge
-        : t.localMarkdownBadge;
-
-  const sourceLocation = courseSourceLocation(course.source);
   const w = messages.workspace;
 
   const threeStep = activeChapter?.threeStep ?? null;
@@ -1117,504 +1166,616 @@ export function CourseWorkbench({
     : course.title;
 
   const pendingConfirmation = execution.confirmation;
-  const isResizingX = dragAxis === "manual" || dragAxis === "tutor";
+  const isResizingX = dragAxis === "left" || dragAxis === "right";
   const isResizingY = dragAxis === "terminal";
+  const tutorAvailable = Boolean(
+    onOpenTutor &&
+      onCloseTutor &&
+      onTutorSnapshotChange &&
+      onUpdateSettings &&
+      onOpenTutorSettings
+  );
+
+  const instructionsContent = (
+    <>
+      {course.source.kind === "gitPack" && (
+        <div className="git-course-actions">
+          <ArcButton
+            type="button"
+            className="btn btn--secondary btn--xs"
+            disabled={reloading || switching}
+            onClick={onReloadCourse}
+          >
+            <RefreshIcon size={12} />
+            {reloading ? messages.coursePack.gitLoading : messages.coursePack.gitRefresh}
+          </ArcButton>
+        </div>
+      )}
+
+      {pendingReload ? (
+        <div
+          className="reload-banner"
+          role="status"
+          data-testid="hot-reload-banner"
+        >
+          <div className="reload-copy">
+            <strong>{t.reloadTitle}</strong>
+            <span>
+              {interpolate(t.reloadDetail, { file: reloadFileLabel })}
+            </span>
+          </div>
+          <div className="reload-actions">
+            <ArcButton
+              type="button"
+              className="btn btn--primary btn--xs btn--pill"
+              disabled={reloading}
+              onClick={onReloadCourse}
+            >
+              <RefreshIcon size={12} />
+              <span>{t.reloadAction}</span>
+            </ArcButton>
+            <ArcButton
+              type="button"
+              className="btn btn--ghost btn--xs"
+              onClick={onDismissReload}
+            >
+              {t.reloadDismiss}
+            </ArcButton>
+          </div>
+        </div>
+      ) : null}
+
+      <div
+        ref={manualScrollRef}
+        className="manual-scroll"
+        onMouseDown={() => {
+          manualDraggingRef.current = true;
+        }}
+        onMouseUp={() => {
+          manualDraggingRef.current = false;
+          handleManualSelection();
+        }}
+        onKeyUp={(event) => {
+          if (event.key !== "Escape") handleManualSelection();
+        }}
+        onScroll={() => handleSelectionChange(null)}
+      >
+        {activeChapter ? (
+          <div ref={manualInnerRef} className="manual-inner">
+            {activeIndex === 0 && course.introHtml ? (
+              <div
+                className="course-intro md-prose"
+                data-testid="course-intro"
+                dangerouslySetInnerHTML={{ __html: course.introHtml }}
+              />
+            ) : null}
+
+            <header className="manual-hero">
+              <div className="manual-hero-meta">
+                <span
+                  className={`badge ${
+                    activeChapter.kind === "guide"
+                      ? "badge--neutral"
+                      : "badge--accent"
+                  }`}
+                  data-testid="chapter-kind-badge"
+                >
+                  {activeChapter.kind === "guide"
+                    ? t.chapterKindGuide
+                    : t.chapterKindExercise}
+                </span>
+                <span className="mono chapter-id-chip">
+                  #{activeChapter.chapterId}
+                </span>
+              </div>
+              <h2>{formatChapterTitle(activeChapter, messages)}</h2>
+              {isThreeStepMode && activeChapter.summaryHtml ? (
+                <div
+                  className="md-prose md-prose--summary"
+                  dangerouslySetInnerHTML={{
+                    __html: activeChapter.summaryHtml,
+                  }}
+                />
+              ) : null}
+            </header>
+
+            {isThreeStepMode ? (
+              <div
+                className="three-step-flow"
+                data-testid="three-step-flow"
+              >
+                {visibleStepNumbers.step1 !== null ? (
+                  <section
+                    className="step-section"
+                    data-testid="step-1-section"
+                  >
+                    <div className="step-head">
+                      <span className="step-num">
+                        {visibleStepNumbers.step1}
+                      </span>
+                      <h3>{t.step1Title}</h3>
+                    </div>
+                    {threeStep.step1IntroHtml ? (
+                      <div
+                        className="md-prose"
+                        dangerouslySetInnerHTML={{
+                          __html: threeStep.step1IntroHtml,
+                        }}
+                      />
+                    ) : null}
+                    {threeStep.step1CommandIds.map((cmdId) => {
+                      const cmd = commandById.get(cmdId);
+                      if (!cmd) return null;
+                      return renderCommand(cmd);
+                    })}
+                  </section>
+                ) : null}
+
+                {visibleStepNumbers.step2 !== null ? (
+                  <section
+                    className="step-section"
+                    data-testid="step-2-section"
+                  >
+                    <div className="step-head">
+                      <span className="step-num">
+                        {visibleStepNumbers.step2}
+                      </span>
+                      <h3>{t.step2Title}</h3>
+                      {chapterFile ? (
+                        course.trusted && session ? (
+                          <button
+                            type="button"
+                            className="file-pill mono workspace-chapter-file"
+                            aria-label={interpolate(w.openChapterFile, { path: chapterFile })}
+                            disabled={switching}
+                            onClick={() => void session.open(chapterFile)}
+                          >
+                            <FileCodeIcon size={12} />
+                            <span>{chapterFile}</span>
+                          </button>
+                        ) : (
+                          <span className="file-pill mono">{chapterFile}</span>
+                        )
+                      ) : null}
+                    </div>
+                    {referenceTrigger}
+                    {threeStep.step2Html ? (
+                      <div
+                        className="md-prose"
+                        dangerouslySetInnerHTML={{
+                          __html: threeStep.step2Html,
+                        }}
+                      />
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {visibleStepNumbers.step2 === null &&
+                  course.source.kind !== "localMarkdown" &&
+                  referenceTrigger}
+
+                {visibleStepNumbers.step3 !== null ? (
+                  <section
+                    className="step-section"
+                    data-testid="step-3-section"
+                  >
+                    <div className="step-head">
+                      <span className="step-num">
+                        {visibleStepNumbers.step3}
+                      </span>
+                      <h3>{t.step3Title}</h3>
+                    </div>
+
+                    <div className="verify-card">
+                      {threeStep.requiresDaemon ? (
+                        <div className="daemon-req-note">
+                          <span className="dot dot--ok" aria-hidden="true" />
+                          <span>
+                            {interpolate(t.requiresDaemonLabel, {
+                              label: threeStep.requiresDaemon.label,
+                              port: threeStep.requiresDaemon.port,
+                            })}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {threeStep.step3IntroHtml ? (
+                        <div
+                          className="md-prose"
+                          dangerouslySetInnerHTML={{
+                            __html: threeStep.step3IntroHtml,
+                          }}
+                        />
+                      ) : null}
+
+                      {threeStep.step3Checks.map((check) => {
+                        const result = checkResults.find((r) => r.checkId === check.id);
+                        const isFailed =
+                          result?.status === "failed" || result?.status === "timedOut";
+                        return (
+                          <div key={check.id} className="v-item">
+                            <div className="v-row">
+                              {check.kind === "selfCheck" ? (
+                                <input
+                                  type="checkbox"
+                                  className="arc-checkbox"
+                                  aria-label={check.title}
+                                  disabled={!session || switching || verification.busy}
+                                  checked={chapterProgress?.selfChecks[check.id] ?? false}
+                                  onChange={(event) =>
+                                    session &&
+                                    void verification.update({
+                                      type: "setSelfCheck",
+                                      payload: {
+                                        workspaceId: session.workspace.id,
+                                        chapterId: activeChapter.chapterId,
+                                        checkId: check.id,
+                                        checked: event.target.checked,
+                                      },
+                                    })
+                                  }
+                                />
+                              ) : (
+                                <span
+                                  className={`badge badge--${
+                                    result?.status === "passed"
+                                      ? "success"
+                                      : result?.status === "failed" ||
+                                          result?.status === "timedOut"
+                                        ? "danger"
+                                        : "neutral"
+                                  }`}
+                                >
+                                  {result
+                                    ? messages.verification.status[result.status]
+                                    : t.checkKinds[check.kind]}
+                                </span>
+                              )}
+                              <span className="v-text">
+                                {check.title}
+                                {check.kind === "selfCheck" && check.required && (
+                                  <span className="badge badge--neutral">
+                                    {messages.verification.required}
+                                  </span>
+                                )}
+                              </span>
+                              {result && <span className="mono">{result.durationMs} ms</span>}
+                              {isFailed && result && (
+                                <button
+                                  type="button"
+                                  className="btn btn--ai-soft btn--xs btn--pill"
+                                  aria-label={interpolate(
+                                    messages.tutor.context.askAiCheckFailure,
+                                    { title: check.title }
+                                  )}
+                                  data-testid={`step3-check-ask-ai-${check.id}`}
+                                  onClick={() =>
+                                    triggerAskAI(
+                                      {
+                                        source: "checkFailure",
+                                        label: check.title,
+                                        text: formatCheckFailureQuote(
+                                          check,
+                                          result,
+                                          messages,
+                                          settings.locale
+                                        ),
+                                      },
+                                      messages.tutor.quickPrompts.checkFailure,
+                                      "diagnoseError"
+                                    )
+                                  }
+                                >
+                                  <SparklesIcon size={11} />
+                                  <span>{messages.tutor.context.askAiAction}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div className="verification-actions">
+                        {threeStep.step3Checks.some((c) => c.kind !== "selfCheck") ? (
+                          <ArcButton
+                            className="btn btn--primary btn--sm"
+                            type="button"
+                            disabled={
+                              !session ||
+                              switching ||
+                              verification.busy ||
+                              !!verification.progress?.runningChapterId
+                            }
+                            onClick={() => {
+                              setResultsOpen(true);
+                              void verification.run(activeChapter.chapterId);
+                            }}
+                          >
+                            {verification.progress?.runningChapterId ===
+                            activeChapter.chapterId
+                              ? messages.verification.running
+                              : messages.verification.run}
+                          </ArcButton>
+                        ) : (
+                          <ArcButton
+                            className="btn btn--secondary btn--sm"
+                            type="button"
+                            disabled={
+                              !session ||
+                              switching ||
+                              verification.busy ||
+                              chapterProgress?.completionState === "completed"
+                            }
+                            onClick={() =>
+                              session &&
+                              void verification.update({
+                                type: "completeExercise",
+                                payload: {
+                                  workspaceId: session.workspace.id,
+                                  chapterId: activeChapter.chapterId,
+                                },
+                              })
+                            }
+                          >
+                            {messages.verification.complete}
+                          </ArcButton>
+                        )}
+                        {chapterProgress?.completionState === "completed" && (
+                          <span className="verification-completed">
+                            {messages.verification.completed}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                ) : null}
+
+                {secondaryCommands.length > 0 ? (
+                  <details
+                    className="disclosure"
+                    data-testid="secondary-commands-details"
+                  >
+                    <summary>
+                      <span>
+                        {interpolate(t.secondaryCommandsTitle, {
+                          count: secondaryCommands.length,
+                        })}
+                      </span>
+                    </summary>
+                    <div className="disclosure-body">
+                      {secondaryCommands.map((cmd) => renderCommand(cmd))}
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+            ) : (
+              <div
+                className="linear-flow"
+                data-testid="linear-fallback-flow"
+              >
+                {!course.isBuiltin && activeChapter.kind === "guide" ? (
+                  <div className="fallback-note">
+                    <BookOpenIcon size={13} />
+                    <span>{t.linearFallbackNotice}</span>
+                  </div>
+                ) : null}
+
+                {activeChapter.hasReferenceHint ||
+                (course.source.kind !== "localMarkdown" &&
+                  activeChapter.kind === "exercise")
+                  ? referenceTrigger
+                  : null}
+                {activeChapter.blocks.map((block, blockIdx) => {
+                  if (block.kind === "prose") {
+                    return (
+                      <div
+                        key={`prose-${blockIdx}`}
+                        className="md-prose"
+                        dangerouslySetInnerHTML={{ __html: block.html }}
+                      />
+                    );
+                  }
+                  const cmd = commandById.get(block.commandId);
+                  if (!cmd) return null;
+                  return renderCommand(cmd);
+                })}
+                {activeChapter.kind === "exercise" && (
+                  <div className="verification-actions">
+                    <ArcButton
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={
+                        !session ||
+                        switching ||
+                        chapterProgress?.completionState === "completed"
+                      }
+                      onClick={() =>
+                        session &&
+                        void verification.update({
+                          type: "completeExercise",
+                          payload: {
+                            workspaceId: session.workspace.id,
+                            chapterId: activeChapter.chapterId,
+                          },
+                        })
+                      }
+                    >
+                      {messages.verification.complete}
+                    </ArcButton>
+                    {chapterProgress?.completionState === "completed" && (
+                      <span className="verification-completed">
+                        {messages.verification.completed}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeReflectionsHtml ? (
+              <details
+                className="disclosure"
+                data-testid="reflections-details"
+              >
+                <summary>
+                  <span>{t.reflectionsTitle}</span>
+                </summary>
+                <div className="disclosure-body">
+                  <div
+                    className="reflect-box md-prose"
+                    dangerouslySetInnerHTML={{
+                      __html: activeReflectionsHtml,
+                    }}
+                  />
+                  <div className="reflect-actions">
+                    <button
+                      type="button"
+                      className="btn btn--ai-soft btn--xs btn--pill"
+                      data-testid="reflections-ask-ai"
+                      onClick={() =>
+                        triggerAskAI(
+                          {
+                            source: "reflection",
+                            label: t.reflectionsTitle,
+                            text: htmlToPlainText(activeReflectionsHtml),
+                          },
+                          messages.tutor.quickPrompts.reflection
+                        )
+                      }
+                    >
+                      <SparklesIcon size={12} />
+                      <span>{messages.tutor.context.askAiReflection}</span>
+                    </button>
+                  </div>
+                </div>
+              </details>
+            ) : null}
+
+            <footer className="manual-foot-nav">
+              <ArcButton
+                type="button"
+                className="btn btn--secondary btn--sm manual-foot-btn"
+                disabled={!prevChapter}
+                onClick={() => {
+                  if (prevChapter) onSelectChapter(prevChapter.chapterId);
+                }}
+              >
+                <ChevronLeftIcon size={13} />
+                <span>
+                  {prevChapter
+                    ? formatChapterTitle(prevChapter, messages)
+                    : t.prevChapter}
+                </span>
+              </ArcButton>
+              <ArcButton
+                type="button"
+                className="btn btn--secondary btn--sm manual-foot-btn"
+                disabled={!nextChapter}
+                onClick={() => {
+                  if (nextChapter) onSelectChapter(nextChapter.chapterId);
+                }}
+              >
+                <span>
+                  {nextChapter
+                    ? formatChapterTitle(nextChapter, messages)
+                    : t.nextChapter}
+                </span>
+                <ChevronRightIcon size={13} />
+              </ArcButton>
+            </footer>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+
+  const tutorContent =
+    tutorAvailable &&
+    tutorOpen &&
+    onCloseTutor &&
+    onTutorSnapshotChange &&
+    onUpdateSettings &&
+    onOpenTutorSettings ? (
+      <TutorDrawer
+        open={tutorOpen}
+        overlay={false}
+        client={client}
+        course={course}
+        activeChapterId={activeChapter?.chapterId ?? ""}
+        session={session}
+        editorCursor={editorCursor}
+        verificationProgress={verification.progress}
+        terminalRevision={execution.outputVersion}
+        askRequest={pendingAskRequest}
+        onConsumeAskRequest={handleConsumeAskRequest}
+        settings={settings}
+        messages={messages}
+        snapshot={tutorSnapshot}
+        onSnapshotChange={onTutorSnapshotChange}
+        onUpdateSettings={onUpdateSettings}
+        onOpenTutorSettings={onOpenTutorSettings}
+        onRequestTrust={onRequestTrust}
+        onChooseWorkspace={onChooseWorkspace}
+        onClose={() => {
+          setPendingAskRequest(null);
+          onCloseTutor();
+        }}
+        onError={onExecutionError}
+      />
+    ) : null;
 
   return (
     <section
       ref={wbRef}
-      className={`wb${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isTutorDocked ? " has-tutor-docked" : ""}${isGuided ? " is-guided" : ""}${hideManualForGuided ? " is-guided-focused" : ""}`}
-      style={wbStyle}
+      className={`wb wb--workshop${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isGuided ? " is-guided" : ""}${hideManualForGuided ? " is-guided-focused" : ""}`}
       aria-label={isGuided ? messages.guided.regionLabel : t.ariaLabel}
       data-testid="course-workbench"
+      data-focus={focusMode ? "true" : "false"}
       data-guided={isGuided ? "true" : undefined}
     >
-      {/* Left Pane: Guided 3-Step / Linear Manual */}
-      <aside
-        className="pane-left"
-        style={paneLeftStyle}
-        aria-label={t.manualAriaLabel}
-        data-testid="manual-pane"
-        hidden={hideManualForGuided}
-      >
-        <div className="focus-rail">
-          <ArcButton
-            type="button"
-            className="btn btn--ghost btn--icon btn--sm"
-            aria-label={t.focusRailExpand}
-            title={t.focusRailExpand}
-            onClick={onToggleFocusMode}
-          >
-            <PanelLeftOpenIcon size={16} />
-          </ArcButton>
-          <span className="focus-rail-text">
-            {activeChapter ? formatChapterTitle(activeChapter, messages) : t.focusRailLabel}
-          </span>
-        </div>
-
-        <div className="manual-head manual-head-full">
-          <ArcButton
-            type="button"
-            className="btn btn--ghost btn--icon btn--xs"
-            aria-label={t.outlineToggle}
-            aria-expanded={isOutlineVisible}
-            aria-controls="chapter-outline-drawer"
-            title={t.outlineToggle}
-            onClick={() => setOutlineOpen((open) => !open)}
-          >
-            <MenuIcon size={15} />
-          </ArcButton>
-
-          <span
-            className={`manual-head-title${
-              activeChapter?.kind === "exercise" && exerciseOrdinal !== null
-                ? " mono"
-                : ""
-            }`}
-            data-testid="manual-chapter-pos"
-          >
-            {activeChapter?.kind === "exercise" && exerciseOrdinal !== null
-              ? interpolate(t.exerciseCounter, {
-                  current: exerciseOrdinal,
-                  total: course.totalExercises,
-                })
-              : `${t.guideHeaderBadge} · ${activeChapter ? formatChapterTitle(activeChapter, messages) : ""}`}
-          </span>
-
-          <div className="manual-nav-btns">
-            <ArcButton
-              type="button"
-              className="btn btn--ghost btn--icon btn--xs"
-              aria-label={t.prevChapter}
-              title={t.prevChapter}
-              disabled={!prevChapter}
-              onClick={() => {
-                if (prevChapter) onSelectChapter(prevChapter.chapterId);
-              }}
-            >
-              <ChevronLeftIcon size={14} />
-            </ArcButton>
-            <ArcButton
-              type="button"
-              className="btn btn--ghost btn--icon btn--xs"
-              aria-label={t.nextChapter}
-              title={t.nextChapter}
-              disabled={!nextChapter}
-              onClick={() => {
-                if (nextChapter) onSelectChapter(nextChapter.chapterId);
-              }}
-            >
-              <ChevronRightIcon size={14} />
-            </ArcButton>
-          </div>
-        </div>
-
-        {!mountOutlineInCenter && (
-          <ChapterOutlineDrawer
-            open={isOutlineVisible}
-            chapters={course.chapters}
-            totalExercises={course.totalExercises}
-            activeChapterId={activeChapter?.chapterId ?? ""}
-            messages={messages}
-            onSelectChapter={onSelectChapter}
-            onClose={handleCloseOutline}
-          />
-        )}
-
-        {course.source.kind === "gitPack" && (
-          <div className="git-course-actions">
-            <ArcButton type="button" className="btn btn--secondary btn--xs"
-              disabled={reloading || switching} onClick={onReloadCourse}>
-              <RefreshIcon size={12} />
-              {reloading ? messages.coursePack.gitLoading : messages.coursePack.gitRefresh}
-            </ArcButton>
-          </div>
-        )}
-
-        {pendingReload ? (
-          <div
-            className="reload-banner"
-            role="status"
-            data-testid="hot-reload-banner"
-          >
-            <div className="reload-copy">
-              <strong>{t.reloadTitle}</strong>
-              <span>
-                {interpolate(t.reloadDetail, { file: reloadFileLabel })}
-              </span>
-            </div>
-            <div className="reload-actions">
-              <ArcButton
-                type="button"
-                className="btn btn--primary btn--xs btn--pill"
-                disabled={reloading}
-                onClick={onReloadCourse}
-              >
-                <RefreshIcon size={12} />
-                <span>{t.reloadAction}</span>
-              </ArcButton>
-              <ArcButton
-                type="button"
-                className="btn btn--ghost btn--xs"
-                onClick={onDismissReload}
-              >
-                {t.reloadDismiss}
-              </ArcButton>
-            </div>
-          </div>
-        ) : null}
-
-        <div
-          ref={manualScrollRef}
-          className="manual-scroll"
-          onMouseDown={() => {
-            manualDraggingRef.current = true;
-          }}
-          onMouseUp={() => {
-            manualDraggingRef.current = false;
-            handleManualSelection();
-          }}
-          onKeyUp={(event) => {
-            if (event.key !== "Escape") handleManualSelection();
-          }}
-          onScroll={() => handleSelectionChange(null)}
-        >
-          {activeChapter ? (
-            <div ref={manualInnerRef} className="manual-inner">
-              {activeIndex === 0 && course.introHtml ? (
-                <div
-                  className="course-intro md-prose"
-                  data-testid="course-intro"
-                  dangerouslySetInnerHTML={{ __html: course.introHtml }}
-                />
-              ) : null}
-
-              <header className="manual-hero">
-                <div className="manual-hero-meta">
-                  <span
-                    className={`badge ${
-                      activeChapter.kind === "guide"
-                        ? "badge--neutral"
-                        : "badge--accent"
-                    }`}
-                    data-testid="chapter-kind-badge"
-                  >
-                    {activeChapter.kind === "guide"
-                      ? t.chapterKindGuide
-                      : t.chapterKindExercise}
-                  </span>
-                  <span className="mono chapter-id-chip">
-                    #{activeChapter.chapterId}
-                  </span>
-                </div>
-                <h2>{formatChapterTitle(activeChapter, messages)}</h2>
-                {isThreeStepMode && activeChapter.summaryHtml ? (
-                  <div
-                    className="md-prose md-prose--summary"
-                    dangerouslySetInnerHTML={{
-                      __html: activeChapter.summaryHtml,
-                    }}
-                  />
-                ) : null}
-              </header>
-
-              {isThreeStepMode ? (
-                <div
-                  className="three-step-flow"
-                  data-testid="three-step-flow"
-                >
-                  {visibleStepNumbers.step1 !== null ? (
-                    <section
-                      className="step-section"
-                      data-testid="step-1-section"
-                    >
-                      <div className="step-head">
-                        <span className="step-num">
-                          {visibleStepNumbers.step1}
-                        </span>
-                        <h3>{t.step1Title}</h3>
-                      </div>
-                      {threeStep.step1IntroHtml ? (
-                        <div
-                          className="md-prose"
-                          dangerouslySetInnerHTML={{
-                            __html: threeStep.step1IntroHtml,
-                          }}
-                        />
-                      ) : null}
-                      {threeStep.step1CommandIds.map((cmdId) => {
-                        const cmd = commandById.get(cmdId);
-                        if (!cmd) return null;
-                        return (
-                          renderCommand(cmd)
-                        );
-                      })}
-                    </section>
-                  ) : null}
-
-                  {visibleStepNumbers.step2 !== null ? (
-                    <section
-                      className="step-section"
-                      data-testid="step-2-section"
-                    >
-                      <div className="step-head">
-                        <span className="step-num">
-                          {visibleStepNumbers.step2}
-                        </span>
-                        <h3>{t.step2Title}</h3>
-                        {chapterFile ? (
-                          course.trusted && session ? (
-                            <button type="button" className="file-pill mono workspace-chapter-file"
-                              aria-label={interpolate(w.openChapterFile, { path: chapterFile })}
-                              disabled={switching}
-                              onClick={() => void session.open(chapterFile)}>
-                              <FileCodeIcon size={12} />
-                              <span>{chapterFile}</span>
-                            </button>
-                          ) : <span className="file-pill mono">{chapterFile}</span>
-                        ) : null}
-                      </div>
-                      {referenceTrigger}
-                      {threeStep.step2Html ? (
-                        <div
-                          className="md-prose"
-                          dangerouslySetInnerHTML={{
-                            __html: threeStep.step2Html,
-                          }}
-                        />
-                      ) : null}
-                    </section>
-                  ) : null}
-
-                  {visibleStepNumbers.step2 === null && course.source.kind !== "localMarkdown" && referenceTrigger}
-
-                  {visibleStepNumbers.step3 !== null ? (
-                    <section
-                      className="step-section"
-                      data-testid="step-3-section"
-                    >
-                      <div className="step-head">
-                        <span className="step-num">
-                          {visibleStepNumbers.step3}
-                        </span>
-                        <h3>{t.step3Title}</h3>
-                      </div>
-
-                      <div className="verify-card">
-                        {threeStep.requiresDaemon ? (
-                          <div className="daemon-req-note">
-                            <span className="dot dot--ok" aria-hidden="true" />
-                            <span>
-                              {interpolate(t.requiresDaemonLabel, {
-                                label: threeStep.requiresDaemon.label,
-                                port: threeStep.requiresDaemon.port,
-                              })}
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {threeStep.step3IntroHtml ? (
-                          <div
-                            className="md-prose"
-                            dangerouslySetInnerHTML={{
-                              __html: threeStep.step3IntroHtml,
-                            }}
-                          />
-                        ) : null}
-
-                        {threeStep.step3Checks.map((check) => {
-                          const result = checkResults.find(r=>r.checkId===check.id);
-                          const isFailed = result?.status === "failed" || result?.status === "timedOut";
-                          return <div key={check.id} className="v-item"><div className="v-row">
-                            {check.kind === "selfCheck" ? <input type="checkbox" className="arc-checkbox" aria-label={check.title}
-                              disabled={!session || switching || verification.busy}
-                              checked={chapterProgress?.selfChecks[check.id] ?? false}
-                              onChange={event=>session && void verification.update({type:"setSelfCheck",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId,checkId:check.id,checked:event.target.checked}})} />
-                              : <span className={`badge badge--${result?.status === "passed" ? "success" : result?.status === "failed" || result?.status === "timedOut" ? "danger" : "neutral"}`}>{result ? messages.verification.status[result.status] : t.checkKinds[check.kind]}</span>}
-                            <span className="v-text">{check.title}{check.kind === "selfCheck" && check.required && <span className="badge badge--neutral">{messages.verification.required}</span>}</span>
-                            {result && <span className="mono">{result.durationMs} ms</span>}
-                            {isFailed && result && (
-                              <button
-                                type="button"
-                                className="btn btn--ai-soft btn--xs btn--pill"
-                                aria-label={interpolate(messages.tutor.context.askAiCheckFailure, { title: check.title })}
-                                data-testid={`step3-check-ask-ai-${check.id}`}
-                                onClick={() =>
-                                  triggerAskAI(
-                                    {
-                                      source: "checkFailure",
-                                      label: check.title,
-                                      text: formatCheckFailureQuote(check, result, messages, settings.locale),
-                                    },
-                                    messages.tutor.quickPrompts.checkFailure,
-                                    "diagnoseError"
-                                  )
-                                }
-                              >
-                                <SparklesIcon size={11} />
-                                <span>{messages.tutor.context.askAiAction}</span>
-                              </button>
-                            )}
-                          </div></div>;
-                        })}
-                        <div className="verification-actions">
-                          {threeStep.step3Checks.some(c=>c.kind!=="selfCheck") ? <ArcButton className="btn btn--primary btn--sm" type="button"
-                            disabled={!session || switching || verification.busy || !!verification.progress?.runningChapterId}
-                            onClick={()=>{setResultsOpen(true); void verification.run(activeChapter.chapterId);}}>
-                            {verification.progress?.runningChapterId === activeChapter.chapterId ? messages.verification.running : messages.verification.run}
-                          </ArcButton> : <ArcButton className="btn btn--secondary btn--sm" type="button"
-                            disabled={!session || switching || verification.busy || chapterProgress?.completionState === "completed"}
-                            onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</ArcButton>}
-                          {chapterProgress?.completionState === "completed" && <span className="verification-completed">{messages.verification.completed}</span>}
-                        </div>
-                      </div>
-                    </section>
-                  ) : null}
-
-                  {secondaryCommands.length > 0 ? (
-                    <details
-                      className="disclosure"
-                      data-testid="secondary-commands-details"
-                    >
-                      <summary>
-                        <span>
-                          {interpolate(t.secondaryCommandsTitle, {
-                            count: secondaryCommands.length,
-                          })}
-                        </span>
-                      </summary>
-                      <div className="disclosure-body">
-                        {secondaryCommands.map((cmd) => (
-                          renderCommand(cmd)
-                        ))}
-                      </div>
-                    </details>
-                  ) : null}
-                </div>
-              ) : (
-                <div
-                  className="linear-flow"
-                  data-testid="linear-fallback-flow"
-                >
-                  {!course.isBuiltin && activeChapter.kind === "guide" ? (
-                    <div className="fallback-note">
-                      <BookOpenIcon size={13} />
-                      <span>{t.linearFallbackNotice}</span>
-                    </div>
-                  ) : null}
-
-                  {activeChapter.hasReferenceHint || (course.source.kind !== "localMarkdown" && activeChapter.kind === "exercise") ? referenceTrigger : null}
-                  {activeChapter.blocks.map((block, blockIdx) => {
-                    if (block.kind === "prose") {
-                      return (
-                        <div
-                          key={`prose-${blockIdx}`}
-                          className="md-prose"
-                          dangerouslySetInnerHTML={{ __html: block.html }}
-                        />
-                      );
-                    }
-                    const cmd = commandById.get(block.commandId);
-                    if (!cmd) return null;
-                    return (
-                      renderCommand(cmd)
-                    );
-                  })}
-                  {activeChapter.kind === "exercise" && <div className="verification-actions">
-                    <ArcButton type="button" className="btn btn--secondary btn--sm" disabled={!session || switching || chapterProgress?.completionState === "completed"}
-                      onClick={()=>session && void verification.update({type:"completeExercise",payload:{workspaceId:session.workspace.id,chapterId:activeChapter.chapterId}})}>{messages.verification.complete}</ArcButton>
-                    {chapterProgress?.completionState === "completed" && <span className="verification-completed">{messages.verification.completed}</span>}
-                  </div>}
-                </div>
-              )}
-
-              {activeReflectionsHtml ? (
-                <details
-                  className="disclosure"
-                  data-testid="reflections-details"
-                >
-                  <summary>
-                    <span>{t.reflectionsTitle}</span>
-                  </summary>
-                  <div className="disclosure-body">
-                    <div
-                      className="reflect-box md-prose"
-                      dangerouslySetInnerHTML={{
-                        __html: activeReflectionsHtml,
-                      }}
-                    />
-                    <div className="reflect-actions">
-                      <button
-                        type="button"
-                        className="btn btn--ai-soft btn--xs btn--pill"
-                        data-testid="reflections-ask-ai"
-                        onClick={() =>
-                          triggerAskAI(
-                            {
-                              source: "reflection",
-                              label: t.reflectionsTitle,
-                              text: htmlToPlainText(activeReflectionsHtml),
-                            },
-                            messages.tutor.quickPrompts.reflection
-                          )
-                        }
-                      >
-                        <SparklesIcon size={12} />
-                        <span>{messages.tutor.context.askAiReflection}</span>
-                      </button>
-                    </div>
-                  </div>
-                </details>
-              ) : null}
-
-              <footer className="manual-foot-nav">
-                <ArcButton
-                  type="button"
-                  className="btn btn--secondary btn--sm manual-foot-btn"
-                  disabled={!prevChapter}
-                  onClick={() => {
-                    if (prevChapter) onSelectChapter(prevChapter.chapterId);
-                  }}
-                >
-                  <ChevronLeftIcon size={13} />
-                  <span>{prevChapter ? formatChapterTitle(prevChapter, messages) : t.prevChapter}</span>
-                </ArcButton>
-                <ArcButton
-                  type="button"
-                  className="btn btn--secondary btn--sm manual-foot-btn"
-                  disabled={!nextChapter}
-                  onClick={() => {
-                    if (nextChapter) onSelectChapter(nextChapter.chapterId);
-                  }}
-                >
-                  <span>{nextChapter ? formatChapterTitle(nextChapter, messages) : t.nextChapter}</span>
-                  <ChevronRightIcon size={13} />
-                </ArcButton>
-              </footer>
-            </div>
-          ) : null}
-        </div>
-      </aside>
-
-      {/* Draggable Vertical Splitter: Manual <-> Right Workbench */}
-      <div
-        className={`split-x split-x--manual${dragAxis === "manual" ? " is-drag" : ""}`}
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t.splitterAriaLabel}
-        aria-valuenow={currentManualDisplayPx}
-        aria-valuemin={horizontalLayout.manualBounds.minPx}
-        aria-valuemax={horizontalLayout.manualBounds.maxPx}
-        tabIndex={focusMode || hideManualForGuided ? -1 : 0}
-        title={t.splitterTitle}
-        data-testid="workbench-splitter"
-        hidden={hideManualForGuided}
-        onMouseDown={handleSplitterMouseDown}
-        onDoubleClick={handleSplitterDoubleClick}
-        onKeyDown={handleSplitterKeyDown}
+      {/* Column 1: Left Rail (Mini Landscape + Course Switcher + Progress Track + Chapters / Files) */}
+      <WorkshopLeftRail
+        course={course}
+        activeChapterId={activeChapter?.chapterId ?? ""}
+        verificationProgress={verification.progress}
+        session={session}
+        editorActivePath={editorState.activePath}
+        treeVersion={editorState.treeVersion}
+        busy={editorState.busy}
+        switching={switching}
+        workbenchTheme={settings.workbenchTheme}
+        locale={settings.locale}
+        messages={messages}
+        mode={leftRailMode}
+        onModeChange={handleLeftRailModeChange}
+        style={leftRailStyle}
+        hidden={focusMode}
+        onOpenCourseSwitcher={onOpenCourseSwitcher}
+        onSelectChapter={onSelectChapter}
+        onOpenFile={handleOpenLeftRailFile}
+        onChooseWorkspace={onChooseWorkspace}
+        onRequestTrust={onRequestTrust}
       />
 
-      <section ref={paneCenterRef} className="pane-center" aria-label={t.stageAriaLabel}>
+      {/* Splitter 1: Left Rail <-> Center */}
+      <div
+        className={`split-x split-x--left${dragAxis === "left" ? " is-drag" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={tw.leftSplitterAriaLabel}
+        aria-valuenow={horizontalLayout.displayLeftWidthPx}
+        aria-valuemin={horizontalLayout.leftBounds.minPx}
+        aria-valuemax={horizontalLayout.leftBounds.maxPx}
+        tabIndex={focusMode ? -1 : 0}
+        title={tw.leftSplitterTitle}
+        data-testid="left-splitter"
+        hidden={focusMode}
+        onMouseDown={handleLeftSplitterMouseDown}
+        onDoubleClick={handleLeftSplitterDoubleClick}
+        onKeyDown={handleLeftSplitterKeyDown}
+      />
+
+      {/* Column 2: Center Editor + Bottom Checks / Terminal (or Central Gate Card) */}
+      <section ref={paneCenterRef} className="pane-center desk-writing" aria-label={t.stageAriaLabel}>
         {stage ?? (session && workbench ? (
           <>
             {mountOutlineInCenter && (
@@ -1659,7 +1820,8 @@ export function CourseWorkbench({
               settings={settings}
               messages={messages}
               switching={switching}
-              tutorOpen={isTutorDocked}
+              tutorOpen={tutorOpen}
+              externalFileTree={externalFileTreeBinding}
               hideChrome={isGuided && !guidedToolsOpen}
               extraControls={
                 isGuided ? (
@@ -1923,112 +2085,84 @@ export function CourseWorkbench({
               hidden={!showBottomWorkbench || resultsOpen}
               style={hasOpenTerminal ? { height: `${effectiveTerminalHeightPx}px` } : undefined}
             >
-            <TerminalPanel
-              key={`terminal-${session.workspace.id}`}
-              workbench={workbench}
-              state={execution}
-              messages={messages}
-              settings={settings}
-              disabled={switching}
-              maximized={effectiveTerminalMaximized}
-              onToggleMaximize={() => setTerminalMaximized((value) => !value)}
-              onCloseLastTerminal={() => setTerminalMaximized(false)}
-              onError={onExecutionError}
-              onSelectionChange={handleSelectionChange}
-              onAskAI={({ port, text }) =>
-                triggerAskAI(
-                  {
-                    source: "portConflict",
-                    label:
-                      port !== null
-                        ? interpolate(messages.execution.port, { port })
-                        : messages.execution.portConflict,
-                    text,
-                  },
-                  messages.tutor.quickPrompts.portConflict,
-                  "diagnoseError"
-                )
-              }
-            />
+              <TerminalPanel
+                key={`terminal-${session.workspace.id}`}
+                workbench={workbench}
+                state={execution}
+                messages={messages}
+                settings={settings}
+                disabled={switching}
+                maximized={effectiveTerminalMaximized}
+                onToggleMaximize={() => setTerminalMaximized((value) => !value)}
+                onCloseLastTerminal={() => setTerminalMaximized(false)}
+                onError={onExecutionError}
+                onSelectionChange={handleSelectionChange}
+                onAskAI={({ port, text }) =>
+                  triggerAskAI(
+                    {
+                      source: "portConflict",
+                      label:
+                        port !== null
+                          ? interpolate(messages.execution.port, { port })
+                          : messages.execution.portConflict,
+                      text,
+                    },
+                    messages.tutor.quickPrompts.portConflict,
+                    "diagnoseError"
+                  )
+                }
+              />
             </div>
           </>
         ) : (
-          <>
-            <div className="stage-bar">
-              <div className="stage-bar-left">
-                <span className="badge badge--neutral">{sourceBadge}</span>
-                {!course.trusted && <span className="badge badge--warning">{t.readOnlyPreviewBadge}</span>}
-              </div>
-              {course.trusted && !course.isBuiltin && onRevokeTrust && (
-                <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={switching} onClick={onRevokeTrust}>{w.revokeTrust}</ArcButton>
-              )}
-            </div>
-            <div className="workspace-stage">
-              <FolderIcon size={22} />
-              <h3>{course.trusted ? w.choose : course.title}</h3>
-              <p>{course.trusted ? w.chooseHint : w.previewHint}</p>
-              {!course.trusted && <span className="mono workspace-source" title={sourceLocation}>{sourceLocation}</span>}
-              <div className="workspace-stage-actions">
-                {course.trusted ? (
-                  <>
-                    {recentWorkspacePath && <ArcButton type="button" className="btn btn--primary btn--sm"
-                      disabled={switching} onClick={onResumeWorkspace}>{w.resume}</ArcButton>}
-                    <ArcButton type="button" className={recentWorkspacePath ? "btn btn--secondary btn--sm" : "btn btn--primary btn--sm"}
-                      disabled={switching} onClick={onChooseWorkspace}>{w.choose}</ArcButton>
-                  </>
-                ) : <ArcButton type="button" className="btn btn--primary btn--sm" disabled={switching} onClick={onRequestTrust}>{w.trust}</ArcButton>}
-                {onReturnToDraft && <ArcButton type="button" className="btn btn--secondary btn--sm"
-                  disabled={switching} onClick={onReturnToDraft}>{messages.coursePack.returnDraft}</ArcButton>}
-              </div>
-            </div>
-          </>
+          <WorkshopGateCard
+            course={course}
+            recentWorkspacePath={recentWorkspacePath}
+            switching={switching}
+            messages={messages}
+            onChooseWorkspace={onChooseWorkspace}
+            onResumeWorkspace={onResumeWorkspace}
+            onRequestTrust={onRequestTrust}
+            onRevokeTrust={onRevokeTrust}
+            onReturnToDraft={onReturnToDraft}
+          />
         ))}
       </section>
-      {isTutorDocked && onCloseTutor && onTutorSnapshotChange && onUpdateSettings && onOpenTutorSettings && (
-        <div
-          className={`split-x split-x--tutor${dragAxis === "tutor" ? " is-drag" : ""}`}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t.tutorSplitterAriaLabel}
-          aria-valuenow={horizontalLayout.effectiveTutorWidthPx}
-          aria-valuemin={horizontalLayout.tutorBounds.minPx}
-          aria-valuemax={horizontalLayout.tutorBounds.maxPx}
-          tabIndex={0}
-          title={t.tutorSplitterTitle}
-          data-testid="tutor-splitter"
-          onMouseDown={handleTutorSplitterMouseDown}
-          onDoubleClick={() => setTutorWidthPx(null)}
-          onKeyDown={handleTutorSplitterKeyDown}
-        />
-      )}
-      {tutorOpen && onCloseTutor && onTutorSnapshotChange && onUpdateSettings && onOpenTutorSettings && (
-        <TutorDrawer
-          open={tutorOpen}
-          overlay={isTutorOverlay}
-          client={client}
-          course={course}
-          activeChapterId={activeChapter?.chapterId ?? ""}
-          session={session}
-          editorCursor={editorCursor}
-          verificationProgress={verification.progress}
-          terminalRevision={execution.outputVersion}
-          askRequest={pendingAskRequest}
-          onConsumeAskRequest={handleConsumeAskRequest}
-          settings={settings}
-          messages={messages}
-          snapshot={tutorSnapshot}
-          onSnapshotChange={onTutorSnapshotChange}
-          onUpdateSettings={onUpdateSettings}
-          onOpenTutorSettings={onOpenTutorSettings}
-          onRequestTrust={onRequestTrust}
-          onChooseWorkspace={onChooseWorkspace}
-          onClose={() => {
-            setPendingAskRequest(null);
-            onCloseTutor();
-          }}
-          onError={onExecutionError}
-        />
-      )}
+
+      {/* Splitter 2: Center <-> Right Pane */}
+      <div
+        className={`split-x split-x--right${dragAxis === "right" ? " is-drag" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={tw.rightSplitterAriaLabel}
+        aria-valuenow={horizontalLayout.displayRightWidthPx}
+        aria-valuemin={horizontalLayout.rightBounds.minPx}
+        aria-valuemax={horizontalLayout.rightBounds.maxPx}
+        tabIndex={focusMode || hideManualForGuided ? -1 : 0}
+        title={tw.rightSplitterTitle}
+        data-testid="right-splitter"
+        hidden={focusMode || hideManualForGuided}
+        onMouseDown={handleRightSplitterMouseDown}
+        onDoubleClick={handleRightSplitterDoubleClick}
+        onKeyDown={handleRightSplitterKeyDown}
+      />
+
+      {/* Column 3: Right Pane (Instructions / AI Tutor dual tabs) */}
+      <WorkshopRightPane
+        messages={messages}
+        tutorAvailable={tutorAvailable}
+        tutorOpen={tutorOpen}
+        tutorTabRef={tutorTriggerRef}
+        onSelectInstructions={() => {
+          setPendingAskRequest(null);
+          onCloseTutor?.();
+        }}
+        onSelectTutor={() => onOpenTutor?.()}
+        instructionsContent={instructionsContent}
+        tutorContent={tutorContent}
+        style={rightPaneStyle}
+        hidden={focusMode || hideManualForGuided}
+      />
       <SelectionAskPill
         selection={visibleSelection}
         messages={messages}

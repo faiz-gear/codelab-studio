@@ -135,14 +135,14 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
       )
     ).toBe(false);
 
-    // Resize below 1280px -> frosted floating overlay layout.
+    // Right-pane embedded Tutor stays docked inside the 3-column Workshop shell across desktop widths.
     act(() => {
       window.innerWidth = 1120;
       window.dispatchEvent(new Event("resize"));
     });
-    expect(screen.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "overlay");
+    expect(screen.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");
 
-    // Closing drawer returns focus to TopBar AI Tutor trigger button.
+    // Closing drawer switches back to Instructions and returns focus to the AI Tutor tab button.
     await user.click(within(drawer).getByRole("button", { name: "Close AI Tutor drawer" }));
     await act(async () => {});
     expect(screen.queryByTestId("tutor-drawer")).toBeNull();
@@ -631,15 +631,17 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
       "verificationPanel"
     );
 
-    // Entry 3: Reflections disclosure Ask AI button.
+    // Entry 3: Switch back to Instructions tab -> Reflections disclosure Ask AI button switches right back to Tutor.
+    await user.click(screen.getByRole("button", { name: "Instructions" }));
     const reflections = screen.getByTestId("reflections-details");
     await user.click(within(reflections).getByText("Reflection prompts"));
     await user.click(screen.getByTestId("reflections-ask-ai"));
-    expect(within(drawer).getByTestId("tutor-quote-card")).toHaveAttribute(
+    const drawerAfterReflection = screen.getByTestId("tutor-drawer");
+    expect(within(drawerAfterReflection).getByTestId("tutor-quote-card")).toHaveAttribute(
       "data-source",
       "reflection"
     );
-    expect(within(drawer).getByTestId("tutor-quote-card")).toHaveTextContent("http.Server");
+    expect(within(drawerAfterReflection).getByTestId("tutor-quote-card")).toHaveTextContent("http.Server");
 
     // Entry 4: Port conflict banner Ask AI button.
     await user.click(screen.getByRole("tab", { name: "Terminal" }));
@@ -648,25 +650,26 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     });
     await user.click(within(recovery).getByRole("button", { name: "Ask AI" }));
     await waitFor(() => {
-      expect(within(drawer).getByTestId("tutor-quote-card")).toHaveAttribute(
+      expect(within(screen.getByTestId("tutor-drawer")).getByTestId("tutor-quote-card")).toHaveAttribute(
         "data-source",
         "portConflict"
       );
     });
-    expect(within(drawer).getByTestId("tutor-quote-card")).toHaveTextContent(
+    expect(within(screen.getByTestId("tutor-drawer")).getByTestId("tutor-quote-card")).toHaveTextContent(
       "address already in use"
     );
 
     // Chapter switch + style switch updates Context Snapshot & reuses Workspace ACP session.
     await user.click(screen.getByRole("button", { name: "Previous Chapter" }));
-    await user.click(within(drawer).getByRole("button", { name: "Direct Answer" }));
+    const activeDrawer = screen.getByTestId("tutor-drawer");
+    await user.click(within(activeDrawer).getByRole("button", { name: "Direct Answer" }));
     await waitFor(() => {
-      expect(within(drawer).getByTestId("context-chip-chapter")).toHaveTextContent(/Exercise 0/);
+      expect(within(activeDrawer).getByTestId("context-chip-chapter")).toHaveTextContent(/Exercise 0/);
     });
-    const composer = within(drawer).getByLabelText("Ask the local ACP Tutor");
+    const composer = within(activeDrawer).getByLabelText("Ask the local ACP Tutor");
     await user.clear(composer);
     await user.type(composer, "Explain the task rules");
-    await user.click(within(drawer).getByRole("button", { name: "Send" }));
+    await user.click(within(activeDrawer).getByRole("button", { name: "Send" }));
     const secondCmd = client.commandLog
       .filter((cmd) => cmd.type === "sendTutorPrompt")
       .at(-1);
@@ -674,7 +677,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
       expect(secondCmd.payload.teachingStyle).toBe("direct");
       expect(secondCmd.payload.context?.chapterId).toBe("ex-0");
     }
-    expect(within(drawer).getByText("Session reused")).toBeInTheDocument();
+    expect(within(activeDrawer).getByText("Session reused")).toBeInTheDocument();
   });
 
   it("keeps ACP preset commands strictly aligned across contracts, i18n, and Settings UI", async () => {
