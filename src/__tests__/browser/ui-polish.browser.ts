@@ -80,9 +80,9 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   await page.keyboard.press("Escape");
   await expect(refDialog).toHaveCount(0);
 
-  // 5. Import modal Author Course Pack language Arc Select + harmonized checkbox
-  await page.getByRole("button", { name: "Switch or import Course" }).click();
-  await page.getByRole("menuitem", { name: /Import Local Markdown/ }).click();
+  // 5. Return Home and verify Import modal Author Course Pack language Arc Select + harmonized checkbox
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Import Course" }).click();
   const importDialog = page.getByRole("dialog", { name: "Import or Author a Course Pack" });
   await importDialog.getByRole("button", { name: "Author Course Pack" }).click();
   await expect(importDialog.locator("select")).toHaveCount(0);

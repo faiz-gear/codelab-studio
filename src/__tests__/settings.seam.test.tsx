@@ -148,12 +148,9 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     await user.click(screen.getByRole("option", { name: "GoLand" }));
     expect(workspaceIdeSelect).toHaveTextContent("GoLand");
 
-    // Change accent via AppearanceDrawer -> must sync back to Settings
-    await user.click(screen.getByRole("button", { name: "Appearance" }));
-    const appearanceDialog = screen.getByRole("dialog", { name: "Appearance customization" });
-    expect(within(appearanceDialog).getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(appearanceDialog).getByRole("button", { name: "Green" }));
-    await user.keyboard("{Escape}");
+    // Toggle Workshop theme via topbar -> must sync back to Settings workbenchTheme
+    await user.click(screen.getByTestId("workshop-theme-toggle"));
+    expect(document.documentElement.dataset.workbenchTheme).toBe("light");
 
     // Open TutorDrawer -> reflects Direct Answer, then switch back to Socratic Guidance
     await user.click(screen.getByRole("button", { name: "AI Tutor" }));
@@ -162,12 +159,13 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     await user.click(within(tutorDrawer).getByRole("button", { name: "Socratic Guidance" }));
     await user.click(within(tutorDrawer).getByRole("button", { name: "Close AI Tutor drawer" }));
 
-    // Reopen Settings and confirm bidirectional sync from WorkspaceEditor, AppearanceDrawer, and TutorDrawer
+    // Reopen Settings and confirm bidirectional sync from WorkspaceEditor, WorkshopTopBar, and TutorDrawer
     await user.click(screen.getByRole("button", { name: "Settings" }));
     const reopened = screen.getByRole("dialog", { name: "Settings" });
     await user.click(within(reopened).getByRole("tab", { name: "Editor & Desktop" }));
     expect(within(reopened).getByRole("combobox", { name: "Preferred external IDE" })).toHaveTextContent("GoLand");
-    expect(within(reopened).getByRole("button", { name: "Green" })).toHaveAttribute("aria-pressed", "true");
+    const workshopGroup = within(reopened).getByRole("radiogroup", { name: "Switch Workshop theme" });
+    expect(within(workshopGroup).getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
 
     await user.click(within(reopened).getByRole("tab", { name: "ACP Tutor" }));
     expect(within(reopened).getByRole("button", { name: "Socratic Guidance" })).toHaveAttribute("aria-pressed", "true");
@@ -204,22 +202,23 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     const wsId = 1;
     act(() => {
       client.emitEvent({
-        type: "recentsUpdated",
-        payload: [
-          {
-            workspacePath: "/work/privacy-lab",
-            courseId: externalCourse.courseId,
-            courseTitle: externalCourse.title,
-            language: "Go",
-            courseSource: externalCourse.source,
-            completedExercises: 1,
-            totalExercises: 10,
-            lastOpenedAt: new Date().toISOString(),
+        type: "progressUpdated",
+        payload: {
+          workspaceId: wsId,
+          completedExercises: 1,
+          totalExercises: 10,
+          runningChapterId: null,
+          chapters: {
+            "ex-0": {
+              completionState: "completed",
+              lastCheckResults: [],
+              selfChecks: {},
+            },
           },
-        ],
+        },
       });
     });
-    expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent("1 / 10");
+    expect(screen.getByTestId("workshop-progress-track")).toHaveTextContent("1 / 10");
 
     // Trigger UI-originated local metrics: file_tree_open, cmd_risk_modal_action (cancel), selection_ai_clicked
     await user.click(screen.getByRole("button", { name: "Files" }));
@@ -278,7 +277,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     expect(cancelReset).toHaveFocus();
     await user.click(within(privacyPanel).getByRole("button", { name: "Confirm reset" }));
     await waitFor(() =>
-      expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent("0 / 10")
+      expect(screen.getByTestId("workshop-progress-track")).toHaveTextContent("0 / 10")
     );
 
     // 3. Revoke Trust State -> removes entry and locks active external Course back to read-only preview
@@ -289,8 +288,13 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
 
     await user.keyboard("{Escape}");
     await waitFor(() => {
-      // Revoking trust locks both the Workspace stage and the open TutorDrawer immediately
-      expect(screen.getAllByRole("button", { name: "Trust this Course" }).length).toBe(2);
+      // Revoking trust locks the Workshop gate card, Left Rail files panel, and open TutorDrawer immediately
+      expect(
+        within(screen.getByTestId("workshop-gate-card")).getByRole("button", { name: "Trust this Course" })
+      ).toBeVisible();
+      expect(
+        within(screen.getByTestId("tutor-drawer")).getByRole("button", { name: "Trust this Course" })
+      ).toBeVisible();
       expect(screen.getByTestId("tutor-untrusted-notice")).toBeVisible();
     });
   });
@@ -316,41 +320,25 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     );
     await waitFor(() => expect(importBtn).toHaveFocus());
 
-    // Enter Workbench to verify TopBar Course menu, Import-from-menu, and Chapter outline Escape focus restoration
+    // Enter Workshop to verify Course Switcher and Chapter Picker CommandPalette Escape focus restoration
     await user.click(screen.getByRole("button", { name: "Start" }));
-    const courseMenuTrigger = await screen.findByRole("button", { name: /Switch or import Course/ });
-    await user.click(courseMenuTrigger);
-    const menu = screen.getByRole("menu", { name: "Switch or import Course" });
-    const items = within(menu).getAllByRole("menuitem");
-    await waitFor(() => expect(items[0]).toHaveFocus());
+    const courseSwitcher = await screen.findByTestId("workshop-course-switcher");
+    await user.click(courseSwitcher);
+    const coursePalette = screen.getByTestId("command-palette");
+    expect(within(coursePalette).getByRole("textbox")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
-    expect(items[1]).toHaveFocus();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(courseMenuTrigger).toHaveFocus());
+    await waitFor(() => expect(screen.queryByTestId("command-palette")).toBeNull());
+    await waitFor(() => expect(courseSwitcher).toHaveFocus());
 
-    // Import modal opened from TopBar Course menu restores focus to Course menu trigger on Escape
-    await user.click(courseMenuTrigger);
-    await user.click(
-      within(screen.getByRole("menu", { name: "Switch or import Course" })).getByRole(
-        "menuitem",
-        { name: /Import Local Markdown/ }
-      )
-    );
-    expect(screen.getByRole("dialog", { name: "Import or Author a Course Pack" })).toBeVisible();
-    await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Import or Author a Course Pack" })).toBeNull()
-    );
-    await waitFor(() => expect(courseMenuTrigger).toHaveFocus());
-
-    // Chapter outline keyboard nav survives parent re-renders and restores focus on Escape
-    const outlineBtn = await screen.findByRole("button", { name: "Chapter outline" });
-    await user.click(outlineBtn);
-    const outline = screen.getByTestId("chapter-outline-drawer");
-    expect(outline).toBeVisible();
+    // Chapter picker opened from Workshop topbar survives parent re-renders and restores focus on Escape
+    const chapterJumpBtn = await screen.findByTestId("workshop-chapter-jump");
+    await user.click(chapterJumpBtn);
+    const chapterPalette = screen.getByTestId("command-palette");
+    expect(chapterPalette).toBeVisible();
     await user.keyboard("{ArrowDown}");
     const focusedItem = document.activeElement;
-    // Trigger an unrelated parent re-render (preflight update) while outline is open
+    // Trigger an unrelated parent re-render (preflight update) while palette is open
     act(() => {
       client.emitEvent({
         type: "preflightUpdated",
@@ -368,8 +356,8 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     });
     expect(document.activeElement).toBe(focusedItem);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByTestId("chapter-outline-drawer")).toBeNull());
-    await waitFor(() => expect(outlineBtn).toHaveFocus());
+    await waitFor(() => expect(screen.queryByTestId("command-palette")).toBeNull());
+    await waitFor(() => expect(chapterJumpBtn).toHaveFocus());
   });
 
   it("renders every ErrorCode cleanly in both zh-CN and en-US with zero raw codes or unresolved placeholders", () => {

@@ -100,12 +100,15 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await expect(enSettingsDialog).toHaveCount(0);
 
   // Active Go course & Tutor Context Snapshot updated live to en-US with zero CJK
-  await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
   await expect(page.getByTestId("tutor-drawer").getByTestId("context-chip-chapter")).toContainText(
     "Exercise 0: Write Down the System Rules"
   );
-  const enWorkbenchText = `${await page.locator("header.topbar").innerText()}\n${await page.getByTestId("manual-pane").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
-  expect(enWorkbenchText).not.toMatch(CJK_REGEX);
+  const enTutorText = `${await page.getByTestId("workshop-topbar").innerText()}\n${await page.getByTestId("workshop-left-rail").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
+  expect(enTutorText).not.toMatch(CJK_REGEX);
+
+  await page.getByRole("button", { name: "Instructions" }).click();
+  await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
+  expect(await page.getByTestId("manual-pane").innerText()).not.toMatch(CJK_REGEX);
 
   expect(errors).toEqual([]);
 });
@@ -148,10 +151,11 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
   await expect(index).toBeVisible();
   expect(await index.innerText()).not.toMatch(CJK_REGEX);
 
-  // Switch live to zh-CN via Appearance Drawer -> stays on ex-8 and localizes manual + Explain changes
-  await page.getByRole("button", { name: "Appearance" }).click();
-  const appearance = page.getByRole("dialog", { name: "Appearance customization" });
-  await appearance.getByRole("button", { name: "简体中文" }).click();
+  // Switch live to zh-CN via Settings -> Editor & Desktop -> stays on ex-8 and localizes manual + Explain changes
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+  await settingsDialog.getByRole("tab", { name: "Editor & Desktop" }).click();
+  await settingsDialog.getByRole("button", { name: "简体中文" }).click();
   await page.keyboard.press("Escape");
 
   await expect(page.getByTestId("manual-pane")).toContainText(
@@ -162,9 +166,10 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
   );
 
   // Switch back to en-US -> stays on ex-8 with zero CJK
-  await page.getByRole("button", { name: "外观" }).click();
-  const zhAppearance = page.getByRole("dialog", { name: "外观定制" });
-  await zhAppearance.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "设置" }).click();
+  const zhSettings = page.getByRole("dialog", { name: "设置" });
+  await zhSettings.getByRole("tab", { name: "编辑器与桌面" }).click();
+  await zhSettings.getByRole("button", { name: "English" }).click();
   await page.keyboard.press("Escape");
 
   await expect(page.getByTestId("manual-pane")).toContainText(

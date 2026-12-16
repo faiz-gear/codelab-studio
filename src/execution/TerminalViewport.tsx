@@ -190,7 +190,7 @@ export default function TerminalViewport({
     terminal.current?.clear();
   }, [clearCount, id, workbench]);
 
-  const theme = settings.theme;
+  const theme = settings.workbenchTheme;
   useEffect(() => {
     const surface = host.current;
     const emulator = terminal.current;

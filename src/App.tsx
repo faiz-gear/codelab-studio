@@ -38,7 +38,6 @@ import {
   type WorkspaceSummary,
 } from "./core/contracts";
 import { DraftWorkbench, type DraftNavigation } from "./authoring/DraftWorkbench";
-import { AppearanceDrawer } from "./components/AppearanceDrawer";
 import { CourseWorkbench } from "./components/CourseWorkbench";
 import { ImportCourseModal, type DraftOpenCommand, type ImportMode } from "./components/ImportCourseModal";
 import { RuntimeSettingsDialog, type SettingsTab } from "./components/RuntimeSettingsDialog";
@@ -47,12 +46,12 @@ import {
   type ToastMessage,
   type ToastTone,
 } from "./components/ToastStack";
-import { TopBar } from "./components/TopBar";
 import { CampHome } from "./components/camp/CampHome";
 import { findMostRecentWorkspaceForCourse } from "./components/camp/campModel";
 import { CommandPalette, type CommandPaletteMode } from "./components/studio/CommandPalette";
 import { ShortcutsModal } from "./components/studio/ShortcutsModal";
 import { runSurfaceViewTransition } from "./components/studio/viewTransition";
+import { WorkshopTopBar } from "./components/workshop/WorkshopTopBar";
 import { WorkspaceDialog } from "./workspace/WorkspaceDialog";
 import { domainError, WorkspaceEditorSession } from "./workspace/editorSession";
 import { resolveResumeChapterId } from "./workspace/resumeChapter";
@@ -115,7 +114,6 @@ export function App({ client }: AppProps) {
     useState<CourseSourceChangedEvent | null>(null);
   const [reloadingCourse, setReloadingCourse] = useState(false);
 
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [runtimeSettingsOpen, setRuntimeSettingsOpen] = useState(false);
   const [commandPaletteMode, setCommandPaletteMode] = useState<CommandPaletteMode | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -136,7 +134,6 @@ export function App({ client }: AppProps) {
   const [importError, setImportError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const appearanceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const tutorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const runtimeSettingsTrigger = useRef<HTMLElement | null>(null);
   const importTriggerRef = useRef<HTMLElement | null>(null);
@@ -367,17 +364,44 @@ export function App({ client }: AppProps) {
     };
   }, [acceptPreflight, client, pushToast, runPreflight]);
 
-  // Global shortcuts: ⌘/Ctrl + K Quick Find everywhere; ⌘/Ctrl + B Focus Mode in Workbench
+  // Global shortcuts: ⌘/Ctrl + K Quick Find everywhere; ⌘/Ctrl + B Focus Mode & Escape restore in Workshop
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented || event.altKey) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
+
+      if (key === "escape" && focusMode && (activeCourse || authoring)) {
+        if (
+          importMode ||
+          runtimeSettingsOpen ||
+          commandPaletteMode ||
+          shortcutsOpen ||
+          trustPrompt ||
+          trialTrustPrompt ||
+          document.querySelector(
+            "dialog[open], .modal-scrim, .preflight-popover, [role='listbox'], [data-testid='selection-ask-pill']"
+          )
+        ) {
+          return;
+        }
+        const activeEl = document.activeElement;
+        if (
+          activeEl instanceof HTMLInputElement ||
+          activeEl instanceof HTMLTextAreaElement ||
+          (activeEl instanceof HTMLElement && activeEl.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setFocusMode(false);
+        return;
+      }
+
+      if (!(event.metaKey || event.ctrlKey)) return;
 
       if (key === "k") {
         if (
           importMode ||
-          appearanceOpen ||
           runtimeSettingsOpen ||
           shortcutsOpen ||
           document.querySelector("dialog[open]")
@@ -402,7 +426,6 @@ export function App({ client }: AppProps) {
       if (key === "b" && (activeCourse || authoring)) {
         if (
           importMode ||
-          appearanceOpen ||
           runtimeSettingsOpen ||
           commandPaletteMode ||
           shortcutsOpen ||
@@ -419,11 +442,13 @@ export function App({ client }: AppProps) {
   }, [
     activeCourse,
     authoring,
+    focusMode,
     importMode,
-    appearanceOpen,
     runtimeSettingsOpen,
     commandPaletteMode,
     shortcutsOpen,
+    trustPrompt,
+    trialTrustPrompt,
   ]);
 
   const messages = getMessages(settings.locale);
@@ -483,13 +508,6 @@ export function App({ client }: AppProps) {
     setTutorOpen(false);
     queueMicrotask(() => {
       tutorTriggerRef.current?.focus();
-    });
-  }, []);
-
-  const handleCloseAppearance = useCallback(() => {
-    setAppearanceOpen(false);
-    queueMicrotask(() => {
-      appearanceTriggerRef.current?.focus();
     });
   }, []);
 
@@ -938,6 +956,8 @@ export function App({ client }: AppProps) {
     [client]
   );
 
+  const workshopCourse = authoring ? draft.preview.course : activeCourse;
+
   return (
     <div className="app-shell">
       <a href="#mainView" className="skip-link">
@@ -945,36 +965,41 @@ export function App({ client }: AppProps) {
       </a>
 
       {(activeCourse || authoring) && (
-        <TopBar
+        <WorkshopTopBar
           messages={messages}
-          builtinCourses={builtinCourses}
-          importedCourses={importedCourses}
-          activeCourse={authoring ? draft.preview.course : activeCourse}
-          completedExercises={workspace ? recents.find((item) => item.workspacePath === workspace.workspace.root)?.completedExercises : undefined}
+          workbenchTheme={settings.workbenchTheme}
           focusMode={focusMode}
-          tutorOpen={tutorOpen}
-          tutorTriggerRef={tutorTriggerRef}
-          appearanceOpen={appearanceOpen}
-          appearanceTriggerRef={appearanceTriggerRef}
-          onGoHome={handleGoHome}
-          onSelectCourse={handleSelectCourseSummary}
-          onOpenImportModal={(trigger) => showImport("localMarkdown", trigger)}
-          onToggleFocusMode={() => setFocusMode((prev) => !prev)}
-          onToggleTutor={!authoring ? () => setTutorOpen((prev) => !prev) : undefined}
-          onOpenAppearance={() => setAppearanceOpen(true)}
+          chapters={workshopCourse?.chapters ?? []}
+          activeChapterId={activeChapterId}
+          totalExercises={workshopCourse?.totalExercises ?? 0}
+          courseLanguage={workshopCourse?.language ?? null}
           runtimePanel={runtimePanel}
-          runtimeSettingsOpen={runtimeSettingsOpen}
+          onGoHome={handleGoHome}
+          onOpenQuickFind={(trigger) => openQuickFind("all", trigger)}
+          onOpenChapterPicker={(trigger) => openQuickFind("chapters", trigger)}
+          onSelectChapter={handleSelectChapter}
+          onToggleFocusMode={() => setFocusMode((prev) => !prev)}
+          onToggleWorkshopTheme={(workbenchTheme) =>
+            void handleUpdateSettings({ workbenchTheme })
+          }
           onOpenRuntimeSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
+          onOpenSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
         />
       )}
 
       <main
-        className={activeSurface === "camp" ? "view-host view-host--camp" : "view-host"}
+        className={
+          activeSurface === "camp"
+            ? "view-host view-host--camp"
+            : "view-host view-host--workshop"
+        }
         id="mainView"
       >
         {authoring ? (
           <DraftWorkbench key={draft.id} draft={draft} client={client} settings={settings}
             messages={messages} switching={navigation.switching} focusMode={focusMode}
+            activeChapterId={activeChapterId}
+            onSelectChapter={setActiveChapterId}
             onToggleFocusMode={() => setFocusMode((prev) => !prev)} onGuard={setDraftGuard}
             onPreviewChange={handleDraftPreviewChange}
             onTrial={() => navigation.navigate(() => startTrial(draft.id), false)} onCopyCommand={(text) => void handleCopyCommand(text)} />
@@ -1012,6 +1037,8 @@ export function App({ client }: AppProps) {
             onOpenTutorSettings={(trigger) => openSettingsDialog(trigger, "tutor")}
             onOpenTutor={() => setTutorOpen(true)}
             onCloseTutor={handleCloseTutor}
+            tutorTriggerRef={tutorTriggerRef}
+            onOpenCourseSwitcher={(trigger) => openQuickFind("courses", trigger)}
           />
         ) : (
           <CampHome
@@ -1092,15 +1119,6 @@ export function App({ client }: AppProps) {
             onClick={() => trialTrustPrompt ? grantTrialTrust() : setCourseTrust(true)}>{messages.workspace.trust}</ArcButton>
         </WorkspaceDialog>
       )}
-
-      <AppearanceDrawer
-        open={appearanceOpen}
-        settings={settings}
-        messages={messages}
-        onClose={handleCloseAppearance}
-        onUpdateSettings={(patch) => void handleUpdateSettings(patch)}
-        onCopyThemeConfig={() => void handleCopyThemeConfig()}
-      />
 
       {runtimeSettingsOpen && (
         <RuntimeSettingsDialog

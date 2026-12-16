@@ -342,9 +342,9 @@ export function MonacoTextSurface({
   }, [path, tabs]);
 
   useEffect(() => {
-    monaco.editor.setTheme(settings.theme === "dark" ? "arc-dark" : "arc-light");
+    monaco.editor.setTheme(settings.workbenchTheme === "dark" ? "arc-dark" : "arc-light");
     editor.current?.updateOptions({ ariaLabel: label, fontSize: settings.codeFontSize, readOnly });
-  }, [label, readOnly, settings.codeFontSize, settings.theme]);
+  }, [label, readOnly, settings.codeFontSize, settings.workbenchTheme]);
 
   return <div className="monaco-surface" ref={host} />;
 }
@@ -406,11 +406,11 @@ export function MonacoDiffSurface({
   }, [left, leftPath, onReady, right, rightPath]);
 
   useEffect(() => {
-    monaco.editor.setTheme(settings.theme === "dark" ? "arc-dark" : "arc-light");
+    monaco.editor.setTheme(settings.workbenchTheme === "dark" ? "arc-dark" : "arc-light");
     diff.current?.getOriginalEditor().updateOptions({ ariaLabel: leftLabel, fontSize: settings.codeFontSize });
     diff.current?.getModifiedEditor().updateOptions({ ariaLabel: rightLabel, fontSize: settings.codeFontSize });
     diff.current?.updateOptions({ ignoreTrimWhitespace: !showWhitespace });
-  }, [leftLabel, rightLabel, settings.codeFontSize, settings.theme, showWhitespace]);
+  }, [leftLabel, rightLabel, settings.codeFontSize, settings.workbenchTheme, showWhitespace]);
 
   return <div className="monaco-surface" ref={host} />;
 }

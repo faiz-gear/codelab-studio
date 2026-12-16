@@ -22,7 +22,7 @@ test("guides TypeScript Exercise 1 in Monaco through inline What / Why, failed-c
   const workbench = page.getByTestId("course-workbench");
   await expect(workbench).toHaveAttribute("data-guided", "true");
   await expect(page.getByTestId("manual-pane")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Files", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "New file", exact: true })).toBeHidden();
 
   const strip = page.getByTestId("guided-objective-strip");
   await expect(strip.getByRole("button", { name: /Find/ })).toBeVisible();
@@ -105,7 +105,7 @@ test("guides TypeScript Exercise 1 in Monaco through inline What / Why, failed-c
     .toContain("user.age >= 18");
   await expect(page.getByRole("heading", { name: "Exercise complete" })).toBeVisible();
   await expect(page.getByTestId("guided-completed-badge")).toHaveText("Completed");
-  await expect(page.getByTestId("topbar-exercise-progress")).toHaveText("1 / 8");
+  await expect(page.getByTestId("workshop-progress-track")).toHaveText("1 / 8");
   await expect(strip.locator("li").last()).toHaveAttribute("data-done", "true");
 
   // Secondary Workspace tools remain accessible on demand

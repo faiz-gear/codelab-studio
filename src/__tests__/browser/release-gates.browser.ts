@@ -79,17 +79,17 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
     for (const bp of BREAKPOINTS) {
       await page.setViewportSize({ width: bp.width, height: bp.height });
 
-      // 1. Zero horizontal overflow & single-row TopBar with zero wrapped or clipped items
+      // 1. Zero horizontal overflow & single-row WorkshopTopBar with zero wrapped or clipped items
       const layoutMetrics = await page.evaluate(() => {
         const doc = document.documentElement;
-        const topbar = document.querySelector(".topbar")!;
+        const topbar = document.querySelector(".desk-top")!;
         const topbarRect = topbar.getBoundingClientRect();
         const topbarControls = Array.from(
-          topbar.querySelectorAll<HTMLElement>(":scope > button, .course-trigger, .topbar-progress, .top-right > button, .top-right .preflight-anchor > button")
+          topbar.querySelectorAll<HTMLElement>("button")
         ).map((el) => {
           const r = el.getBoundingClientRect();
           return {
-            text: el.textContent?.trim() ?? "",
+            text: el.textContent?.trim() || el.getAttribute("aria-label") || "",
             top: r.top,
             bottom: r.bottom,
             right: r.right,
@@ -136,7 +136,7 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
       expect(
         layoutMetrics.topbarHeight,
         `${locale} ${bp.name} topbar height`
-      ).toBeLessThanOrEqual(49);
+      ).toBeLessThanOrEqual(56);
 
       for (const control of layoutMetrics.topbarControls) {
         expect(
@@ -166,16 +166,19 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
   // Switch back to en-US for deterministic accessible labels in layout transitions
   await page.evaluate(() => window.workspaceSmoke.setLocale("en-US"));
 
-  // 2. <1280px (1024x720): AI Tutor drawer floats as overlay
+  // 2. 1024x720: Right Pane embeds AI Tutor cleanly (no 4th column), Toast does NOT overlap composer
   await page.setViewportSize({ width: 1024, height: 720 });
+  await page.getByRole("button", { name: "Copy command" }).first().click();
   const tutorBtn = page.getByRole("button", { name: "AI Tutor" });
   await tutorBtn.click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toBeVisible();
-  await expect(tutorDrawer).toHaveAttribute("data-layout", "overlay");
+  await expect(tutorDrawer).toHaveAttribute("data-layout", "docked");
+  const centerWidth1024 = await page
+    .locator(".pane-center")
+    .evaluate((el) => el.getBoundingClientRect().width);
+  expect(centerWidth1024).toBeGreaterThanOrEqual(420);
 
-  // Trigger a Toast (Copy command) and verify top-center Toast does NOT overlap AI composer
-  await page.getByRole("button", { name: "Copy command" }).first().click();
   const toast = page.locator(".toast").first();
   await expect(toast).toBeVisible();
   const toastBox = await toast.boundingBox();
@@ -183,48 +186,24 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
   expect(toastBox).not.toBeNull();
   expect(composerBox).not.toBeNull();
   expect(rectsOverlap(toastBox!, composerBox!)).toBe(false);
-  await page.getByRole("button", { name: "Close AI Tutor drawer" }).click();
 
-  // 3. 1280-1360px (1320x800): opening AI Tutor auto-collapses file tree and keeps >=520px editor floor
+  // 3. 1320x800 & 1440x900: Left Rail in-place Files view never squeezes center editor below floor
   await page.setViewportSize({ width: 1320, height: 800 });
   const filesBtn = page.getByRole("button", { name: "Files", exact: true });
   await filesBtn.click();
-  await expect(filesBtn).toHaveAttribute("aria-expanded", "true");
-  await tutorBtn.click();
-  await expect(tutorDrawer).toHaveAttribute("data-layout", "docked");
-  await expect(filesBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(filesBtn).toHaveAttribute("aria-pressed", "true");
   const centerWidth1320 = await page
     .locator(".pane-center")
     .evaluate((el) => el.getBoundingClientRect().width);
   expect(centerWidth1320).toBeGreaterThanOrEqual(520);
 
-  // 4. 1440x900: docked 3-pane keeps >=560px editor floor; resizing back to 1320 collapses open file tree
   await page.setViewportSize({ width: 1440, height: 900 });
   const centerWidth1440 = await page
     .locator(".pane-center")
     .evaluate((el) => el.getBoundingClientRect().width);
   expect(centerWidth1440).toBeGreaterThanOrEqual(560);
-  await filesBtn.click();
-  await expect(filesBtn).toHaveAttribute("aria-expanded", "true");
-  await page.setViewportSize({ width: 1320, height: 800 });
-  await expect(filesBtn).toHaveAttribute("aria-expanded", "false");
 
-  // 5. Top-center Toast does not overlap modal action footer
-  await page.getByRole("button", { name: "Copy command" }).first().click();
-  await page.getByRole("button", { name: "Switch or import Course" }).click();
-  await page
-    .getByRole("menuitem", { name: /Import Local Markdown/ })
-    .click();
-  const modalFoot = page.locator(".modal-foot");
-  await expect(modalFoot).toBeVisible();
-  const modalFootBox = await modalFoot.boundingBox();
-  const activeToastBox = await page.locator(".toast").first().boundingBox();
-  if (activeToastBox && modalFootBox) {
-    expect(rectsOverlap(activeToastBox, modalFootBox)).toBe(false);
-  }
-  await page.keyboard.press("Escape");
-
-  // 6. Toasts triggered inside Settings modal render above the modal (not behind <dialog> top layer)
+  // 4. Toasts triggered inside Settings modal render above the modal (not behind <dialog> top layer)
   await page.getByRole("button", { name: "Settings" }).click();
   const settingsDialog = page.getByRole("dialog", { name: "Settings" });
   await settingsDialog.getByRole("tab", { name: "Privacy & Local Data" }).click();
@@ -241,6 +220,18 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
     y: settingsToastBox!.y + settingsToastBox!.height / 2,
   });
   expect(topElementIsToast).toBe(true);
+  await page.keyboard.press("Escape");
+
+  // 5. Return Home and verify Top-center Toast does not overlap Import modal action footer
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Import Course" }).click();
+  const modalFoot = page.locator(".modal-foot");
+  await expect(modalFoot).toBeVisible();
+  const modalFootBox = await modalFoot.boundingBox();
+  const activeToastBox = await page.locator(".toast").first().boundingBox();
+  if (activeToastBox && modalFootBox) {
+    expect(rectsOverlap(activeToastBox, modalFootBox)).toBe(false);
+  }
   await page.keyboard.press("Escape");
 
   expect(pageErrors).toEqual([]);

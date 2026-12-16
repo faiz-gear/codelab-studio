@@ -15,6 +15,7 @@ export interface DraftNavigation {
 
 export function DraftWorkbench({
   client, draft, messages, settings, switching, focusMode, onToggleFocusMode,
+  activeChapterId, onSelectChapter,
   onGuard, onPreviewChange, onTrial, onCopyCommand,
 }: {
   client: CoreClient;
@@ -23,6 +24,8 @@ export function DraftWorkbench({
   settings: GlobalSettings;
   switching: boolean;
   focusMode: boolean;
+  activeChapterId?: string;
+  onSelectChapter?: (chapterId: string) => void;
   onToggleFocusMode: () => void;
   onGuard: (guard: DraftNavigation | null) => void;
   onPreviewChange?: (draftId: number, preview: DraftPreview) => void;
@@ -33,7 +36,9 @@ export function DraftWorkbench({
   const fileId = useId();
   const [path, setPath] = useState(draft.files.includes("README.md") ? "README.md" : draft.files[0] ?? "");
   const [tabs, setTabs] = useState<EditorTab[]>([]);
-  const [chapter, setChapter] = useState("");
+  const [localChapter, setLocalChapter] = useState("");
+  const chapter = activeChapterId !== undefined ? activeChapterId : localChapter;
+  const setChapter = onSelectChapter ?? setLocalChapter;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<WorkspaceFile | null>(null);

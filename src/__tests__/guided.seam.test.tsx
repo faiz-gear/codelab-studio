@@ -210,7 +210,7 @@ describe("Guided Exercise 1 Workspace seam", () => {
     const workbench = screen.getByTestId("course-workbench");
     expect(workbench).toHaveAttribute("data-guided", "true");
     expect(screen.getByTestId("manual-pane")).toHaveAttribute("hidden");
-    expect(screen.queryByRole("button", { name: "Files" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New file" })).not.toBeInTheDocument();
 
     const strip = screen.getByTestId("guided-objective-strip");
     expect(within(strip).getByRole("button", { name: /Find/ })).toBeInTheDocument();

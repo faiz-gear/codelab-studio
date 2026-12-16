@@ -42,6 +42,13 @@ import { WorkspaceTree } from "./WorkspaceTree";
 const MonacoText = lazy(() => import("./MonacoSurface").then((module) => ({ default: module.MonacoTextSurface })));
 const MonacoDiff = lazy(() => import("./MonacoSurface").then((module) => ({ default: module.MonacoDiffSurface })));
 
+export interface ExternalFileTreeBinding {
+  open: boolean;
+  onOpen: () => void;
+  onToggle: () => void;
+  onRegisterOpenHandler?: (handler: ((path: string) => Promise<void>) | null) => void;
+}
+
 export function WorkspaceEditor({
   session,
   settings,
@@ -51,6 +58,7 @@ export function WorkspaceEditor({
   onOpenRuntimeSettings,
   onUpdateSettings,
   onFileTreeOpen,
+  externalFileTree,
   switching,
   workspaceActionLabel,
   workspaceLabel,
@@ -74,6 +82,7 @@ export function WorkspaceEditor({
   onOpenRuntimeSettings?: (trigger: HTMLElement, language?: CourseLanguage) => void;
   onUpdateSettings?: (patch: UpdateSettingsPatch) => void;
   onFileTreeOpen?: () => void;
+  externalFileTree?: ExternalFileTreeBinding;
   switching: boolean;
   tutorOpen?: boolean;
   hideChrome?: boolean;
@@ -187,6 +196,13 @@ export function WorkspaceEditor({
   }
 
   function openFileTree() {
+    if (externalFileTree) {
+      if (!externalFileTree.open) {
+        externalFileTree.onOpen();
+        onFileTreeOpen?.();
+      }
+      return;
+    }
     if (!treeOpen) {
       setTreeOpen(true);
       onFileTreeOpen?.();
@@ -194,6 +210,11 @@ export function WorkspaceEditor({
   }
 
   function toggleFileTree() {
+    if (externalFileTree) {
+      if (!externalFileTree.open) onFileTreeOpen?.();
+      externalFileTree.onToggle();
+      return;
+    }
     if (treeOpen) {
       setTreeOpen(false);
     } else {
@@ -269,17 +290,30 @@ export function WorkspaceEditor({
     return () => window.removeEventListener("keydown", handleSave, true);
   }, [closingFile, session, switching]);
 
-  function chooseComparison(file: EditorTab) {
-    if (pickingComparison && comparison && comparison.left !== file.file.path) {
-      setComparison({ ...comparison, right: file.file.path });
-    }
-  }
+  const chooseComparison = useCallback(
+    (file: EditorTab) => {
+      if (pickingComparison && comparison && comparison.left !== file.file.path) {
+        setComparison({ ...comparison, right: file.file.path });
+      }
+    },
+    [comparison, pickingComparison]
+  );
 
-  async function openFile(filePath: string) {
-    const selected = await session.open(filePath);
-    const tab = session.snapshot().tabs.find(({ file }) => file.path === selected);
-    if (tab) chooseComparison(tab);
-  }
+  const openFile = useCallback(
+    async (filePath: string) => {
+      const selected = await session.open(filePath);
+      const tab = session.snapshot().tabs.find(({ file }) => file.path === selected);
+      if (tab) chooseComparison(tab);
+    },
+    [chooseComparison, session]
+  );
+
+  const registerExternalOpen = externalFileTree?.onRegisterOpenHandler;
+  useEffect(() => {
+    if (!registerExternalOpen) return;
+    registerExternalOpen(openFile);
+    return () => registerExternalOpen(null);
+  }, [openFile, registerExternalOpen]);
 
   function selectTab(tab: EditorTab) {
     if (!pickingComparison) setComparison(null);
@@ -313,9 +347,11 @@ export function WorkspaceEditor({
         {onRevokeTrust && <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={onRevokeTrust}>{t.revokeTrust}</ArcButton>}
       </div>
       <div className="workspace-controls" hidden={hideChrome}>
-        <ArcButton type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={toggleFileTree}>
-          <FolderIcon />{t.files}
-        </ArcButton>
+        {!externalFileTree && (
+          <ArcButton type="button" className="btn btn--ghost btn--xs" aria-expanded={treeOpen} onClick={toggleFileTree}>
+            <FolderIcon />{t.files}
+          </ArcButton>
+        )}
         <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={() => setFileForm({ rename: null, value: "" })}>{t.newFile}</ArcButton>
         <ArcButton type="button" className="btn btn--ghost btn--xs" disabled={!active || active.file.kind === "missing" || !!active.unavailable || busy}
           onClick={() => path && setFileForm({ rename: path, value: path })}>{t.rename}</ArcButton>
@@ -391,7 +427,7 @@ export function WorkspaceEditor({
             : undefined
         }
       >
-        {treeOpen && (
+        {!externalFileTree && treeOpen && (
           <>
             <WorkspaceTree session={session} version={state.treeVersion} activePath={path}
               onFile={(filePath) => void openFile(filePath)} messages={t} locale={settings.locale} />

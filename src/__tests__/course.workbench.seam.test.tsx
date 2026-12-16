@@ -107,26 +107,22 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       payload: { kind: "builtin", courseId: "go-goframe-practice" },
     });
 
-    // TopBar shows course dropdown & exercise-only progress counter (0 / 10)
-    const courseMenuTrigger = screen.getByRole("button", {
-      name: /切换或导入课程/,
-    });
-    expect(courseMenuTrigger).toHaveTextContent("Go 与 GoFrame 开发实践");
-    expect(screen.getByTestId("topbar-exercise-progress")).toHaveTextContent(
+    // Left rail displays course switcher & clickable exercise progress track (0 / 10)
+    const courseSwitcher = screen.getByTestId("workshop-course-switcher");
+    expect(courseSwitcher).toHaveTextContent("Go 与 GoFrame 开发实践");
+    expect(screen.getByTestId("workshop-progress-track")).toHaveTextContent(
       "0 / 10"
     );
 
-    // 2. Return to Camp Home via TopBar course dropdown
-    await user.click(courseMenuTrigger);
-    const menu = screen.getByRole("menu", { name: "切换或导入课程" });
-    await user.click(within(menu).getByRole("menuitem", { name: "返回课程主页" }));
+    // 2. Return to Camp Home via Workshop TopBar Back to Home button
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
 
     expect(
       await screen.findByRole("heading", { level: 1 })
     ).toHaveTextContent("学习概览");
     expect(client.commandLog).toContainEqual({ type: "closeActiveCourse" });
 
-    // 3. Re-open built-in Go/GoFrame from Camp Home and enter Workbench
+    // 3. Re-open built-in Go/GoFrame from Camp Home and enter Workshop, then return Home to open Import modal
     await user.click(
       within(screen.getByTestId("course-grid")).getByRole("button", {
         name: /Go 与 GoFrame 开发实践/,
@@ -136,16 +132,9 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       await screen.findByRole("region", { name: "只读手册工作台" })
     ).toBeInTheDocument();
 
-    // 4. Open Import Local Course modal from TopBar dropdown and verify localized error first
-    await user.click(
-      screen.getByRole("button", { name: /切换或导入课程/ })
-    );
-    await user.click(
-      within(screen.getByRole("menu", { name: "切换或导入课程" })).getByRole(
-        "menuitem",
-        { name: /导入本地 Markdown/ }
-      )
-    );
+    // 4. Return Home and open Import Local Course modal, verifying localized error first
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
+    await user.click(await screen.findByRole("button", { name: "导入课程" }));
 
     const dialog = screen.getByRole("dialog", { name: "导入或创作课程包" });
     await user.click(within(dialog).getByRole("button", { name: "浏览 .md 文件" }));
@@ -242,18 +231,14 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
       expect(btn).toBeDisabled();
     }
 
-    // Open Chapter Outline Drawer, verify guide vs exercise badges, and switch to guide chapter
-    await user.click(screen.getByRole("button", { name: "章节大纲" }));
-    const outline = screen.getByTestId("chapter-outline-drawer");
-    expect(within(outline).getByText("概念导读")).toBeInTheDocument();
-    expect(within(outline).getAllByText("实战练习")).toHaveLength(2);
+    // Left Rail Chapters view persistently lists guide vs exercise badges and switches to guide chapter
+    const leftRail = screen.getByTestId("workshop-left-rail");
+    expect(within(leftRail).getByText("概念导读")).toBeInTheDocument();
+    expect(within(leftRail).getAllByText("实战练习")).toHaveLength(2);
 
     await user.click(
-      within(outline).getByRole("button", { name: /工作目录与使用方式/ })
+      within(leftRail).getByRole("button", { name: /工作目录与使用方式/ })
     );
-    expect(
-      screen.queryByTestId("chapter-outline-drawer")
-    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "工作目录与使用方式" })
     ).toBeInTheDocument();
@@ -331,25 +316,25 @@ describe("Course Workbench & Navigation seam (CoreClient)", () => {
     );
     expect(wb).not.toHaveClass("is-focus");
 
-    // 2. Splitter drag resizes left manual pane; double-click resets width
+    // 2. Splitter drag resizes right instructions pane; double-click resets width
     const manualPane = screen.getByTestId("manual-pane");
-    const splitter = screen.getByTestId("workbench-splitter");
+    const splitter = screen.getByTestId("right-splitter");
     vi.spyOn(wb, "getBoundingClientRect").mockReturnValue({
       x: 0,
       y: 0,
       left: 0,
       top: 0,
-      right: 1200,
+      right: 1440,
       bottom: 800,
-      width: 1200,
+      width: 1440,
       height: 800,
       toJSON: () => ({}),
     });
 
-    fireEvent.mouseDown(splitter, { clientX: 460 });
-    fireEvent.mouseMove(window, { clientX: 520 });
+    fireEvent.mouseDown(splitter, { clientX: 1060 });
+    fireEvent.mouseMove(window, { clientX: 1000 });
     fireEvent.mouseUp(window);
-    expect(manualPane.style.width).toBe("520px");
+    expect(manualPane.style.width).toBe("440px");
 
     fireEvent.doubleClick(splitter);
     expect(manualPane.style.width).toBe("");

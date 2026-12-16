@@ -12,7 +12,7 @@ import { trapFocusOnTab } from "../focusTrap";
 import { resolveRecentTitle } from "../camp/campModel";
 import { LanguageMark, StudioGlyph } from "./StudioMarks";
 
-export type CommandPaletteMode = "all" | "chapters";
+export type CommandPaletteMode = "all" | "chapters" | "courses";
 
 export interface CommandPaletteProps {
   mode: CommandPaletteMode;
@@ -124,7 +124,7 @@ export function CommandPalette({
   }, []);
 
   const canSearchWorkspaceFiles = Boolean(
-    workspace && activeCourse?.trusted && mode !== "chapters"
+    workspace && activeCourse?.trusted && mode === "all"
   );
 
   useEffect(() => {
@@ -154,6 +154,32 @@ export function CommandPalette({
       !normalized || searchText.toLowerCase().includes(normalized);
 
     const list: PaletteItem[] = [];
+
+    if (mode === "courses") {
+      const activeKey = activeCourse ? courseSourceKey(activeCourse.source) : null;
+      for (const course of allCourses) {
+        const searchText = [
+          course.title,
+          course.description,
+          course.language ?? "",
+          course.courseId,
+        ].join(" ");
+        if (!matches(searchText)) continue;
+        const isCurrentCourse = activeKey !== null && courseSourceKey(course.source) === activeKey;
+        list.push({
+          id: `switch:${courseSourceKey(course.source)}`,
+          group: "switchCourse",
+          title: course.title,
+          subtitle: course.description || undefined,
+          badge: isCurrentCourse ? t.currentChapterTag : (course.language ?? undefined),
+          searchText,
+          kind: "course",
+          course,
+          isCurrent: isCurrentCourse,
+        });
+      }
+      return list;
+    }
 
     if (activeCourse) {
       // 1. Current course chapters first
@@ -332,13 +358,20 @@ export function CommandPalette({
     return Array.from(map.entries());
   }, [items]);
 
-  const headingText = mode === "chapters" ? t.chaptersTitle : t.title;
+  const headingText =
+    mode === "chapters"
+      ? t.chaptersTitle
+      : mode === "courses"
+        ? t.coursesTitle
+        : t.title;
   const placeholderText =
     mode === "chapters"
       ? t.placeholderChapters
-      : activeCourse
-        ? t.placeholderWorkbench
-        : t.placeholderHome;
+      : mode === "courses"
+        ? t.placeholderCourses
+        : activeCourse
+          ? t.placeholderWorkbench
+          : t.placeholderHome;
 
   return (
     <div
