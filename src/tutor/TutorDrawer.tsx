@@ -7,7 +7,6 @@ import {
   StopSquareIcon,
   TrashIcon,
 } from "../components/Icons";
-import { trapFocusOnTab } from "../components/focusTrap";
 import { expectResponse, type CoreClient } from "../core/client";
 import {
   MAX_CONTEXT_INPUT_TOKENS,
@@ -116,7 +115,6 @@ function renderChipLabel(chip: ContextChip, messages: Messages): ReactNode {
 
 export interface TutorDrawerProps {
   open: boolean;
-  overlay: boolean;
   client?: CoreClient;
   course: LoadedCourse;
   activeChapterId?: string;
@@ -140,7 +138,6 @@ export interface TutorDrawerProps {
 
 export function TutorDrawer({
   open,
-  overlay,
   client,
   course,
   activeChapterId = "",
@@ -177,6 +174,8 @@ export function TutorDrawer({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const loadedSessionWorkspaceRef = useRef<number | null>(null);
+  const lastFocusedAskIdRef = useRef(0);
 
   const editorState = useSyncExternalStore(
     session ? session.subscribe : STATIC_SUBSCRIBE,
@@ -222,11 +221,18 @@ export function TutorDrawer({
 
   useEffect(() => {
     if (!open || !client || !course.trusted || workspaceId === null) return;
+    if (
+      loadedSessionWorkspaceRef.current === workspaceId &&
+      snapshot?.workspaceId === workspaceId
+    ) {
+      return;
+    }
     let active = true;
     void client
       .dispatch({ type: "getTutorSession", payload: { workspaceId } })
       .then((response) => {
         if (!active) return;
+        loadedSessionWorkspaceRef.current = workspaceId;
         onSnapshotChange(expectResponse(response, "tutorSession").payload);
       })
       .catch((error: unknown) => {
@@ -235,7 +241,7 @@ export function TutorDrawer({
     return () => {
       active = false;
     };
-  }, [client, course.trusted, onError, onSnapshotChange, open, workspaceId]);
+  }, [client, course.trusted, onError, onSnapshotChange, open, snapshot?.workspaceId, workspaceId]);
 
   const contextInput: ContextSnapshotInput | null = useMemo(() => {
     if (workspaceId === null) return null;
@@ -303,20 +309,16 @@ export function TutorDrawer({
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
-      if (event.key === "Tab" && overlay) {
-        trapFocusOnTab(drawerRef.current, event);
-        return;
-      }
       if (event.key !== "Escape") return;
       if (document.querySelector('[data-testid="selection-ask-pill"]')) return;
-      if (overlay || drawerRef.current?.contains(document.activeElement)) {
+      if (drawerRef.current?.contains(document.activeElement)) {
         event.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open, overlay]);
+  }, [onClose, open]);
 
   const messageCount = snapshot?.messages.length ?? 0;
   const lastContentLength = snapshot?.messages.at(-1)?.content.length ?? 0;
@@ -329,15 +331,14 @@ export function TutorDrawer({
   }, [open, messageCount, lastContentLength]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || lastAskId === 0 || lastFocusedAskIdRef.current === lastAskId) return;
+    lastFocusedAskIdRef.current = lastAskId;
     if (course.trusted && workspaceId !== null) {
       queueMicrotask(() => inputRef.current?.focus());
     } else {
       queueMicrotask(() => closeButtonRef.current?.focus());
     }
-  }, [askId, course.trusted, open, workspaceId]);
-
-  if (!open) return null;
+  }, [course.trusted, lastAskId, open, workspaceId]);
 
   const isStreaming =
     snapshot?.status === "starting" ||
@@ -471,10 +472,10 @@ export function TutorDrawer({
       <aside
         ref={drawerRef}
         id="tutor-drawer"
-        className={`tutor-drawer${overlay ? " tutor-drawer--overlay" : ""}`}
+        className="tutor-drawer"
         aria-label={t.drawerAriaLabel}
         data-testid="tutor-drawer"
-        data-layout={overlay ? "overlay" : "docked"}
+        data-layout="docked"
       >
         <header className="tutor-head">
           <div className="tutor-head-left">
