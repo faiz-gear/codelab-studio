@@ -21,6 +21,7 @@ import {
   BUILTIN_TS_EX8_NORMALIZE_STARTER,
   BUILTIN_TS_EX8_PIPELINE_SOLUTION,
   BUILTIN_TS_EX8_PIPELINE_STARTER,
+  createBuiltinGoCourseFixture,
   FakeCoreClient,
 } from "../fakeCoreClient";
 
@@ -40,6 +41,21 @@ declare global {
 }
 
 const root = "/work/monaco";
+const browserDraftRoot = "/author/browser-pack";
+
+function buildBrowserDraftCourse(chapterTitle: string, trusted = false) {
+  const base = createBuiltinGoCourseFixture("en-US");
+  return {
+    ...base,
+    courseId: "browser-draft-pack",
+    title: "Browser Draft Course",
+    source: { kind: "localPack" as const, path: browserDraftRoot },
+    isBuiltin: false,
+    trusted,
+    chapters: base.chapters.slice(2).map((chapter) => ({ ...chapter, title: chapterTitle })),
+    totalExercises: 1,
+  };
+}
 
 function evaluateTsExercise1(source: string): CheckResult {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -121,6 +137,92 @@ class BrowserCoreClient extends FakeCoreClient {
   private activeCourseId: string | null = null;
 
   override async dispatch(command: AppCommand): Promise<AppResponse> {
+    if (command.type === "createCourseDraft" || command.type === "openCourseDraft") {
+      this.commandLog.push(command);
+      if (!this.readDiskFile(browserDraftRoot, "README.md")) {
+        this.writeDiskFile(browserDraftRoot, "README.md", "# Browser Draft Exercise\n");
+      }
+      if (!this.readDiskFile(browserDraftRoot, "codelab.json")) {
+        this.writeDiskFile(browserDraftRoot, "codelab.json", "{\"schemaVersion\":1,\"language\":\"Go\"}\n");
+      }
+      if (!this.readDiskFile(browserDraftRoot, ".codelab-checks.json")) {
+        this.writeDiskFile(browserDraftRoot, ".codelab-checks.json", "{\"schemaVersion\":1,\"chapters\":[]}\n");
+      }
+      const manifestFile = this.readDiskFile(browserDraftRoot, "codelab.json");
+      const broken = manifestFile?.kind === "text" && manifestFile.text.includes("broken");
+      return {
+        type: "courseDraft",
+        payload: {
+          id: 91,
+          root: browserDraftRoot,
+          files: ["README.md", "codelab.json", ".codelab-checks.json"],
+          preview: broken
+            ? {
+                course: null,
+                diagnostics: [{
+                  path: "codelab.json",
+                  error: {
+                    code: "COURSE_MANIFEST_INVALID",
+                    details: { field: "language", line: "2", column: "10", reasonCode: "UNSUPPORTED_LANGUAGE" },
+                  },
+                }],
+              }
+            : { course: buildBrowserDraftCourse("Browser Draft Exercise"), diagnostics: [] },
+          requiresRegistryTrust: false,
+        },
+      };
+    }
+    if (command.type === "readCourseDraftFile") {
+      return { type: "workspaceFile", payload: this.readDiskFile(browserDraftRoot, command.payload.path)! };
+    }
+    if (command.type === "previewCourseDraft") {
+      const manifestEdit = command.payload.edits.find((edit) => edit.path === "codelab.json")?.text;
+      const manifestDisk = this.readDiskFile(browserDraftRoot, "codelab.json");
+      const manifest = manifestEdit ?? (manifestDisk?.kind === "text" ? manifestDisk.text : "");
+      if (manifest.includes("broken")) {
+        return {
+          type: "draftPreview",
+          payload: {
+            course: null,
+            diagnostics: [{
+              path: "codelab.json",
+              error: {
+                code: "COURSE_MANIFEST_INVALID",
+                details: { field: "language", line: "2", column: "10", reasonCode: "UNSUPPORTED_LANGUAGE" },
+              },
+            }],
+          },
+        };
+      }
+      const manual = command.payload.edits.find((edit) => edit.path === "README.md")?.text;
+      const title = manual?.trim() ? manual.trim().replace(/^#+\s*/, "") : "Browser Draft Exercise";
+      return {
+        type: "draftPreview",
+        payload: {
+          course: buildBrowserDraftCourse(title),
+          diagnostics: [],
+        },
+      };
+    }
+    if (command.type === "writeCourseDraftFile") {
+      this.commandLog.push(command);
+      return {
+        type: "workspaceFile",
+        payload: this.writeDiskFile(browserDraftRoot, command.payload.path, command.payload.text),
+      };
+    }
+    if (command.type === "startTrialWorkspace") {
+      this.commandLog.push(command);
+      this.writeDiskFile("/trial/browser-isolated", "main.go", "package main\n");
+      return {
+        type: "trialWorkspaceOpened",
+        payload: {
+          workspace: { id: 92, root: "/trial/browser-isolated", recoveryNotices: [] },
+          course: buildBrowserDraftCourse("Browser Draft Exercise", true),
+        },
+      };
+    }
+
     const response = await super.dispatch(command);
     if (command.type === "openCourse" && response.type === "loadedCourse") {
       this.activeCourseId = response.payload.courseId;
@@ -195,7 +297,7 @@ class BrowserCoreClient extends FakeCoreClient {
 
 const client = new BrowserCoreClient({
   settings: { ...DEFAULT_SETTINGS, locale: "en-US" },
-  pickedPaths: { workspaceDir: root },
+  pickedPaths: { workspaceDir: root, coursePackDir: browserDraftRoot },
   chapterSolutions: {
     "ex-0": { "main.go": "package main\n// reference implementation\n" },
     "ex-1": { "src/filter.ts": BUILTIN_TS_EX1_SOLUTION },

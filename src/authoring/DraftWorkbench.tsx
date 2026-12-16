@@ -1,6 +1,7 @@
 import { ArcButton } from "../components/arc/ArcButton";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CourseWorkbench } from "../components/CourseWorkbench";
+import { FileCodeIcon, PlayIcon, ShieldAlertIcon } from "../components/Icons";
 import { Select } from "../components/Select";
 import { expectResponse, type CoreClient } from "../core/client";
 import type { CourseDraft, DraftPreview, GlobalSettings, Locale, WorkspaceFile } from "../core/contracts";
@@ -15,7 +16,7 @@ export interface DraftNavigation {
 
 export function DraftWorkbench({
   client, draft, messages, settings, switching, focusMode, onToggleFocusMode,
-  activeChapterId, onSelectChapter,
+  activeChapterId, onSelectChapter, onOpenCourseSwitcher,
   onGuard, onPreviewChange, onTrial, onCopyCommand,
 }: {
   client: CoreClient;
@@ -26,6 +27,7 @@ export function DraftWorkbench({
   focusMode: boolean;
   activeChapterId?: string;
   onSelectChapter?: (chapterId: string) => void;
+  onOpenCourseSwitcher?: (trigger: HTMLElement) => void;
   onToggleFocusMode: () => void;
   onGuard: (guard: DraftNavigation | null) => void;
   onPreviewChange?: (draftId: number, preview: DraftPreview) => void;
@@ -152,66 +154,137 @@ export function DraftWorkbench({
     setConflict(null);
   }
 
+  const hasUnsavedEdits = edits.length > 0;
+  const diagnosticCount = preview.value.diagnostics.length;
+
   const stage = (
-    <div className="workspace-editor">
-      <div className="workspace-location">
-        <span className="badge badge--neutral">{t.draftTitle}</span>
-        <span className="mono workspace-root" title={draft.root}>{draft.root}</span>
+    <div className="workspace-editor draft-editor" data-testid="draft-workbench">
+      <div className="workspace-location draft-location">
+        <span className="draft-mode-badge">{t.draftTitle}</span>
+        <span className="mono workspace-root draft-root-path" title={draft.root}>{draft.root}</span>
+        <span
+          className={hasUnsavedEdits ? "draft-dirty-pill draft-dirty-pill--dirty" : "draft-dirty-pill"}
+          data-testid="draft-dirty-status"
+        >
+          <span className="draft-dirty-dot" aria-hidden="true" />
+          <span>{hasUnsavedEdits ? messages.workspace.unsaved : messages.workspace.saved}</span>
+        </span>
       </div>
       <div className="workspace-controls draft-controls">
-        <label htmlFor={fileId}>{t.sourceFile}</label>
-        <Select
-          id={fileId}
-          size="sm"
-          mono
-          className="draft-file-select"
-          value={path}
-          disabled={disabled}
-          options={draft.files.map((file) => ({ value: file, label: file }))}
-          onChange={(nextPath) => {
-            setPath(nextPath);
-            setError(null);
-          }}
-        />
-        <ArcButton type="button" className="btn btn--secondary btn--sm"
-          aria-keyshortcuts="Meta+S Control+S"
-          disabled={disabled || edits.length === 0 || conflict !== null} onClick={() => void save()}>
-          {messages.workspace.save}
-        </ArcButton>
-        <ArcButton type="button" className="btn btn--primary btn--sm" title={t.trialHint}
-          disabled={disabled || !previewCurrent || !course || preview.value.diagnostics.length > 0 || conflict !== null}
-          onClick={() => void save().then((saved) => { if (saved) return onTrial(); })}>
-          {t.trial}
-        </ArcButton>
+        <div className="draft-file-picker">
+          <FileCodeIcon size={14} />
+          <label htmlFor={fileId}>{t.sourceFile}</label>
+          <Select
+            id={fileId}
+            size="sm"
+            mono
+            className="draft-file-select"
+            value={path}
+            disabled={disabled}
+            options={draft.files.map((file) => ({ value: file, label: file }))}
+            onChange={(nextPath) => {
+              setPath(nextPath);
+              setError(null);
+            }}
+          />
+        </div>
+        <div className="draft-toolbar-actions">
+          <ArcButton
+            type="button"
+            className="btn btn--secondary btn--sm"
+            aria-keyshortcuts="Meta+S Control+S"
+            disabled={disabled || !hasUnsavedEdits || conflict !== null}
+            onClick={() => void save()}
+          >
+            {messages.workspace.save}
+          </ArcButton>
+          <ArcButton
+            type="button"
+            className="btn btn--primary btn--sm"
+            title={t.trialHint}
+            disabled={disabled || !previewCurrent || !course || diagnosticCount > 0 || conflict !== null}
+            onClick={() => void save().then((saved) => { if (saved) return onTrial(); })}
+          >
+            <PlayIcon size={12} />
+            <span>{t.trial}</span>
+          </ArcButton>
+        </div>
       </div>
-      {error && <div role="alert" className="inline-alert inline-alert--danger">{error}</div>}
-      {conflict && (
-        <div role="alert" className="inline-alert inline-alert--danger">
-          {t.draftConflict}
-          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(false)}>{messages.workspace.loadDisk}</ArcButton>
-          <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(true)}>{messages.workspace.keepDraft}</ArcButton>
+      {error && (
+        <div role="alert" className="draft-alert draft-alert--danger">
+          <ShieldAlertIcon size={15} />
+          <span className="draft-alert-copy">{error}</span>
         </div>
       )}
-      {preview.value.diagnostics.length > 0 && (
-        <section className="inline-alert inline-alert--danger draft-diagnostics" aria-label={t.diagnostics} aria-live="polite">
-          <strong>{t.diagnostics}</strong>
-          <ul>
-            {preview.value.diagnostics.map(({ path, error }) => {
-              const { reasonCode, field, line, column } = error.details ?? {};
-              return <li key={path}>
-                <span className="mono">{path}{line && line !== "0" ? `:${line}:${column}` : ""}</span>
-                {field && <> <code>{field}</code></>}
-                <div>
-                  {reasonCode && Object.prototype.hasOwnProperty.call(t.diagnosticReasons, reasonCode)
-                    ? t.diagnosticReasons[reasonCode]
-                    : formatDomainError(error, settings.locale)}
-                </div>
-              </li>;
+      {conflict && (
+        <div role="alert" className="draft-alert draft-conflict" data-testid="draft-conflict-bar">
+          <div className="draft-conflict-copy">
+            <ShieldAlertIcon size={15} />
+            <span>{t.draftConflict}</span>
+          </div>
+          <div className="draft-conflict-actions">
+            <ArcButton type="button" className="btn btn--secondary btn--xs" onClick={() => resolveConflict(false)}>
+              {messages.workspace.loadDisk}
+            </ArcButton>
+            <ArcButton type="button" className="btn btn--primary btn--xs" onClick={() => resolveConflict(true)}>
+              {messages.workspace.keepDraft}
+            </ArcButton>
+          </div>
+        </div>
+      )}
+      {diagnosticCount > 0 && (
+        <section
+          className="draft-diagnostics-panel"
+          aria-label={t.diagnostics}
+          aria-live="polite"
+          data-testid="draft-diagnostics"
+        >
+          <header className="draft-diagnostics-head">
+            <ShieldAlertIcon size={14} />
+            <span className="draft-diagnostics-title">{t.diagnostics}</span>
+            <span className="draft-diagnostics-count mono">{diagnosticCount}</span>
+          </header>
+          <ul className="draft-diagnostics-list">
+            {preview.value.diagnostics.map(({ path: diagPath, error: diagError }, index) => {
+              const { reasonCode, field, line, column } = diagError.details ?? {};
+              const locationText = `${diagPath}${line && line !== "0" ? `:${line}:${column}` : ""}`;
+              const canOpenDiagFile = draft.files.includes(diagPath);
+              return (
+                <li
+                  key={`${diagPath}-${line ?? ""}-${column ?? ""}-${field ?? ""}-${index}`}
+                  className="draft-diagnostic-item"
+                >
+                  <div className="draft-diagnostic-meta">
+                    {canOpenDiagFile ? (
+                      <button
+                        type="button"
+                        className="draft-diagnostic-loc mono"
+                        onClick={() => {
+                          setPath(diagPath);
+                          setError(null);
+                        }}
+                      >
+                        {locationText}
+                      </button>
+                    ) : (
+                      <span className="draft-diagnostic-loc draft-diagnostic-loc--static mono">
+                        {locationText}
+                      </span>
+                    )}
+                    {field && <code className="draft-diagnostic-field mono">{field}</code>}
+                  </div>
+                  <div className="draft-diagnostic-message">
+                    {reasonCode && Object.prototype.hasOwnProperty.call(t.diagnosticReasons, reasonCode)
+                      ? t.diagnosticReasons[reasonCode]
+                      : formatDomainError(diagError, settings.locale)}
+                  </div>
+                </li>
+              );
             })}
           </ul>
         </section>
       )}
-      <div className="workspace-text-editor" aria-busy={!previewCurrent}>
+      <div className="workspace-text-editor draft-text-editor" aria-busy={!previewCurrent}>
         {text !== null ? typeof ResizeObserver !== "undefined"
           ? <Suspense fallback={<p className="workspace-empty">{messages.workspace.loading}</p>}>
               <MonacoText tabs={tabs} path={path} label={t.sourceEditor} settings={settings} readOnly={disabled} onEdit={edit} />
@@ -221,6 +294,12 @@ export function DraftWorkbench({
               readOnly={disabled} value={text} onChange={(event) => edit(path, event.target.value)} spellCheck={false} />
           : <p className="workspace-empty">{selected ? messages.workspace.openFile : messages.workspace.loading}</p>}
       </div>
+      <footer className="workspace-status draft-status">
+        <span className="mono workspace-status-path" title={path}>{path}</span>
+        <span className="workspace-status-message">
+          {hasUnsavedEdits ? messages.workspace.unsaved : messages.workspace.saved}
+        </span>
+      </footer>
     </div>
   );
 
@@ -232,11 +311,40 @@ export function DraftWorkbench({
       onChooseWorkspace={() => {}} onResumeWorkspace={() => {}} onRequestTrust={() => {}} onRevokeTrust={() => {}}
       onSelectChapter={setChapter} onToggleFocusMode={onToggleFocusMode} onReloadCourse={() => {}}
       onDismissReload={() => {}} onCopyCommand={onCopyCommand}
+      onOpenCourseSwitcher={onOpenCourseSwitcher}
     />
   ) : (
-    <section className="wb" aria-label={t.draftTitle}>
-      <aside className="pane-left"><div className="workspace-stage">{t.previewUnavailable}</div></aside>
-      <section className="pane-center">{stage}</section>
+    <section
+      className={`wb wb--workshop draft-wb-fallback${focusMode ? " is-focus" : ""}`}
+      aria-label={t.draftTitle}
+      data-testid="draft-workbench-fallback"
+      data-focus={focusMode ? "true" : "false"}
+    >
+      <section className="pane-center desk-writing" aria-label={messages.workbench.stageAriaLabel}>
+        {stage}
+      </section>
+      <aside
+        className="pane-right desk-guide draft-preview-unavailable"
+        aria-label={messages.workbench.manualAriaLabel}
+        hidden={focusMode}
+        data-testid="draft-preview-unavailable"
+      >
+        <div className="draft-preview-empty-body">
+          <div className="draft-preview-empty-card">
+            <div className="draft-preview-empty-icon" aria-hidden="true">
+              <ShieldAlertIcon size={22} />
+            </div>
+            <h3>{t.previewUnavailableTitle}</h3>
+            <p className="draft-preview-empty-copy">{t.previewUnavailable}</p>
+            {diagnosticCount > 0 && (
+              <div className="draft-preview-empty-meta">
+                <span>{t.diagnostics}</span>
+                <span className="draft-diagnostics-count mono">{diagnosticCount}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </aside>
     </section>
   );
 }
