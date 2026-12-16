@@ -587,6 +587,342 @@
   background: var(--scene-paper);
 }
 
+/* ---------- Central Editor Top Bar, Inline Diff & Bottom Status Bar ---------- */
+.wb--workshop .workspace-editor.desk-code {
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+}
+
+.desk-code-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  background: var(--scene-paper);
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+.desk-code-tabs-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.desk-code-header .workspace-tabs {
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border-bottom: 0;
+  gap: 4px;
+}
+
+.desk-code-header .workspace-tab {
+  border-radius: 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.desk-code-header .workspace-tab:hover {
+  background: var(--scene-hover);
+}
+
+.desk-code-header .workspace-tab[data-active="true"] {
+  background: var(--scene-select);
+  border-color: color-mix(in srgb, var(--scene-accent) 32%, var(--scene-stroke));
+}
+
+.desk-code-header .workspace-tab > [role="tab"] {
+  color: var(--scene-sub);
+  font-size: 12px;
+  font-weight: 400;
+  gap: 6px;
+  padding: 4px 3px 4px 8px;
+}
+
+.desk-code-header .workspace-tab[data-active="true"] > [role="tab"] {
+  color: var(--scene-accent);
+  font-weight: 500;
+}
+
+.desk-code-header .lang-mark {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.desk-code-header .workspace-tab-close {
+  color: var(--scene-quiet);
+}
+
+.desk-code-header .workspace-tab-close:hover {
+  color: var(--scene-ink);
+}
+
+.desk-code-empty-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: var(--scene-quiet);
+  min-width: 0;
+}
+
+.desk-code-primary-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.desk-code-compare-btn[aria-pressed="true"] {
+  background: var(--scene-select);
+  color: var(--scene-accent);
+  border-color: color-mix(in srgb, var(--scene-accent) 36%, var(--scene-stroke));
+}
+
+.desk-code-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 34px;
+  padding: 4px 10px;
+  background: var(--scene-wash);
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+.desk-code-workspace-meta {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.desk-code-utility-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* ---------- In-Place Inline Multi-File Monaco Diff (ADR-0006) ---------- */
+.inline-diff-view {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--scene-paper);
+}
+
+.inline-diff-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 42px;
+  padding: 6px 12px;
+  background: var(--scene-wash);
+  border-bottom: 1px solid var(--scene-stroke);
+  font-size: 12px;
+  color: var(--scene-sub);
+}
+
+.inline-diff-direction {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inline-diff-side {
+  color: var(--scene-sub);
+}
+
+.inline-diff-target {
+  color: var(--scene-ink);
+  font-weight: 500;
+}
+
+.inline-diff-note {
+  font-size: 11px;
+}
+
+.inline-diff-picker {
+  display: flex;
+  flex: 1 1 160px;
+  min-width: 120px;
+  max-width: 320px;
+}
+
+.inline-diff-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.inline-diff-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-diff-stale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-diff-surface {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---------- Central Editor Bottom Status Bar (.desk-code-status) ---------- */
+.desk-code-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 3px 12px;
+  background: var(--scene-wash);
+  border-top: 1px solid var(--scene-stroke);
+  border-bottom: 0;
+  color: var(--scene-quiet);
+  font-size: 11.5px;
+}
+
+.desk-code-status-left,
+.desk-code-status-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.desk-code-status-left {
+  flex: 1 1 auto;
+}
+
+.desk-code-status-right {
+  flex: none;
+}
+
+.desk-code-lang-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--scene-sub);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.desk-code-lang-dot,
+.desk-code-lsp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--scene-good);
+}
+
+.desk-code-lang-pill[data-status="starting"] .desk-code-lang-dot {
+  background: var(--scene-accent);
+}
+
+.desk-code-lang-pill[data-status="warn"] .desk-code-lang-dot {
+  background: var(--warning);
+}
+
+.desk-code-status .workspace-language-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+  color: var(--scene-sub);
+  font-size: 11px;
+}
+
+.desk-code-status .workspace-language-status:hover {
+  background: var(--scene-hover);
+  color: var(--scene-ink);
+}
+
+.desk-code-status .workspace-language-status[data-lsp-status="ready"] .desk-code-lsp-dot {
+  background: var(--scene-good);
+}
+
+.desk-code-status .workspace-language-status[data-lsp-status="starting"] .desk-code-lsp-dot {
+  background: var(--scene-accent);
+}
+
+.desk-code-status .workspace-language-status[data-lsp-status="missing"] .desk-code-lsp-dot,
+.desk-code-status .workspace-language-status[data-lsp-status="degraded"] .desk-code-lsp-dot {
+  background: var(--warning);
+}
+
+.desk-code-status .workspace-language-status[data-lsp-status="missing"],
+.desk-code-status .workspace-language-status[data-lsp-status="degraded"] {
+  border-color: color-mix(in oklab, var(--warning) 44%, var(--scene-stroke));
+  color: var(--scene-ink);
+}
+
+@container (max-width: 620px) {
+  .desk-code-header,
+  .desk-code-toolbar {
+    padding: 4px 8px;
+    gap: 4px 6px;
+  }
+
+  .desk-code-toolbar .workspace-ide-select {
+    min-width: 92px;
+  }
+
+  .inline-diff-header {
+    padding: 5px 8px;
+    gap: 5px 8px;
+  }
+
+  .desk-code-status {
+    padding: 3px 8px;
+    gap: 6px;
+  }
+
+  .desk-code-status-left,
+  .desk-code-status-right {
+    gap: 6px;
+  }
+}
+
 /* ---------- Unified Bottom Dual-Tab Pane (Checks / Terminal) ---------- */
 .workshop-bottom-pane {
   display: flex;

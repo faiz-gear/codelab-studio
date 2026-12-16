@@ -19,7 +19,6 @@ import {
 } from "../i18n";
 import { formatCheckFailureQuote } from "../tutor/contextRequest";
 import { CheckResults } from "../verification/CheckResults";
-import { GuidedCheckPanel } from "../workspace/GuidedExercise";
 import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
@@ -367,19 +366,9 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(enTermPreview.textContent).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
-  it("localizes GuidedCheckPanel diffs while preserving wire-token deduplication for failed test cases", () => {
-    const noop = () => {};
-    render(
-      <GuidedCheckPanel
-        stage="retry"
-        busy={false}
-        edited={true}
-        editedAfterResult={false}
-        chapterProgress={{
-          completionState: "in_progress",
-          selfChecks: {},
-          lastCheckResults: [],
-        }}
+  it("localizes CheckResults diffs while preserving wire-token deduplication for failed test cases", () => {
+    const { container } = render(
+      <CheckResults
         checks={[]}
         results={[
           {
@@ -399,20 +388,12 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
             error: null,
           },
         ]}
-        completedExercises={0}
-        totalExercises={10}
-        nextChapter={null}
         locale="zh-CN"
         messages={getMessages("zh-CN")}
-        onVerify={noop}
-        onReturnToEdit={noop}
-        onSelectChapter={noop}
-        onToggleSelfCheck={noop}
-        onAskFailure={noop}
       />
     );
 
-    const details = screen.getByTestId("guided-failure-details");
+    const details = container.querySelector(".check-results") as HTMLElement;
     expect(within(details).getByText("响应体包含")).toBeInTheDocument();
     expect(within(details).getByText("TestMissingFromRun")).toBeInTheDocument();
     expect(within(details).getByText("未运行或未通过")).toBeInTheDocument();

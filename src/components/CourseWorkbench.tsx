@@ -44,7 +44,6 @@ import {
   type SelectionQuickAction,
   type TutorAskRequest,
 } from "../tutor/contextRequest";
-import { ChapterOutlineDrawer } from "./ChapterOutlineDrawer";
 import type { CoreClient } from "../core/client";
 import { CommandWorkbench, emptyWorkbench } from "../execution/CommandWorkbench";
 import { CommandConfirmationDialog, CommandCwdDialog } from "../execution/ExecutionDialogs";
@@ -58,15 +57,10 @@ import {
   SparklesIcon,
 } from "./Icons";
 
-import { WorkspaceComparisonTrigger } from "../workspace/WorkspaceComparison";
+import type { InlineComparisonMode } from "../workspace/WorkspaceComparison";
 import { WorkspaceEditor } from "../workspace/WorkspaceEditor";
 import { editorText, type WorkspaceEditorSession } from "../workspace/editorSession";
-import {
-  GuidedCheckPanel,
-  GuidedExerciseHeader,
-  GuidedFallbackNote,
-  type GuidedStage,
-} from "../workspace/GuidedExercise";
+import { GuidedFallbackNote } from "../workspace/GuidedExercise";
 import {
   groupChangeExplanationsByFile,
   isCoveredByGuidedTarget,
@@ -78,7 +72,7 @@ import {
   ChangeExplanationFallbackBar,
   ChangeExplanationIndex,
 } from "../workspace/ChangeExplanationIndex";
-import { mapReferenceRangeToWorkspace } from "../workspace/referenceRange";
+import { formatLineRange, mapReferenceRangeToWorkspace } from "../workspace/referenceRange";
 import {
   clamp,
   computeWorkshopBottomBounds,
@@ -201,8 +195,6 @@ export function CourseWorkbench({
 }: CourseWorkbenchProps) {
   const verification = useVerification(course.trusted ? client : undefined, session, onExecutionError);
   const [resetOpen, setResetOpen] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(false);
-  const handleCloseOutline = useCallback(() => setOutlineOpen(false), []);
   const [leftRailMode, setLeftRailMode] = useState<WorkshopLeftRailMode>("chapters");
   const externalOpenFileRef = useRef<((path: string) => Promise<void>) | null>(null);
   const [leftWidthPx, setLeftWidthPx] = useState<number | null>(null);
@@ -244,8 +236,6 @@ export function CourseWorkbench({
     };
   }, []);
   const [cwdDialog, setCwdDialog] = useState<{ workbench: CommandWorkbench; command: CommandBlock } | null>(null);
-  const [guidedToolsOpen, setGuidedToolsOpen] = useState(false);
-  const [guidedManualOpen, setGuidedManualOpen] = useState(false);
   const [guidedEditor, setGuidedEditor] = useState<MonacoApi.editor.IStandaloneCodeEditor | null>(null);
   const fallbackTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const explainChangesTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -261,13 +251,13 @@ export function CourseWorkbench({
   const [fallbackFocusMarker, setFallbackFocusMarker] = useState<{ seq: number; entryId: string } | null>(null);
   const changeNavSeqRef = useRef(0);
   const [lastChapterComparisonKey, setLastChapterComparisonKey] = useState("");
-  const [guidedBaselines, setGuidedBaselines] = useState<Record<string, string>>({});
-  const [guidedLocatedKey, setGuidedLocatedKey] = useState("");
+  const [inlineComparisonState, setInlineComparisonState] = useState<{
+    key: string;
+    mode: InlineComparisonMode;
+  } | null>(null);
   const [guidedRevealSignal, setGuidedRevealSignal] = useState(0);
   const [guidedFocusEditSignal, setGuidedFocusEditSignal] = useState(0);
   const guidedFocusSeqRef = useRef(0);
-  const [guidedVerifiedSnapshot, setGuidedVerifiedSnapshot] = useState<{ key: string; text: string } | null>(null);
-  const [lastGuidedKey, setLastGuidedKey] = useState("");
   const editorState = useSyncExternalStore(
     session?.subscribe ?? staticSubscribe,
     session?.snapshot ?? staticEditorSnapshot
@@ -518,11 +508,6 @@ export function CourseWorkbench({
     (isGuided || hasAuthoredExplanations) && session && activeChapter
       ? `${session.workspace.id}:${activeChapter.chapterId}`
       : "";
-  if (guidedKey !== lastGuidedKey) {
-    setLastGuidedKey(guidedKey);
-    setGuidedToolsOpen(false);
-    setGuidedManualOpen(false);
-  }
   if (chapterComparisonKey !== lastChapterComparisonKey) {
     setLastChapterComparisonKey(chapterComparisonKey);
     setExplanationsOpen(false);
@@ -530,8 +515,7 @@ export function CourseWorkbench({
     setChangeNavRequest(null);
     setFallbackFocusMarker(null);
   }
-  const hideManualForGuided = isGuided && !guidedManualOpen;
-  const hideRightPane = focusMode || (hideManualForGuided && !tutorOpen);
+  const hideRightPane = focusMode;
   const useMonaco = typeof ResizeObserver !== "undefined";
 
   useEffect(() => {
@@ -563,15 +547,7 @@ export function CourseWorkbench({
     const targetFile = guidedTargetFile;
     void session.open(targetFile).then((opened) => {
       if (!active || opened !== targetFile) return;
-      const tab = session.snapshot().tabs.find(({ file }) => file.path === targetFile);
-      const initial = tab ? editorText(tab) : null;
-      if (initial !== null) {
-        setGuidedBaselines((prev) => (guidedKey in prev ? prev : { ...prev, [guidedKey]: initial }));
-      }
       setGuidedRevealSignal((n) => n + 1);
-      if (typeof ResizeObserver === "undefined") {
-        setGuidedLocatedKey(guidedKey);
-      }
     });
     return () => {
       active = false;
@@ -787,48 +763,12 @@ export function CourseWorkbench({
         : null,
     [guidance, guidedReferenceText, guidedTargetText]
   );
-  const guidedBaseline = guidedKey ? guidedBaselines[guidedKey] : undefined;
-  const guidedEdited = Boolean(
-    guidedTargetTab &&
-      (guidedTargetTab.draft !== null ||
-        (guidedBaseline !== undefined && guidedTargetText !== guidedBaseline))
-  );
-  const guidedLocated = Boolean(guidedKey && guidedLocatedKey === guidedKey);
-  const guidedCompleted = chapterProgress?.completionState === "completed";
-  const guidedBusy =
-    verification.busy ||
-    (activeChapter !== undefined &&
-      verification.progress?.runningChapterId === activeChapter.chapterId);
-  const guidedHasFailedResult = checkResults.some(
-    (item) => item.status === "failed" || item.status === "timedOut"
-  );
-  const guidedHasPartialResult =
-    !guidedCompleted &&
-    !guidedHasFailedResult &&
-    checkResults.some((item) => item.status === "passed" || item.status === "skipped");
-  const guidedEditedAfterResult = Boolean(
-    guidedVerifiedSnapshot &&
-      guidedVerifiedSnapshot.key === guidedKey &&
-      guidedVerifiedSnapshot.text !== guidedTargetText
-  );
-  const guidedStage: GuidedStage = guidedBusy
-    ? "checking"
-    : guidedHasFailedResult
-      ? "retry"
-      : guidedCompleted
-        ? "complete"
-        : guidedHasPartialResult || guidedEdited
-          ? "verify"
-          : guidedLocated
-            ? "edit"
-            : "find";
 
   const focusGuidedTarget = useCallback(async () => {
     if (!session || !guidance || !guidedKey) return;
     if (session.snapshot().activePath !== guidance.target.file) {
       await session.open(guidance.target.file);
     }
-    setGuidedLocatedKey(guidedKey);
     if (typeof ResizeObserver !== "undefined") {
       guidedFocusSeqRef.current += 1;
       setGuidedFocusEditSignal(guidedFocusSeqRef.current);
@@ -849,16 +789,6 @@ export function CourseWorkbench({
     }
   }, [guidance, guidedKey, guidedRange, session]);
 
-  const runGuidedVerify = useCallback(() => {
-    if (!activeChapter || !guidedKey) return;
-    setGuidedVerifiedSnapshot({ key: guidedKey, text: guidedTargetText });
-    void verification.run(activeChapter.chapterId);
-  }, [activeChapter, guidedKey, guidedTargetText, verification]);
-
-  const handleGuidedTargetReached = useCallback(() => {
-    if (guidedKey) setGuidedLocatedKey(guidedKey);
-  }, [guidedKey]);
-
   const handleGuidedFocusEditHandled = useCallback((signal: number) => {
     setGuidedFocusEditSignal((current) => (current === signal ? 0 : current));
   }, []);
@@ -875,11 +805,7 @@ export function CourseWorkbench({
       ? selectionState.selection
       : null;
 
-  const mountOutlineInCenter = isGuided && (hideManualForGuided || focusMode);
-  const isOutlineVisible = outlineOpen && (!focusMode || isGuided);
-
   const hasOpenTerminal = execution.terminals.some(({ id }) => id === execution.active);
-  const showBottomWorkbench = !isGuided || guidedToolsOpen || hasOpenTerminal;
   const effectiveTerminalMaximized =
     terminalMaximized && hasOpenTerminal && bottomTab === "terminal";
 
@@ -1156,20 +1082,6 @@ export function CourseWorkbench({
   const t = messages.workbench;
   const tw = messages.workshop;
 
-  const exerciseOrdinal = useMemo(() => {
-    if (!activeChapter || activeChapter.kind !== "exercise") return null;
-    let count = 0;
-    for (const ch of course.chapters) {
-      if (ch.kind === "exercise") {
-        count += 1;
-      }
-      if (ch.chapterId === activeChapter.chapterId) {
-        return count;
-      }
-    }
-    return null;
-  }, [course.chapters, activeChapter]);
-
   const commandById = useMemo(() => {
     const map = new Map<string, CommandBlock>();
     if (activeChapter) {
@@ -1196,11 +1108,56 @@ export function CourseWorkbench({
   const isThreeStepMode =
     activeChapter?.presentation === "threeStep" && threeStep !== null;
   const chapterFile = threeStep?.step2EntryFile;
-  const referenceTrigger = course.trusted && session && activeChapter ? (
-    <WorkspaceComparisonTrigger key={`${session.workspace.id}:${activeChapter.chapterId}`}
-      session={session} chapterId={activeChapter.chapterId} settings={settings} messages={messages}
-      disabled={switching} />
-  ) : null;
+  const inlineComparisonKey =
+    session && activeChapter ? `${session.workspace.id}:${activeChapter.chapterId}` : "";
+  const activeInlineComparisonMode: InlineComparisonMode | null =
+    inlineComparisonState && inlineComparisonState.key === inlineComparisonKey
+      ? inlineComparisonState.mode
+      : null;
+  const setInlineComparisonMode = useCallback(
+    (next: InlineComparisonMode | null) => {
+      if (!next || !inlineComparisonKey) {
+        setInlineComparisonState(null);
+      } else {
+        setInlineComparisonState({ key: inlineComparisonKey, mode: next });
+      }
+    },
+    [inlineComparisonKey]
+  );
+
+  const referenceTrigger =
+    course.trusted && session && activeChapter ? (
+      <ArcButton
+        key={`${session.workspace.id}:${activeChapter.chapterId}`}
+        type="button"
+        className="btn btn--secondary btn--xs"
+        aria-pressed={activeInlineComparisonMode === "reference"}
+        disabled={switching}
+        onClick={() =>
+          setInlineComparisonMode(
+            activeInlineComparisonMode === "reference" ? null : "reference"
+          )
+        }
+      >
+        {messages.comparison.referenceTrigger}
+      </ArcButton>
+    ) : null;
+  const guidedTargetControl =
+    isGuided && guidance && guidedRange ? (
+      <button
+        type="button"
+        className="file-pill mono guided-target-pill"
+        data-testid="guided-target-pill"
+        title={messages.guided.focusTarget}
+        onClick={() => void focusGuidedTarget()}
+      >
+        <FileCodeIcon size={12} />
+        <span>{guidance.target.file}</span>
+        <span className="guided-target-range">
+          {formatLineRange(guidedRange.startLine, guidedRange.endLine)}
+        </span>
+      </button>
+    ) : null;
   const explainChangesTrigger = hasAuthoredExplanations ? (
     <button
       ref={explainChangesTriggerRef}
@@ -1739,7 +1696,7 @@ export function CourseWorkbench({
   return (
     <section
       ref={wbRef}
-      className={`wb wb--workshop${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isGuided ? " is-guided" : ""}${hideManualForGuided ? " is-guided-focused" : ""}`}
+      className={`wb wb--workshop${focusMode ? " is-focus" : ""}${isResizingX ? " is-resizing" : ""}${isResizingY ? " is-resizing-y" : ""}${isGuided ? " is-guided" : ""}`}
       aria-label={isGuided ? messages.guided.regionLabel : t.ariaLabel}
       data-testid="course-workbench"
       data-focus={focusMode ? "true" : "false"}
@@ -1792,222 +1749,126 @@ export function CourseWorkbench({
         {stage ?? (
           <>
             {session && workbench ? (
-              <>
-                {mountOutlineInCenter && (
-                  <ChapterOutlineDrawer
-                    open={isOutlineVisible}
-                    chapters={course.chapters}
-                    totalExercises={course.totalExercises}
-                    activeChapterId={activeChapter?.chapterId ?? ""}
-                    messages={messages}
-                    onSelectChapter={onSelectChapter}
-                    onClose={handleCloseOutline}
-                  />
-                )}
-                {isGuided && guidance && guidedRange && (
-                  <GuidedExerciseHeader
-                    guidance={guidance}
-                    exerciseOrdinal={exerciseOrdinal}
-                    totalExercises={course.totalExercises}
-                    targetStartLine={guidedRange.startLine}
-                    targetEndLine={guidedRange.endLine}
-                    located={guidedLocated}
-                    edited={guidedEdited}
-                    completed={guidedCompleted}
-                    stage={guidedStage}
-                    busy={guidedBusy || switching}
-                    toolsOpen={guidedToolsOpen}
-                    outlineOpen={isOutlineVisible}
-                    prevChapter={prevChapter}
-                    nextChapter={nextChapter}
-                    messages={messages}
-                    explainChangesControl={explainChangesTrigger}
-                    onToggleOutline={() => setOutlineOpen((open) => !open)}
-                    onSelectChapter={onSelectChapter}
-                    onFocusTarget={() => void focusGuidedTarget()}
-                    onVerify={runGuidedVerify}
-                    onToggleTools={() => setGuidedToolsOpen((open) => !open)}
-                  />
-                )}
-                <WorkspaceEditor
-                  key={session.workspace.id}
-                  session={session}
-                  settings={settings}
-                  messages={messages}
-                  switching={switching}
-                  tutorOpen={tutorOpen}
-                  externalFileTree={externalFileTreeBinding}
-                  hideChrome={isGuided && !guidedToolsOpen}
-                  extraControls={
-                    isGuided ? (
-                      <>
-                        {referenceTrigger}
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--xs"
-                          aria-expanded={guidedManualOpen}
-                          onClick={() => {
-                            if (!guidedManualOpen && focusMode) {
-                              onToggleFocusMode();
-                            }
-                            setGuidedManualOpen((open) => !open);
+              <WorkspaceEditor
+                key={session.workspace.id}
+                session={session}
+                settings={settings}
+                messages={messages}
+                chapterId={activeChapter?.chapterId}
+                courseLanguage={course.language}
+                inlineComparisonMode={activeInlineComparisonMode}
+                onInlineComparisonModeChange={setInlineComparisonMode}
+                switching={switching}
+                tutorOpen={tutorOpen}
+                externalFileTree={externalFileTreeBinding}
+                extraControls={
+                  <>
+                    {guidedTargetControl}
+                    {explainChangesTrigger}
+                  </>
+                }
+                sidePanel={
+                  hasAuthoredExplanations ? (
+                    <ChangeExplanationIndex
+                      open={explanationsOpen}
+                      groups={changeExplanationGroups}
+                      selectedId={effectiveSelectedExplanationId}
+                      focusRequestSeq={explanationsFocusSeq}
+                      messages={messages}
+                      triggerRef={explainChangesTriggerRef}
+                      onSelectEntry={(entry) =>
+                        void navigateToChangeExplanation(entry, "reveal")
+                      }
+                      onGoToCode={(entry) =>
+                        void navigateToChangeExplanation(entry, "focusEditor")
+                      }
+                      onFocusInlineNote={(entry) =>
+                        void navigateToChangeExplanation(entry, "focusInline")
+                      }
+                      onClose={() => setExplanationsOpen(false)}
+                    />
+                  ) : undefined
+                }
+                fallbackTextareaRef={fallbackTextareaRef}
+                onEditorReady={setGuidedEditor}
+                editorOverlay={
+                  <>
+                    {isGuided &&
+                    guidance &&
+                    guidedRange &&
+                    editorState.activePath === guidance.target.file ? (
+                      useMonaco ? (
+                        guidedEditor ? (
+                          <Suspense fallback={null}>
+                            <LazyGuidedCodeNote
+                              editor={guidedEditor}
+                              path={guidance.target.file}
+                              targetStartLine={guidedRange.startLine}
+                              targetEndLine={guidedRange.endLine}
+                              anchorLine={guidedRange.anchorLine}
+                              guidance={guidance}
+                              messages={messages}
+                              revealSignal={guidedRevealSignal}
+                              focusEditSignal={guidedFocusEditSignal}
+                              onFocusEditHandled={handleGuidedFocusEditHandled}
+                            />
+                          </Suspense>
+                        ) : null
+                      ) : (
+                        <GuidedFallbackNote
+                          guidance={guidance}
+                          targetStartLine={guidedRange.startLine}
+                          targetEndLine={guidedRange.endLine}
+                          messages={messages}
+                          onReturnFocus={() => {
+                            fallbackTextareaRef.current?.focus();
                           }}
-                        >
-                          {guidedManualOpen ? messages.guided.hideManual : messages.guided.showManual}
-                        </button>
-                      </>
-                    ) : (
-                      explainChangesTrigger
-                    )
-                  }
-                  sidePanel={
-                    hasAuthoredExplanations ? (
-                      <ChangeExplanationIndex
-                        open={explanationsOpen}
-                        groups={changeExplanationGroups}
-                        selectedId={effectiveSelectedExplanationId}
-                        focusRequestSeq={explanationsFocusSeq}
-                        messages={messages}
-                        triggerRef={explainChangesTriggerRef}
-                        onSelectEntry={(entry) =>
-                          void navigateToChangeExplanation(entry, "reveal")
-                        }
-                        onGoToCode={(entry) =>
-                          void navigateToChangeExplanation(entry, "focusEditor")
-                        }
-                        onFocusInlineNote={(entry) =>
-                          void navigateToChangeExplanation(entry, "focusInline")
-                        }
-                        onClose={() => setExplanationsOpen(false)}
-                      />
-                    ) : undefined
-                  }
-                  fallbackTextareaRef={fallbackTextareaRef}
-                  onEditorReady={setGuidedEditor}
-                  editorOverlay={
-                    <>
-                      {isGuided &&
-                      guidance &&
-                      guidedRange &&
-                      editorState.activePath === guidance.target.file ? (
-                        useMonaco ? (
-                          guidedEditor ? (
-                            <Suspense fallback={null}>
-                              <LazyGuidedCodeNote
-                                editor={guidedEditor}
-                                path={guidance.target.file}
-                                targetStartLine={guidedRange.startLine}
-                                targetEndLine={guidedRange.endLine}
-                                anchorLine={guidedRange.anchorLine}
-                                guidance={guidance}
-                                messages={messages}
-                                revealSignal={guidedRevealSignal}
-                                focusEditSignal={guidedFocusEditSignal}
-                                onTargetReached={handleGuidedTargetReached}
-                                onFocusEditHandled={handleGuidedFocusEditHandled}
-                              />
-                            </Suspense>
-                          ) : null
-                        ) : (
-                          <GuidedFallbackNote
-                            guidance={guidance}
-                            targetStartLine={guidedRange.startLine}
-                            targetEndLine={guidedRange.endLine}
-                            messages={messages}
-                            onReturnFocus={() => {
-                              fallbackTextareaRef.current?.focus();
-                            }}
-                          />
-                        )
-                      ) : null}
-                      {hasAuthoredExplanations && editorState.activePath ? (
-                        useMonaco ? (
-                          guidedEditor &&
-                          (activeFileInlineChangeEntries.length > 0 ||
-                            changeNavRequest !== null) ? (
-                            <Suspense fallback={null}>
-                              <LazyChangeExplanationEditorLayer
-                                editor={guidedEditor}
-                                path={editorState.activePath}
-                                entries={activeFileInlineChangeEntries}
-                                selectedId={effectiveSelectedExplanationId}
-                                messages={messages}
-                                navRequest={changeNavRequest}
-                                onSelectEntry={setSelectedExplanationId}
-                                onOpenIndexForEntry={handleOpenIndexForEntry}
-                                onNavHandled={handleChangeNavHandled}
-                              />
-                            </Suspense>
-                          ) : null
-                        ) : (
-                          <ChangeExplanationFallbackBar
-                            entries={activeFileInlineChangeEntries}
-                            messages={messages}
-                            onSelectEntry={setSelectedExplanationId}
-                            onOpenIndexForEntry={handleOpenIndexForEntry}
-                            onReturnFocus={() => fallbackTextareaRef.current?.focus()}
-                            focusMarkerId={fallbackFocusMarker}
-                            onFocusMarkerHandled={handleFallbackFocusMarkerHandled}
-                          />
-                        )
-                      ) : null}
-                    </>
-                  }
-                  onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
-                  workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}
-                  workspaceLabel={onReturnToDraft ? messages.coursePack.trialTitle : undefined}
-                  onOpenRuntimeSettings={onOpenRuntimeSettings}
-                  onUpdateSettings={onUpdateSettings}
-                  onFileTreeOpen={() => recordLocalMetric({ kind: "fileTreeOpen" })}
-                  onRevokeTrust={course.isBuiltin ? undefined : onRevokeTrust}
-                  onSelectionChange={handleSelectionChange}
-                  onCursorContextChange={setEditorCursor}
-                />
-                {isGuided && (
-                  <GuidedCheckPanel
-                    stage={guidedStage}
-                    busy={guidedBusy || switching}
-                    edited={guidedEdited}
-                    editedAfterResult={guidedEditedAfterResult}
-                    chapterProgress={chapterProgress}
-                    checks={activeChapter?.threeStep?.step3Checks ?? []}
-                    results={checkResults}
-                    completedExercises={verification.progress?.completedExercises ?? 0}
-                    totalExercises={course.totalExercises}
-                    nextChapter={nextChapter}
-                    locale={settings.locale}
-                    messages={messages}
-                    onVerify={runGuidedVerify}
-                    onReturnToEdit={() => void focusGuidedTarget()}
-                    onSelectChapter={onSelectChapter}
-                    onToggleSelfCheck={
-                      activeChapter
-                        ? (checkId, checked) =>
-                            void verification.update({
-                              type: "setSelfCheck",
-                              payload: {
-                                workspaceId: session.workspace.id,
-                                chapterId: activeChapter.chapterId,
-                                checkId,
-                                checked,
-                              },
-                            })
-                        : undefined
-                    }
-                    onAskFailure={(check, result) =>
-                      triggerAskAI(
-                        {
-                          source: "checkFailure",
-                          label: check?.title ?? result.checkId,
-                          text: formatCheckFailureQuote(check, result, messages, settings.locale),
-                        },
-                        messages.tutor.quickPrompts.checkFailure,
-                        "diagnoseError"
+                        />
                       )
-                    }
-                  />
-                )}
-              </>
+                    ) : null}
+                    {hasAuthoredExplanations && editorState.activePath ? (
+                      useMonaco ? (
+                        guidedEditor &&
+                        (activeFileInlineChangeEntries.length > 0 ||
+                          changeNavRequest !== null) ? (
+                          <Suspense fallback={null}>
+                            <LazyChangeExplanationEditorLayer
+                              editor={guidedEditor}
+                              path={editorState.activePath}
+                              entries={activeFileInlineChangeEntries}
+                              selectedId={effectiveSelectedExplanationId}
+                              messages={messages}
+                              navRequest={changeNavRequest}
+                              onSelectEntry={setSelectedExplanationId}
+                              onOpenIndexForEntry={handleOpenIndexForEntry}
+                              onNavHandled={handleChangeNavHandled}
+                            />
+                          </Suspense>
+                        ) : null
+                      ) : (
+                        <ChangeExplanationFallbackBar
+                          entries={activeFileInlineChangeEntries}
+                          messages={messages}
+                          onSelectEntry={setSelectedExplanationId}
+                          onOpenIndexForEntry={handleOpenIndexForEntry}
+                          onReturnFocus={() => fallbackTextareaRef.current?.focus()}
+                          focusMarkerId={fallbackFocusMarker}
+                          onFocusMarkerHandled={handleFallbackFocusMarkerHandled}
+                        />
+                      )
+                    ) : null}
+                  </>
+                }
+                onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
+                workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}
+                workspaceLabel={onReturnToDraft ? messages.coursePack.trialTitle : undefined}
+                onOpenRuntimeSettings={onOpenRuntimeSettings}
+                onUpdateSettings={onUpdateSettings}
+                onFileTreeOpen={() => recordLocalMetric({ kind: "fileTreeOpen" })}
+                onRevokeTrust={course.isBuiltin ? undefined : onRevokeTrust}
+                onSelectionChange={handleSelectionChange}
+                onCursorContextChange={setEditorCursor}
+              />
             ) : (
               <WorkshopGateCard
                 course={course}
@@ -2021,8 +1882,7 @@ export function CourseWorkbench({
                 onReturnToDraft={onReturnToDraft}
               />
             )}
-            {showBottomWorkbench && (
-              <WorkshopBottomPane
+            <WorkshopBottomPane
                 activeTab={bottomTab}
                 onTabChange={setBottomTab}
                 activeChapter={activeChapter}
@@ -2139,7 +1999,6 @@ export function CourseWorkbench({
                 onExecutionError={onExecutionError}
                 onSelectionChange={handleSelectionChange}
               />
-            )}
           </>
         )}
       </section>

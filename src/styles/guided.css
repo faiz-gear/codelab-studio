@@ -4,14 +4,9 @@
    ========================================================================== */
 
 .wb.is-guided {
-  --guided-note-ink: var(--info);
-  --guided-note-fill: color-mix(in oklab, var(--guided-note-ink) var(--badge-tint), var(--surface));
-  --guided-note-edge: color-mix(in oklab, var(--guided-note-ink) 38%, var(--surface));
-}
-
-.wb.is-guided.is-guided-focused .pane-left,
-.wb.is-guided.is-guided-focused .split-x--manual {
-  display: none;
+  --guided-note-ink: var(--scene-accent);
+  --guided-note-fill: var(--scene-select);
+  --guided-note-edge: color-mix(in srgb, var(--scene-accent) 42%, var(--scene-stroke));
 }
 
 .wb.is-guided .workspace-editor:has(.guided-note-anchor[data-open="true"]) {
@@ -173,19 +168,13 @@
   white-space: nowrap;
 }
 
-/* Compact Workspace chrome when focused guidance is active */
-.workspace-editor[data-guided-compact="true"] .workspace-location,
-.workspace-editor[data-guided-compact="true"] .workspace-controls {
-  display: none;
-}
-
 /* Monaco target highlight & inline What / Why author note */
 .monaco-editor .guided-target-line {
-  background: color-mix(in oklab, var(--info) var(--badge-tint), transparent);
+  background: color-mix(in srgb, var(--scene-accent) 13%, transparent);
 }
 
 .monaco-editor .guided-target-gutter {
-  border-inline-start: 2px solid var(--info);
+  border-inline-start: 2px solid var(--scene-accent);
 }
 
 .guided-note-widget {

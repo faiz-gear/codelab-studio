@@ -1,6 +1,7 @@
 import { SparklesIcon } from "../components/Icons";
 import type { CheckResult, CourseCheckSpec, Locale } from "../core/contracts";
 import { formatCheckDiff, formatDomainError, interpolate, type Messages } from "../i18n";
+import { selectGuidedDiffs } from "../workspace/referenceRange";
 
 export function CheckResults({
   checks,
@@ -67,7 +68,7 @@ export function CheckResults({
                 {formatDomainError(result.error, locale)}
               </p>
             )}
-            {result.diffs.map((diff, index) => {
+            {selectGuidedDiffs(result).map((diff, index) => {
               const localized = formatCheckDiff(diff, messages);
               return (
                 <div className="check-diff" key={index}>
