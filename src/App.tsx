@@ -49,6 +49,11 @@ import {
 import { CampHome } from "./components/camp/CampHome";
 import { findMostRecentWorkspaceForCourse } from "./components/camp/campModel";
 import { CommandPalette, type CommandPaletteMode } from "./components/studio/CommandPalette";
+import {
+  hasBlockingModalOverlay,
+  hasFocusModeEscapeBlocker,
+  isCodeEditorInput,
+} from "./components/studio/overlayGuard";
 import { ShortcutsModal } from "./components/studio/ShortcutsModal";
 import { runSurfaceViewTransition } from "./components/studio/viewTransition";
 import { WorkshopTopBar } from "./components/workshop/WorkshopTopBar";
@@ -107,6 +112,7 @@ export function App({ client }: AppProps) {
   const [trustPrompt, setTrustPrompt] = useState(false);
   const [trialTrustPrompt, setTrialTrustPrompt] = useState<{ draftId: number; source: TrustSource } | null>(null);
   const workspaceRef = useRef<WorkspaceEditorSession | null>(null);
+  const pendingChapterSelectionRef = useRef<{ courseKey: string; chapterId: string } | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string>("");
   const [focusMode, setFocusMode] = useState(false);
   const [pendingReload, setPendingReload] =
@@ -385,17 +391,16 @@ export function App({ client }: AppProps) {
           shortcutsOpen ||
           trustPrompt ||
           trialTrustPrompt ||
-          document.querySelector(
-            "dialog[open], .modal-scrim, .preflight-popover, [role='listbox'], [data-testid='selection-ask-pill'], [data-testid='inline-diff-view']"
-          )
+          hasFocusModeEscapeBlocker()
         ) {
           return;
         }
         const activeEl = document.activeElement;
         if (
-          activeEl instanceof HTMLInputElement ||
-          activeEl instanceof HTMLTextAreaElement ||
-          (activeEl instanceof HTMLElement && activeEl.isContentEditable)
+          !isCodeEditorInput(activeEl) &&
+          (activeEl instanceof HTMLInputElement ||
+            activeEl instanceof HTMLTextAreaElement ||
+            (activeEl instanceof HTMLElement && activeEl.isContentEditable))
         ) {
           return;
         }
@@ -411,7 +416,8 @@ export function App({ client }: AppProps) {
           importMode ||
           runtimeSettingsOpen ||
           shortcutsOpen ||
-          document.querySelector("dialog[open]")
+          (!commandPaletteMode && hasBlockingModalOverlay()) ||
+          document.querySelector("dialog[open], .modal-scrim") !== null
         ) {
           return;
         }
@@ -436,7 +442,7 @@ export function App({ client }: AppProps) {
           runtimeSettingsOpen ||
           commandPaletteMode ||
           shortcutsOpen ||
-          document.querySelector("dialog[open]")
+          hasBlockingModalOverlay()
         ) {
           return;
         }
@@ -475,13 +481,13 @@ export function App({ client }: AppProps) {
     setCommandPaletteMode(mode);
   }
 
-  function closeQuickFind() {
+  const closeQuickFind = useCallback(() => {
     setCommandPaletteMode(null);
     const trigger = paletteTriggerRef.current;
     if (trigger?.isConnected) {
       queueMicrotask(() => trigger.focus());
     }
-  }
+  }, []);
 
   function openShortcutsModal(trigger?: HTMLElement | null) {
     shortcutsTriggerRef.current =
@@ -490,13 +496,13 @@ export function App({ client }: AppProps) {
     setShortcutsOpen(true);
   }
 
-  function closeShortcutsModal() {
+  const closeShortcutsModal = useCallback(() => {
     setShortcutsOpen(false);
     const trigger = shortcutsTriggerRef.current;
     if (trigger?.isConnected) {
       queueMicrotask(() => trigger.focus());
     }
-  }
+  }, []);
 
   function openSettingsDialog(trigger: HTMLElement, tab: SettingsTab = "runtime", language?: CourseLanguage) {
     runtimeSettingsTrigger.current = trigger;
@@ -631,6 +637,9 @@ export function App({ client }: AppProps) {
           options?.exerciseIndex !== undefined
             ? resolveExerciseChapterId(loaded, options.exerciseIndex)
             : undefined;
+        pendingChapterSelectionRef.current = preferredChapterId
+          ? { courseKey: courseSourceKey(loaded.source), chapterId: preferredChapterId }
+          : null;
         const surfaceChanged = activeSurfaceRef.current !== "workshop";
         runSurfaceViewTransition(surfaceChanged, () => {
           applyLoadedCourse(loaded, true, preferredChapterId);
@@ -677,9 +686,15 @@ export function App({ client }: AppProps) {
     (chapterId: string) => {
       setActiveChapterId(chapterId);
       if (workspaceRef.current && !trialRef.current && chapterId) {
+        pendingChapterSelectionRef.current = null;
         void client
           .dispatch({ type: "setWorkspaceChapter", payload: { chapterId } })
           .catch(() => {});
+      } else if (!workspaceRef.current && activeCourseRef.current && chapterId) {
+        pendingChapterSelectionRef.current = {
+          courseKey: courseSourceKey(activeCourseRef.current.source),
+          chapterId,
+        };
       }
     },
     [client]
@@ -692,12 +707,28 @@ export function App({ client }: AppProps) {
     applyBoundWorkspace(bound);
     setResumePath(null);
     const course = activeCourseRef.current;
+    const pendingSelection = pendingChapterSelectionRef.current;
+    pendingChapterSelectionRef.current = null;
     if (course) {
       const lastChapterId =
         bound.lastChapterId ??
         recentsRef.current.find((item) => item.workspacePath === bound.root)?.lastChapterId ??
         null;
-      setActiveChapterId(resolveResumeChapterId(course, lastChapterId, progress));
+      const preservedChapterId =
+        !lastChapterId &&
+        pendingSelection &&
+        pendingSelection.courseKey === courseSourceKey(course.source) &&
+        course.chapters.some((ch) => ch.chapterId === pendingSelection.chapterId)
+          ? pendingSelection.chapterId
+          : null;
+      if (preservedChapterId) {
+        setActiveChapterId(preservedChapterId);
+        void client
+          .dispatch({ type: "setWorkspaceChapter", payload: { chapterId: preservedChapterId } })
+          .catch(() => {});
+      } else {
+        setActiveChapterId(resolveResumeChapterId(course, lastChapterId, progress));
+      }
     }
   }
 
@@ -728,6 +759,10 @@ export function App({ client }: AppProps) {
         options?.exerciseIndex !== undefined
           ? resolveExerciseChapterId(opened.course, options.exerciseIndex)
           : undefined;
+      pendingChapterSelectionRef.current =
+        explicitChapterId && !opened.workspace
+          ? { courseKey: courseSourceKey(opened.course.source), chapterId: explicitChapterId }
+          : null;
       const targetChapterId =
         explicitChapterId ??
         (opened.workspace
@@ -779,6 +814,7 @@ export function App({ client }: AppProps) {
       await closeActiveCourse(client);
       const surfaceChanged = activeSurfaceRef.current !== "camp";
       runSurfaceViewTransition(surfaceChanged, () => {
+        pendingChapterSelectionRef.current = null;
         activeCourseRef.current = null;
         applyBoundWorkspace(null);
         setActiveCourse(null);

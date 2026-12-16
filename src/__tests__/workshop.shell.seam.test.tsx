@@ -350,10 +350,48 @@ describe("Phase 2a B Three-Column Workshop Shell seam (CoreClient)", () => {
     await user.click(screen.getByTestId("workshop-focus-toggle"));
     expect(wb).toHaveClass("is-focus");
 
-    // Pressing Escape while focused inside editor textarea does NOT exit Focus Mode
+    // Pressing Escape while focused inside fallback code editor restores 3-column layout
     editor.focus();
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(wb).not.toHaveClass("is-focus");
+
+    // Re-enter Focus Mode; pressing Escape inside a simulated Monaco editor inputarea restores 3-column layout
+    await user.click(screen.getByTestId("workshop-focus-toggle"));
     expect(wb).toHaveClass("is-focus");
+    const monacoHost = document.createElement("div");
+    monacoHost.className = "monaco-editor";
+    const monacoInput = document.createElement("textarea");
+    monacoInput.className = "inputarea";
+    const suggestWidget = document.createElement("div");
+    suggestWidget.className = "suggest-widget visible";
+    monacoHost.append(monacoInput, suggestWidget);
+    document.body.appendChild(monacoHost);
+    try {
+      // Visible Monaco widget blocks Focus Mode exit
+      monacoInput.focus();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(wb).toHaveClass("is-focus");
+
+      // Once widget closes, Escape from Monaco inputarea exits Focus Mode
+      suggestWidget.classList.remove("visible");
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(wb).not.toHaveClass("is-focus");
+    } finally {
+      monacoHost.remove();
+    }
+
+    // Re-enter Focus Mode; Escape inside an ordinary non-editor input must NOT exit Focus Mode
+    await user.click(screen.getByTestId("workshop-focus-toggle"));
+    expect(wb).toHaveClass("is-focus");
+    const plainInput = document.createElement("input");
+    document.body.appendChild(plainInput);
+    try {
+      plainInput.focus();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(wb).toHaveClass("is-focus");
+    } finally {
+      plainInput.remove();
+    }
 
     // Opening PreflightPopover in WorkshopTopBar and pressing Escape closes popover without exiting Focus Mode
     const envBtn = within(screen.getByTestId("workshop-topbar")).getByRole("button", {
@@ -368,5 +406,68 @@ describe("Phase 2a B Three-Column Workshop Shell seam (CoreClient)", () => {
     // Now pressing Escape with no popover/input active restores 3-column layout
     await user.keyboard("{Escape}");
     expect(wb).not.toHaveClass("is-focus");
+  });
+
+  it("blocks Cmd/Ctrl+Enter, Cmd/Ctrl+S, and inline-diff Escape when CommandPalette or ShortcutsModal is open", async () => {
+    const root = "/work/go-overlay-guard";
+    const client = new FakeCoreClient({
+      settings: { ...DEFAULT_SETTINGS, locale: "en-US" },
+      pickedPaths: { workspaceDir: root },
+      chapterSolutions: {
+        "ex-1": { "task-api/main.go": "package main\n// solution\n" },
+      },
+    });
+    client.writeDiskFile(root, "task-api/main.go", "package main\n");
+
+    const user = userEvent.setup();
+    render(<App client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Start" }));
+    await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
+
+    // Select ex-1 (which has automated checks + entryFile task-api/main.go)
+    const leftRail = screen.getByTestId("workshop-left-rail");
+    await user.click(leftRail.querySelector('[data-chapter-id="ex-1"]') as HTMLElement);
+
+    // Open task-api/main.go and edit it so Cmd/Ctrl+S would save if leaked
+    await user.click(within(leftRail).getByRole("button", { name: "Files" }));
+    await user.click(await within(leftRail).findByRole("button", { name: /task-api/ }));
+    await user.click(await within(leftRail).findByRole("button", { name: "main.go" }));
+    const editor = await screen.findByRole("textbox", { name: "Edit task-api/main.go" });
+    fireEvent.change(editor, { target: { value: "package main\n// edited\n" } });
+
+    // Open CommandPalette via Ctrl+K
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByTestId("command-palette")).toBeInTheDocument();
+
+    const logCountBefore = client.commandLog.length;
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const leaked = client.commandLog
+      .slice(logCountBefore)
+      .filter((cmd) => cmd.type === "runChecks" || cmd.type === "writeWorkspaceFile");
+    expect(leaked).toEqual([]);
+
+    // Close CommandPalette with Escape
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
+
+    // Open inline reference solution diff, then open CommandPalette on top
+    await user.click(screen.getAllByRole("button", { name: "Compare reference" })[0]);
+    expect(await screen.findByTestId("inline-diff-view")).toBeInTheDocument();
+
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByTestId("command-palette")).toBeInTheDocument();
+
+    // Escape must close CommandPalette ONLY and leave inline diff open
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
+    expect(screen.getByTestId("inline-diff-view")).toBeInTheDocument();
+
+    // Second Escape closes inline diff
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("inline-diff-view")).not.toBeInTheDocument();
   });
 });

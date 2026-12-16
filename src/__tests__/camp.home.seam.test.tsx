@@ -420,4 +420,144 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     expect(within(chaptersPalette).getByText("练习 0：写清楚系统的规则")).toBeInTheDocument();
     await user.keyboard("{Escape}");
   });
+
+  it("applies tabular .mono styling to live counters in CampActivityCard, CampCourseList, and CampWorkspacesView", async () => {
+    const client = new FakeCoreClient({
+      activity: {
+        days: [{ date: "2026-12-16", completedCount: 2 }],
+        currentStreakDays: 1,
+        totalCompleted: 2,
+      },
+    });
+    const user = userEvent.setup();
+    const { container } = render(<App client={client} />);
+
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByTestId("activity-streak-count")).toHaveClass("mono");
+    expect(screen.getByTestId("activity-total-count")).toHaveClass("mono");
+
+    const courseCount = container.querySelector(".camp-list-count");
+    expect(courseCount).toBeInTheDocument();
+    expect(courseCount).toHaveClass("mono");
+
+    const nav = screen.getByRole("navigation", { name: "首页导航" });
+    await user.click(within(nav).getByRole("button", { name: "工作区" }));
+    const workspaceCount = container.querySelector(".camp-workspaces .camp-list-count");
+    expect(workspaceCount).toBeInTheDocument();
+    expect(workspaceCount).toHaveClass("mono");
+  });
+
+  it("preserves explicit chapter selected from Hero progress segment across first workspace bind", async () => {
+    const client = new FakeCoreClient({
+      pickedPaths: { workspaceDir: "/work/go-first-bind" },
+    });
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await screen.findByRole("heading", { level: 1 });
+    const heroCard = screen.getByTestId("camp-hero-card");
+
+    // Click segment 2 ("练习 2" -> ex-1) for an unbound course
+    await user.click(within(heroCard).getByRole("button", { name: "练习 2" }));
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "练习 1：让一个请求完成往返",
+      })
+    ).toBeInTheDocument();
+
+    // Bind a brand-new workspace from the gate card -> must preserve ex-1 (not overwrite back to ex-0)
+    await user.click(await screen.findByRole("button", { name: "选择工作区" }));
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "练习 1：让一个请求完成往返",
+      })
+    ).toBeInTheDocument();
+    expect(client.commandLog).toContainEqual({
+      type: "setWorkspaceChapter",
+      payload: { chapterId: "ex-1" },
+    });
+  });
+
+  it("indexes deeply nested workspace files in Workshop ⌘K Quick Find while skipping ignored directories", async () => {
+    const root = "/work/java-deep";
+    const client = new FakeCoreClient({
+      recents: [
+        {
+          workspacePath: root,
+          courseId: "go-goframe-practice",
+          courseTitle: "Go 与 GoFrame 开发实践",
+          language: "Go",
+          courseSource: { kind: "builtin", courseId: "go-goframe-practice" },
+          completedExercises: 0,
+          totalExercises: 2,
+          lastOpenedAt: "2026-12-15T10:00:00.000Z",
+          lastChapterId: "ex-0",
+        },
+      ],
+    });
+    const deepFile = "src/main/java/com/example/app/OrderService.java";
+    client.writeDiskFile(root, deepFile, "public class OrderService {}\n");
+    client.writeDiskFile(root, "dist/bundle.js", "console.log('dist');\n");
+    client.writeDiskFile(root, "node_modules/pkg/index.js", "module.exports = {};\n");
+    client.writeDiskFile(root, "target/debug/app.txt", "target\n");
+    client.writeDiskFile(root, ".git/config", "[core]\n");
+    client.writeDiskFile(root, ".codelab/state.json", "{}\n");
+
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "继续练习" }));
+    await screen.findByTestId("workshop-topbar");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "快速查找" });
+    const input = within(palette).getByRole("textbox");
+
+    // Deeply nested file (depth 6) MUST be searchable and openable
+    await user.type(input, "OrderService.java");
+    expect(await within(palette).findByRole("option", { name: new RegExp(deepFile) })).toBeInTheDocument();
+
+    // Ignored directories must NOT appear in results
+    await user.clear(input);
+    await user.type(input, "bundle.js");
+    expect(within(palette).queryByRole("option", { name: /bundle\.js/ })).not.toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, "OrderService.java");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("tab", { name: /OrderService\.java/ })).toBeInTheDocument();
+  });
+
+  it("reflects recent.lastChapterId in CampHeroCard next-exercise hint and current progress segment for out-of-order resume", async () => {
+    const client = new FakeCoreClient({
+      recents: [
+        {
+          workspacePath: "/work/ts-ooo",
+          courseId: "ts-data-pipeline",
+          courseTitle: "TypeScript 异步数据管道",
+          language: "JS/TS",
+          courseSource: { kind: "builtin", courseId: "ts-data-pipeline" },
+          completedExercises: 1,
+          totalExercises: 8,
+          lastOpenedAt: "2026-12-16T08:00:00.000Z",
+          lastChapterId: "ex-5",
+        },
+      ],
+    });
+    render(<App client={client} />);
+
+    await screen.findByRole("heading", { level: 1 });
+    const heroCard = screen.getByTestId("camp-hero-card");
+
+    expect(heroCard).toHaveTextContent("已完成 1 / 8 节 · 下一节：练习 5");
+    expect(within(heroCard).getByRole("button", { name: "练习 5" })).toHaveAttribute(
+      "data-current",
+      "true"
+    );
+    expect(within(heroCard).getByRole("button", { name: "练习 2" })).not.toHaveAttribute(
+      "data-current"
+    );
+  });
 });

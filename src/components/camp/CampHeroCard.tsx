@@ -2,7 +2,7 @@ import { interpolate, type Messages } from "../../i18n";
 import { ChevronRightIcon, PlayIcon } from "../Icons";
 import { Landscape } from "../studio/Landscape";
 import { ProgressTrack, type ProgressTrackSegment } from "../studio/ProgressTrack";
-import type { HeroCourseSelection } from "./campModel";
+import { resolveHeroTargetExercise, type HeroCourseSelection } from "./campModel";
 
 export interface CampHeroCardProps {
   hero: HeroCourseSelection;
@@ -33,6 +33,12 @@ export function CampHeroCard({
       ? t.ctaContinue
       : t.ctaStart;
 
+  const { nextExercise, currentSegmentIndex } = resolveHeroTargetExercise(
+    hero.recent?.lastChapterId,
+    completed,
+    total
+  );
+
   const hintText =
     total <= 0
       ? hero.course.description
@@ -42,7 +48,7 @@ export function CampHeroCard({
           ? interpolate(t.nextExerciseHint, {
               completed,
               total,
-              next: Math.min(total, completed + 1),
+              next: nextExercise,
             })
           : interpolate(t.readyToStartHint, { total });
 
@@ -52,7 +58,7 @@ export function CampHeroCard({
       id: `${hero.course.courseId}-ex-${index}`,
       label: interpolate(t.segmentLabel, { index: index + 1 }),
       completed: index < completed,
-      current: !allDone && index === completed,
+      current: !allDone && index === currentSegmentIndex,
     })
   );
 

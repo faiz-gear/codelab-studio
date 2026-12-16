@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { ArcButton } from "../components/arc/ArcButton";
 import { CloseIcon } from "../components/Icons";
 import { Select } from "../components/Select";
+import { hasBlockingOverlayOrListbox } from "../components/studio/overlayGuard";
 import { StudioGlyph } from "../components/studio/StudioMarks";
 import type { GlobalSettings } from "../core/contracts";
 import { formatDomainError, interpolate, type Messages } from "../i18n";
@@ -118,11 +119,7 @@ export function WorkspaceInlineDiff({
       if (event.isComposing || event.defaultPrevented || event.key !== "Escape") {
         return;
       }
-      if (
-        document.querySelector(
-          'dialog[open], .modal-scrim, .command-palette-scrim, .preflight-popover, [role="listbox"]'
-        )
-      ) {
+      if (hasBlockingOverlayOrListbox()) {
         return;
       }
       event.preventDefault();

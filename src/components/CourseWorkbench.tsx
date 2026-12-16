@@ -1715,8 +1715,9 @@ export function CourseWorkbench({
         workbenchTheme={settings.workbenchTheme}
         locale={settings.locale}
         messages={messages}
-        mode={leftRailMode}
+        mode={stage ? "chapters" : leftRailMode}
         onModeChange={handleLeftRailModeChange}
+        showFilesTab={!stage}
         style={leftRailStyle}
         hidden={focusMode}
         onOpenCourseSwitcher={onOpenCourseSwitcher}

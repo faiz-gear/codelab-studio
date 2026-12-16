@@ -9,6 +9,7 @@ import {
   filterCourses,
   findMostRecentWorkspaceForCourse,
   resolveHeroCourse,
+  resolveHeroTargetExercise,
 } from "../components/camp/campModel";
 
 const BUILTIN_GO: CourseSummary = {
@@ -210,5 +211,32 @@ describe("campModel", () => {
       "local-rust-pack",
     ]);
     expect(filterCourses(courses, recents, "active", "Python")).toEqual([]);
+  });
+
+  it("resolves hero target exercise from lastChapterId and degrades safely for non-numbered or out-of-range IDs", () => {
+    expect(resolveHeroTargetExercise("ex-5", 1, 8)).toEqual({
+      nextExercise: 5,
+      currentSegmentIndex: 4,
+    });
+    expect(resolveHeroTargetExercise("ex-0", 0, 10)).toEqual({
+      nextExercise: 0,
+      currentSegmentIndex: 0,
+    });
+    expect(resolveHeroTargetExercise("exercise-3", 0, 6)).toEqual({
+      nextExercise: 3,
+      currentSegmentIndex: 2,
+    });
+    expect(resolveHeroTargetExercise("workspace-setup", 2, 8)).toEqual({
+      nextExercise: 3,
+      currentSegmentIndex: 2,
+    });
+    expect(resolveHeroTargetExercise("ex-99", 2, 8)).toEqual({
+      nextExercise: 3,
+      currentSegmentIndex: 2,
+    });
+    expect(resolveHeroTargetExercise(null, 0, 8)).toEqual({
+      nextExercise: 1,
+      currentSegmentIndex: 0,
+    });
   });
 });

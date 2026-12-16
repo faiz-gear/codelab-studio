@@ -240,6 +240,9 @@ it("enters DraftWorkbench from Camp New Course with Workshop shell, independent 
 
   // Course switcher in left rail is enabled and initial chapter is active
   expect(screen.getByTestId("workshop-course-switcher")).toBeEnabled();
+  const leftRail = screen.getByTestId("workshop-left-rail");
+  expect(within(leftRail).queryByRole("button", { name: "Files" })).not.toBeInTheDocument();
+  expect(within(leftRail).queryByTestId("workshop-rail-mode")).not.toBeInTheDocument();
   const chapterList = screen.getByTestId("workshop-chapter-list");
   expect(within(chapterList).getByRole("button", { current: "step" })).toBeVisible();
 

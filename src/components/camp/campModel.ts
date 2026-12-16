@@ -145,6 +145,42 @@ export function resolveCourseProgress(
   return { completed, total, recent };
 }
 
+export interface HeroTargetExercise {
+  nextExercise: number;
+  currentSegmentIndex: number;
+}
+
+const NUMBERED_EXERCISE_ID_RE = /^(?:ex|exercise|lab|task)[-_]?(\d+)$/i;
+
+export function resolveHeroTargetExercise(
+  lastChapterId: string | null | undefined,
+  completed: number,
+  total: number
+): HeroTargetExercise {
+  const safeTotal = Math.max(0, total);
+  const fallbackSegment = safeTotal > 0 ? Math.min(safeTotal - 1, Math.max(0, completed)) : 0;
+  const fallbackNext = safeTotal > 0 ? Math.min(safeTotal, Math.max(1, completed + 1)) : 1;
+
+  const trimmed = lastChapterId?.trim();
+  if (!trimmed || safeTotal === 0) {
+    return { nextExercise: fallbackNext, currentSegmentIndex: fallbackSegment };
+  }
+
+  const match = NUMBERED_EXERCISE_ID_RE.exec(trimmed);
+  if (!match) {
+    return { nextExercise: fallbackNext, currentSegmentIndex: fallbackSegment };
+  }
+
+  const parsed = Number.parseInt(match[1], 10);
+  if (parsed === 0) {
+    return { nextExercise: 0, currentSegmentIndex: 0 };
+  }
+  if (parsed >= 1 && parsed <= safeTotal) {
+    return { nextExercise: parsed, currentSegmentIndex: parsed - 1 };
+  }
+  return { nextExercise: fallbackNext, currentSegmentIndex: fallbackSegment };
+}
+
 export function filterCourses(
   courses: readonly CourseSummary[],
   recents: readonly RecentWorkspace[],

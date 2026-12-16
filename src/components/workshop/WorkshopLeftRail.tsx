@@ -33,6 +33,7 @@ export interface WorkshopLeftRailProps {
   messages: Messages;
   mode: WorkshopLeftRailMode;
   onModeChange: (mode: WorkshopLeftRailMode) => void;
+  showFilesTab?: boolean;
   style?: CSSProperties;
   hidden?: boolean;
   onOpenCourseSwitcher?: (trigger: HTMLElement) => void;
@@ -85,6 +86,7 @@ export function WorkshopLeftRail({
   messages,
   mode,
   onModeChange,
+  showFilesTab = true,
   style,
   hidden = false,
   onOpenCourseSwitcher,
@@ -102,13 +104,15 @@ export function WorkshopLeftRail({
   const [newFilePath, setNewFilePath] = useState("");
   const [locateSignal, setLocateSignal] = useState(0);
 
+  const effectiveMode: WorkshopLeftRailMode = showFilesTab ? mode : "chapters";
+
   useEffect(() => {
-    if (mode !== "chapters") return;
+    if (effectiveMode !== "chapters") return;
     const node = selectedRef.current;
     if (node && typeof node.scrollIntoView === "function") {
       node.scrollIntoView({ block: "nearest" });
     }
-  }, [activeChapterId, mode]);
+  }, [activeChapterId, effectiveMode]);
 
   const exerciseSegments = useMemo<ProgressTrackSegment[]>(() => {
     return course.chapters
@@ -181,32 +185,34 @@ export function WorkshopLeftRail({
           </div>
         )}
 
-        <div
-          className="desk-rail-mode"
-          role="group"
-          aria-label={tw.railModeAriaLabel}
-          data-testid="workshop-rail-mode"
-        >
-          <button
-            type="button"
-            className="desk-rail-mode-btn"
-            aria-pressed={mode === "chapters"}
-            onClick={() => onModeChange("chapters")}
+        {showFilesTab && (
+          <div
+            className="desk-rail-mode"
+            role="group"
+            aria-label={tw.railModeAriaLabel}
+            data-testid="workshop-rail-mode"
           >
-            {tw.railTabChapters}
-          </button>
-          <button
-            type="button"
-            className="desk-rail-mode-btn"
-            aria-pressed={mode === "files"}
-            onClick={() => onModeChange("files")}
-          >
-            {tw.railTabFiles}
-          </button>
-        </div>
+            <button
+              type="button"
+              className="desk-rail-mode-btn"
+              aria-pressed={effectiveMode === "chapters"}
+              onClick={() => onModeChange("chapters")}
+            >
+              {tw.railTabChapters}
+            </button>
+            <button
+              type="button"
+              className="desk-rail-mode-btn"
+              aria-pressed={effectiveMode === "files"}
+              onClick={() => onModeChange("files")}
+            >
+              {tw.railTabFiles}
+            </button>
+          </div>
+        )}
       </div>
 
-      {mode === "chapters" ? (
+      {effectiveMode === "chapters" ? (
         <nav
           className="chapter-list"
           aria-label={tw.chapterListAriaLabel}

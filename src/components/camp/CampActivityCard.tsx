@@ -33,7 +33,7 @@ export function CampActivityCard({ activity, messages }: CampActivityCardProps) 
               <span>{t.streakLabel}</span>
             </span>
             <div className="activity-stat-value">
-              <strong data-testid="activity-streak-count">
+              <strong className="mono" data-testid="activity-streak-count">
                 {activity.currentStreakDays}
               </strong>
               <span>{t.streakUnit}</span>
@@ -46,7 +46,7 @@ export function CampActivityCard({ activity, messages }: CampActivityCardProps) 
               <span>{t.totalLabel}</span>
             </span>
             <div className="activity-stat-value">
-              <strong data-testid="activity-total-count">
+              <strong className="mono" data-testid="activity-total-count">
                 {activity.totalCompleted}
               </strong>
               <span>{t.totalUnit}</span>
