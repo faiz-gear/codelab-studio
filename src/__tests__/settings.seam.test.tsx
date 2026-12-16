@@ -153,7 +153,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     expect(document.documentElement.dataset.workbenchTheme).toBe("light");
 
     // Open TutorDrawer -> reflects Direct Answer, then switch back to Socratic Guidance
-    await user.click(screen.getByRole("button", { name: "AI Tutor" }));
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
     const tutorDrawer = screen.getByTestId("tutor-drawer");
     expect(within(tutorDrawer).getByRole("button", { name: "Direct Answer" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(tutorDrawer).getByRole("button", { name: "Socratic Guidance" }));

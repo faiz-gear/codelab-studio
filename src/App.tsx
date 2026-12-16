@@ -167,6 +167,14 @@ export function App({ client }: AppProps) {
       setDraft((current) =>
         current?.id === draftId ? { ...current, preview } : current
       );
+      setActiveChapterId((currentId) => {
+        const chapters = preview.course?.chapters ?? [];
+        if (chapters.length === 0) return "";
+        if (currentId && chapters.some((ch) => ch.chapterId === currentId)) {
+          return currentId;
+        }
+        return chapters[0].chapterId;
+      });
     },
     []
   );
@@ -504,12 +512,17 @@ export function App({ client }: AppProps) {
     queueMicrotask(() => runtimeSettingsTrigger.current?.focus());
   }
 
-  const handleCloseTutor = useCallback(() => {
-    setTutorOpen(false);
-    queueMicrotask(() => {
-      tutorTriggerRef.current?.focus();
-    });
-  }, []);
+  const handleCloseTutor = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      setTutorOpen(false);
+      if (options?.restoreFocus !== false) {
+        queueMicrotask(() => {
+          tutorTriggerRef.current?.focus();
+        });
+      }
+    },
+    []
+  );
 
   const handleUpdateSettings = useCallback(
     async (patch: UpdateSettingsPatch) => {
@@ -845,14 +858,19 @@ export function App({ client }: AppProps) {
       setImportError(null);
       try {
         const response = await client.dispatch(command);
-        setDraft(expectResponse(response, "courseDraft").payload);
-        setTrialMode(false);
-        activeCourseRef.current = null;
-        setActiveCourse(null);
-        applyBoundWorkspace(null);
-        setFocusMode(false);
-        setPendingReload(null);
-        setImportMode(null);
+        const loadedDraft = expectResponse(response, "courseDraft").payload;
+        const surfaceChanged = activeSurfaceRef.current !== "workshop";
+        runSurfaceViewTransition(surfaceChanged, () => {
+          setDraft(loadedDraft);
+          setTrialMode(false);
+          activeCourseRef.current = null;
+          setActiveCourse(null);
+          applyBoundWorkspace(null);
+          setActiveChapterId(loadedDraft.preview.course?.chapters[0]?.chapterId ?? "");
+          setFocusMode(false);
+          setPendingReload(null);
+          setImportMode(null);
+        });
       } catch (error) {
         setImportError(formatDomainError(domainError(error), localeRef.current));
       } finally {
@@ -1002,6 +1020,7 @@ export function App({ client }: AppProps) {
             onSelectChapter={setActiveChapterId}
             onToggleFocusMode={() => setFocusMode((prev) => !prev)} onGuard={setDraftGuard}
             onPreviewChange={handleDraftPreviewChange}
+            onOpenCourseSwitcher={(trigger) => openQuickFind("courses", trigger)}
             onTrial={() => navigation.navigate(() => startTrial(draft.id), false)} onCopyCommand={(text) => void handleCopyCommand(text)} />
         ) : activeCourse ? (
           <CourseWorkbench

@@ -121,12 +121,13 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     await user.click(modal.getByRole("button", { name: "Open Markdown Manual" }));
     await screen.findByTestId("course-workbench");
 
-    // Drawer is closed by default.
-    expect(screen.queryByTestId("tutor-drawer")).toBeNull();
+    // Tutor tabpanel is hidden by default while staying mounted for session continuity.
+    expect(screen.getByTestId("tutor-drawer")).not.toBeVisible();
 
-    const tutorTrigger = screen.getByRole("button", { name: "AI Tutor" });
+    const tutorTrigger = screen.getByRole("tab", { name: "AI Tutor" });
     await user.click(tutorTrigger);
     const drawer = screen.getByTestId("tutor-drawer");
+    expect(drawer).toBeVisible();
     expect(drawer).toHaveAttribute("data-layout", "docked");
     expect(within(drawer).getByTestId("tutor-untrusted-notice")).toBeInTheDocument();
     expect(
@@ -142,10 +143,10 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     });
     expect(screen.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");
 
-    // Closing drawer switches back to Instructions and returns focus to the AI Tutor tab button.
+    // Closing drawer switches back to Instructions (keeping Tutor mounted but hidden) and returns focus to the AI Tutor tab.
     await user.click(within(drawer).getByRole("button", { name: "Close AI Tutor drawer" }));
     await act(async () => {});
-    expect(screen.queryByTestId("tutor-drawer")).toBeNull();
+    expect(screen.getByTestId("tutor-drawer")).not.toBeVisible();
     expect(tutorTrigger).toHaveFocus();
   });
 
@@ -154,7 +155,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     const client = new FakeCoreClient({ settings: { locale: "en-US" } });
     await openBuiltinWithWorkspace(client, user);
 
-    await user.click(screen.getByRole("button", { name: "AI Tutor" }));
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
     const drawer = within(screen.getByTestId("tutor-drawer"));
 
     // Switch teaching style from default Socratic to Direct.
@@ -282,7 +283,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     expect(editor).toHaveValue("package main\n// original\n");
 
     // Open Tutor drawer, prompt, and approve ACP file write.
-    await user.click(screen.getByRole("button", { name: "AI Tutor" }));
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
     const drawer = within(screen.getByTestId("tutor-drawer"));
     await user.type(drawer.getByLabelText("Ask the local ACP Tutor"), "Fix handler");
     await user.click(drawer.getByRole("button", { name: "Send" }));
@@ -455,10 +456,17 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     const manualQuote = within(drawer).getByTestId("tutor-quote-card");
     expect(manualQuote).toHaveAttribute("data-source", "manual");
     expect(manualQuote).toHaveTextContent(/GET \/healthz/);
-    await user.click(within(drawer).getByRole("button", { name: "Close AI Tutor drawer" }));
 
-    // Reopening the drawer normally via TopBar must NOT resurrect the previously consumed quote.
-    await user.click(screen.getByRole("button", { name: "AI Tutor" }));
+    // Switching away to Instructions and back keeps the pinned quote intact until dismissed.
+    await user.click(screen.getByRole("tab", { name: "Instructions" }));
+    expect(screen.getByTestId("tutor-drawer")).not.toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
+    expect(within(screen.getByTestId("tutor-drawer")).getByTestId("tutor-quote-card")).toHaveTextContent(/GET \/healthz/);
+
+    // Dismissing the quote and switching tabs must NOT resurrect the previously consumed quote.
+    await user.click(within(drawer).getByRole("button", { name: "Dismiss quote" }));
+    await user.click(within(drawer).getByRole("button", { name: "Close AI Tutor drawer" }));
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
     expect(within(screen.getByTestId("tutor-drawer")).queryByTestId("tutor-quote-card")).toBeNull();
     await user.click(
       within(screen.getByTestId("tutor-drawer")).getByRole("button", {
@@ -634,7 +642,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     );
 
     // Entry 3: Switch back to Instructions tab -> Reflections disclosure Ask AI button switches right back to Tutor.
-    await user.click(screen.getByRole("button", { name: "Instructions" }));
+    await user.click(screen.getByRole("tab", { name: "Instructions" }));
     const reflections = screen.getByTestId("reflections-details");
     await user.click(within(reflections).getByText("Reflection prompts"));
     await user.click(screen.getByTestId("reflections-ask-ai"));
@@ -796,7 +804,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     const user = userEvent.setup();
     const client = new FakeCoreClient({ settings: { locale: "en-US" } });
     await openBuiltinWithWorkspace(client, user);
-    await user.click(screen.getByRole("button", { name: "AI Tutor" }));
+    await user.click(screen.getByRole("tab", { name: "AI Tutor" }));
     const drawer = within(screen.getByTestId("tutor-drawer"));
 
     await user.type(drawer.getByLabelText("Ask the local ACP Tutor"), "Hello tutor");
@@ -831,5 +839,177 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     const alerts = drawer.getAllByRole("alert");
     expect(alerts.at(-1)).toHaveTextContent("codex login");
     expect(screen.getByTestId("tutor-drawer").textContent).not.toMatch(/BYOK|API Key|Keychain/i);
+  });
+
+  it("enforces strict Instructions/AI Tutor dual-tab WAI-ARIA tablist with keyboard navigation and keeps ACP streaming, draft, context chips, and pending permissions alive across tab switches", async () => {
+    const user = userEvent.setup();
+    const client = new FakeCoreClient({ settings: { locale: "en-US" } });
+    await openBuiltinWithWorkspace(client, user);
+
+    // Move to ex-1 so manual has secondary commands & reflections
+    await user.click(screen.getByRole("button", { name: "Next Chapter" }));
+    await user.click(screen.getByRole("button", { name: /Open task-api\/main\.go/ }));
+    await screen.findByLabelText("Edit task-api/main.go");
+
+    // Expand reflections in Instructions before switching tabs to verify manual state also survives
+    const reflections = screen.getByTestId("reflections-details") as HTMLDetailsElement;
+    await user.click(within(reflections).getByText("Reflection prompts"));
+    expect(reflections.open).toBe(true);
+
+    // Right pane exposes strictly two mutually exclusive tabs in a WAI-ARIA tablist
+    const tablist = within(screen.getByTestId("manual-pane")).getByRole("tablist");
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    const instructionsTab = within(tablist).getByRole("tab", { name: "Instructions" });
+    const tutorTab = within(tablist).getByRole("tab", { name: "AI Tutor" });
+    expect(instructionsTab).toHaveAttribute("aria-selected", "true");
+    expect(tutorTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.queryByTestId("workshop-tutor-tab-indicator")).toBeNull();
+
+    // Keyboard tablist navigation: ArrowRight -> AI Tutor, ArrowLeft -> Instructions, End -> AI Tutor, Home -> Instructions
+    instructionsTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(tutorTab).toHaveAttribute("aria-selected", "true");
+    expect(tutorTab).toHaveFocus();
+    expect(screen.getByTestId("tutor-drawer")).toBeVisible();
+    expect(screen.getByTestId("manual-pane")).toHaveAttribute("data-active-tab", "tutor");
+
+    await user.keyboard("{ArrowLeft}");
+    expect(instructionsTab).toHaveAttribute("aria-selected", "true");
+    expect(instructionsTab).toHaveFocus();
+    expect(screen.getByTestId("tutor-drawer")).not.toBeVisible();
+
+    await user.keyboard("{End}");
+    expect(tutorTab).toHaveAttribute("aria-selected", "true");
+    expect(tutorTab).toHaveFocus();
+
+    await user.keyboard("{Home}");
+    expect(instructionsTab).toHaveAttribute("aria-selected", "true");
+    expect(instructionsTab).toHaveFocus();
+
+    // Switch back to AI Tutor, start streaming, remove a context chip, type an unsent follow-up draft
+    await user.click(tutorTab);
+    const drawer = within(screen.getByTestId("tutor-drawer"));
+    const composer = drawer.getByLabelText("Ask the local ACP Tutor");
+    await user.type(composer, "Explain the routing handler");
+    await user.click(drawer.getByRole("button", { name: "Send" }));
+
+    act(() => {
+      client.emitTutorChunk(1, "Step 1: check ");
+    });
+
+    // Exclude chapter chip and type an unsent follow-up draft while turn is still streaming
+    await waitFor(() =>
+      expect(drawer.getByTestId("context-chip-chapter")).toBeInTheDocument()
+    );
+    await user.click(
+      within(drawer.getByTestId("context-chip-chapter")).getByRole("button", {
+        name: /Remove/,
+      })
+    );
+    await user.type(composer, "Follow-up draft kept across switch");
+
+    // Switch back to Instructions while ACP is streaming -> Tutor stays mounted & live, tab shows streaming dot
+    await user.click(instructionsTab);
+    expect(instructionsTab).toHaveFocus();
+    expect(screen.getByTestId("tutor-drawer")).not.toBeVisible();
+    expect(reflections.open).toBe(true);
+
+    const streamingDot = screen.getByTestId("workshop-tutor-tab-indicator");
+    expect(streamingDot).toHaveAttribute("data-state", "streaming");
+    expect(tutorTab).toHaveAccessibleDescription("AI Tutor is replying");
+
+    // Stream another chunk & emit a pending tool permission while Instructions is active
+    act(() => {
+      client.emitTutorChunk(1, "http.HandleFunc.");
+      client.emitTutorPermission(1, {
+        id: "perm-bg",
+        kind: "execute",
+        title: "Run go test",
+        targetPath: null,
+        command: "go test ./...",
+        outsideWorkspace: false,
+        sensitive: false,
+        highRisk: false,
+        status: "pending",
+      });
+    });
+
+    expect(screen.getByTestId("workshop-tutor-tab-indicator")).toHaveAttribute(
+      "data-state",
+      "permission"
+    );
+    expect(tutorTab).toHaveAccessibleDescription("Tool permission awaiting approval");
+
+    // Switch back to AI Tutor -> streaming content, draft, excluded chip state, and pending permission card are all intact!
+    await user.click(tutorTab);
+    expect(screen.getByTestId("tutor-drawer")).toBeVisible();
+    expect(drawer.getByText("Step 1: check http.HandleFunc.")).toBeInTheDocument();
+    expect(composer).toHaveValue("Follow-up draft kept across switch");
+    expect(drawer.queryByTestId("context-chip-chapter")).toBeNull();
+    expect(drawer.getByTestId("context-restore-chips")).toBeInTheDocument();
+
+    const pendingCard = drawer.getByTestId("tutor-perm-perm-bg");
+    expect(pendingCard).toHaveAttribute("data-status", "pending");
+    // Indicator remains permission until user resolves the pending approval
+    expect(screen.getByTestId("workshop-tutor-tab-indicator")).toHaveAttribute(
+      "data-state",
+      "permission"
+    );
+
+    // Approve permission, switch to Instructions again, and complete turn while hidden -> unread dot appears
+    await user.click(within(pendingCard).getByRole("button", { name: "Allow once" }));
+    await user.click(instructionsTab);
+    act(() => {
+      client.emitTutorChunk(1, " Tests passed.");
+      client.emitTutorTurnCompleted(1);
+    });
+
+    expect(screen.getByTestId("workshop-tutor-tab-indicator")).toHaveAttribute(
+      "data-state",
+      "unread"
+    );
+    expect(tutorTab).toHaveAccessibleDescription("Unread AI Tutor reply");
+
+    // Viewing AI Tutor clears the unread indicator cleanly and does not bring it back when returning to Instructions
+    await user.click(tutorTab);
+    expect(screen.queryByTestId("workshop-tutor-tab-indicator")).toBeNull();
+    expect(drawer.getByText("Step 1: check http.HandleFunc. Tests passed.")).toBeInTheDocument();
+
+    await user.click(instructionsTab);
+    expect(screen.queryByTestId("workshop-tutor-tab-indicator")).toBeNull();
+  });
+
+  it("exits Focus Mode and switches right pane to AI Tutor with context chips when SelectionAskPill is clicked", async () => {
+    const user = userEvent.setup();
+    const client = new FakeCoreClient({ settings: { locale: "en-US" } });
+    await openBuiltinWithWorkspace(client, user);
+
+    await user.click(screen.getByRole("button", { name: "Next Chapter" }));
+    await user.click(screen.getByRole("button", { name: /Open task-api\/main\.go/ }));
+    const editor = (await screen.findByLabelText("Edit task-api/main.go")) as HTMLTextAreaElement;
+
+    // Enter Focus Mode (right pane hidden)
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(screen.getByTestId("course-workbench")).toHaveClass("is-focus");
+    expect(screen.getByTestId("manual-pane")).toHaveAttribute("hidden");
+
+    // Select code in editor -> click Explain code on SelectionAskPill
+    editor.focus();
+    editor.setSelectionRange(0, 12);
+    fireEvent.select(editor);
+    const pill = await screen.findByTestId("selection-ask-pill");
+    await user.click(within(pill).getByRole("button", { name: "Explain code" }));
+
+    // Focus Mode exits, right pane becomes visible on AI Tutor tab, quote card + 4D chips attached
+    expect(screen.getByTestId("course-workbench")).not.toHaveClass("is-focus");
+    expect(screen.getByTestId("manual-pane")).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("manual-pane")).toHaveAttribute("data-active-tab", "tutor");
+    const drawer = screen.getByTestId("tutor-drawer");
+    expect(drawer).toBeVisible();
+    expect(within(drawer).getByTestId("tutor-quote-card")).toHaveAttribute("data-source", "editor");
+    await waitFor(() => {
+      expect(within(drawer).getByTestId("context-chip-activeFile")).toBeInTheDocument();
+    });
   });
 });

@@ -177,7 +177,7 @@ test("supports resizable workbench splitters (terminal, file tree, manual, and d
   await expect.poll(async () => Math.abs(Math.round((await leftRail.boundingBox())!.width) - initialLeftWidth)).toBeLessThanOrEqual(4);
 
   // 3. Center <-> Right Pane (Instructions / AI Tutor) splitter at 1440x900 preserves >=560px editor floor
-  await page.getByRole("button", { name: "AI Tutor" }).click();
+  await page.getByRole("tab", { name: "AI Tutor" }).click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toHaveAttribute("data-layout", "docked");
   const rightPane = page.getByTestId("manual-pane");
@@ -237,7 +237,7 @@ test("3-column Workshop splitters keep aria-valuenow within bounds and support k
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await page.getByRole("button", { name: "Choose Workspace" }).click();
 
-    await page.getByRole("button", { name: "AI Tutor" }).click();
+    await page.getByRole("tab", { name: "AI Tutor" }).click();
     await expect(page.getByTestId("tutor-drawer")).toHaveAttribute("data-layout", "docked");
 
     const beforeWidth = await measureRightWidth();

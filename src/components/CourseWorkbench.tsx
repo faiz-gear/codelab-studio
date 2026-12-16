@@ -32,6 +32,7 @@ import {
 import { formatChapterTitle, interpolate, type Messages } from "../i18n";
 import { SelectionAskPill } from "../tutor/SelectionAskPill";
 import { TutorDrawer } from "../tutor/TutorDrawer";
+import { useTutorTabIndicator } from "../tutor/tutorTabStatus";
 import {
   extractDomSelectionWithin,
   formatCheckFailureQuote,
@@ -153,7 +154,7 @@ export interface CourseWorkbenchProps {
   onOpenRuntimeSettings?: (trigger: HTMLElement, language?: CourseLanguage) => void;
   onOpenTutorSettings?: (trigger: HTMLElement) => void;
   onOpenTutor?: () => void;
-  onCloseTutor?: () => void;
+  onCloseTutor?: (options?: { restoreFocus?: boolean }) => void;
   tutorTriggerRef?: RefObject<HTMLButtonElement | null>;
   onOpenCourseSwitcher?: (trigger: HTMLElement) => void;
   onGoHome?: () => void;
@@ -454,9 +455,12 @@ export function CourseWorkbench({
         quote,
         initialPrompt,
       });
+      if (focusMode) {
+        onToggleFocusMode();
+      }
       onOpenTutor?.();
     },
-    [handleSelectionChange, onOpenTutor, recordLocalMetric]
+    [focusMode, handleSelectionChange, onOpenTutor, onToggleFocusMode, recordLocalMetric]
   );
 
   const handleConsumeAskRequest = useCallback((consumedId: number) => {
@@ -527,6 +531,7 @@ export function CourseWorkbench({
     setFallbackFocusMarker(null);
   }
   const hideManualForGuided = isGuided && !guidedManualOpen;
+  const hideRightPane = focusMode || (hideManualForGuided && !tutorOpen);
   const useMonaco = typeof ResizeObserver !== "undefined";
 
   useEffect(() => {
@@ -991,7 +996,7 @@ export function CourseWorkbench({
   const handleRightSplitterMouseDown = (
     event: React.MouseEvent<HTMLDivElement>
   ) => {
-    if (focusMode || hideManualForGuided) return;
+    if (hideRightPane) return;
     event.preventDefault();
     const measuredWidth = wbRef.current?.getBoundingClientRect().width;
     if (measuredWidth && measuredWidth > 0) setWbWidth(measuredWidth);
@@ -1019,7 +1024,7 @@ export function CourseWorkbench({
   };
 
   const handleRightSplitterKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (focusMode || hideManualForGuided) return;
+    if (hideRightPane) return;
     const measuredWidth = wbRef.current?.getBoundingClientRect().width;
     const containerWidth = measuredWidth || wbWidth || 1280;
     if (measuredWidth && measuredWidth > 0 && measuredWidth !== wbWidth) {
@@ -1260,6 +1265,11 @@ export function CourseWorkbench({
       onTutorSnapshotChange &&
       onUpdateSettings &&
       onOpenTutorSettings
+  );
+  const tutorIndicator = useTutorTabIndicator(
+    tutorSnapshot,
+    tutorAvailable && tutorOpen && !hideRightPane,
+    session?.workspace.id ?? null
   );
 
   const instructionsContent = (
@@ -1695,14 +1705,12 @@ export function CourseWorkbench({
 
   const tutorContent =
     tutorAvailable &&
-    tutorOpen &&
     onCloseTutor &&
     onTutorSnapshotChange &&
     onUpdateSettings &&
     onOpenTutorSettings ? (
       <TutorDrawer
-        open={tutorOpen}
-        overlay={false}
+        open={tutorOpen && !hideRightPane}
         client={client}
         course={course}
         activeChapterId={activeChapter?.chapterId ?? ""}
@@ -1722,7 +1730,7 @@ export function CourseWorkbench({
         onChooseWorkspace={onChooseWorkspace}
         onClose={() => {
           setPendingAskRequest(null);
-          onCloseTutor();
+          onCloseTutor({ restoreFocus: true });
         }}
         onError={onExecutionError}
       />
@@ -2145,10 +2153,10 @@ export function CourseWorkbench({
         aria-valuenow={horizontalLayout.displayRightWidthPx}
         aria-valuemin={horizontalLayout.rightBounds.minPx}
         aria-valuemax={horizontalLayout.rightBounds.maxPx}
-        tabIndex={focusMode || hideManualForGuided ? -1 : 0}
+        tabIndex={hideRightPane ? -1 : 0}
         title={tw.rightSplitterTitle}
         data-testid="right-splitter"
-        hidden={focusMode || hideManualForGuided}
+        hidden={hideRightPane}
         onMouseDown={handleRightSplitterMouseDown}
         onDoubleClick={handleRightSplitterDoubleClick}
         onKeyDown={handleRightSplitterKeyDown}
@@ -2159,16 +2167,21 @@ export function CourseWorkbench({
         messages={messages}
         tutorAvailable={tutorAvailable}
         tutorOpen={tutorOpen}
+        tutorIndicator={tutorIndicator}
         tutorTabRef={tutorTriggerRef}
         onSelectInstructions={() => {
+          handleSelectionChange(null);
           setPendingAskRequest(null);
-          onCloseTutor?.();
+          onCloseTutor?.({ restoreFocus: false });
         }}
-        onSelectTutor={() => onOpenTutor?.()}
+        onSelectTutor={() => {
+          handleSelectionChange(null);
+          onOpenTutor?.();
+        }}
         instructionsContent={instructionsContent}
         tutorContent={tutorContent}
         style={rightPaneStyle}
-        hidden={focusMode || hideManualForGuided}
+        hidden={hideRightPane}
       />
       <SelectionAskPill
         selection={visibleSelection}

@@ -195,6 +195,7 @@ export interface Messages {
     sourceFile: string;
     sourceEditor: string;
     diagnostics: string;
+    previewUnavailableTitle: string;
     previewUnavailable: string;
     trial: string;
     trialTitle: string;
@@ -728,6 +729,9 @@ export interface Messages {
     rightTabsAriaLabel: string;
     tabInstructions: string;
     tabTutor: string;
+    tutorStatusStreaming: string;
+    tutorStatusUnread: string;
+    tutorStatusPermission: string;
     gateAriaLabel: string;
     gateReadOnlyHint: string;
     bottomPaneAriaLabel: string;
@@ -957,6 +961,7 @@ export const zhCN: Messages = {
     sourceFile: "源文件",
     sourceEditor: "源码编辑器",
     diagnostics: "Schema 诊断",
+    previewUnavailableTitle: "课程预览暂不可用",
     previewUnavailable: "修复源文件诊断后可恢复课程预览。",
     trial: "试跑",
     trialTitle: "试跑工作区",
@@ -1733,6 +1738,9 @@ export const zhCN: Messages = {
     rightTabsAriaLabel: "切换练习说明与 AI 助教",
     tabInstructions: "练习说明",
     tabTutor: "AI 助教",
+    tutorStatusStreaming: "AI 助教正在回复",
+    tutorStatusUnread: "有未读的助教回复",
+    tutorStatusPermission: "有待审批的工具权限",
     gateAriaLabel: "工作区与课程准入引导",
     gateReadOnlyHint: "右侧练习说明已开放只读预览，完成确认后即可开始编辑与运行命令。",
     bottomPaneAriaLabel: "底部验收与终端面板",
