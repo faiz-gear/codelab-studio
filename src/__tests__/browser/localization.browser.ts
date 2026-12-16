@@ -76,7 +76,7 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await expect(settingsDialog).toHaveCount(0);
 
   // Open AI Tutor Drawer and verify custom badge + zh-CN Context Snapshot preview
-  await page.getByRole("button", { name: "AI 助教" }).click();
+  await page.getByRole("tab", { name: "AI 助教" }).click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toBeVisible();
   await expect(tutorDrawer.getByText("ACP · 自定义")).toBeVisible();
@@ -106,7 +106,7 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   const enTutorText = `${await page.getByTestId("workshop-topbar").innerText()}\n${await page.getByTestId("workshop-left-rail").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
   expect(enTutorText).not.toMatch(CJK_REGEX);
 
-  await page.getByRole("button", { name: "Instructions" }).click();
+  await page.getByRole("tab", { name: "Instructions" }).click();
   await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
   expect(await page.getByTestId("manual-pane").innerText()).not.toMatch(CJK_REGEX);
 

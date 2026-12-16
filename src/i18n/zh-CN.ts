@@ -729,6 +729,9 @@ export interface Messages {
     rightTabsAriaLabel: string;
     tabInstructions: string;
     tabTutor: string;
+    tutorStatusStreaming: string;
+    tutorStatusUnread: string;
+    tutorStatusPermission: string;
     gateAriaLabel: string;
     gateReadOnlyHint: string;
   };
@@ -1720,6 +1723,9 @@ export const zhCN: Messages = {
     rightTabsAriaLabel: "切换练习说明与 AI 助教",
     tabInstructions: "练习说明",
     tabTutor: "AI 助教",
+    tutorStatusStreaming: "AI 助教正在回复",
+    tutorStatusUnread: "有未读的助教回复",
+    tutorStatusPermission: "有待审批的工具权限",
     gateAriaLabel: "工作区与课程准入引导",
     gateReadOnlyHint: "右侧练习说明已开放只读预览，完成确认后即可开始编辑与运行命令。",
   },

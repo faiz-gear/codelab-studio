@@ -251,66 +251,19 @@
   font-size: 12.5px;
 }
 
-/* ---------- Right Pane: AI Tutor Drawer ---------- */
-.wb.has-tutor-docked:not(.is-focus) .pane-left {
-  width: 28%;
-  min-width: 300px;
-  max-width: calc(100% - 520px - var(--ai-w));
-}
-
-.wb.has-tutor-docked .pane-center {
-  min-width: 520px;
-}
-
-@media (width >= 1440px) {
-  .wb.has-tutor-docked:not(.is-focus) .pane-left {
-    width: 32%;
-    max-width: calc(100% - var(--editor-docked-min-w) - var(--ai-w));
-  }
-
-  .wb.has-tutor-docked .pane-center {
-    min-width: var(--editor-docked-min-w);
-  }
-}
-
+/* ---------- Right Pane: Embedded AI Tutor ---------- */
 .tutor-drawer {
-  width: var(--ai-w);
-  min-width: 300px;
-  flex: none;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  animation: slide-in-right var(--duration-standard) var(--ease-drawer);
+  background: transparent;
 }
 
 .wb.is-resizing .tutor-drawer {
   transition: none;
-}
-
-.tutor-drawer--overlay {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 35;
-  width: min(380px, calc(100vw - 24px));
-  background: color-mix(in oklab, var(--surface-raised) 92%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: var(--shadow-floating);
-}
-
-@keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(12px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .tutor-head {

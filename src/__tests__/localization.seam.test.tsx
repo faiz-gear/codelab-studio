@@ -127,7 +127,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     await user.click(
       await screen.findByRole("button", { name: "开始练习" })
     );
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
 
     const drawer = await screen.findByTestId("tutor-drawer");
     expect(within(drawer).getByText("ACP · 自定义")).toBeInTheDocument();
@@ -325,7 +325,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       await screen.findByRole("button", { name: "开始练习" })
     );
     await user.click(await screen.findByRole("button", { name: "选择工作区" }));
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
 
     const drawer = await screen.findByTestId("tutor-drawer");
     const contextBar = within(drawer).getByTestId("tutor-context-bar");
@@ -686,7 +686,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const editor = await screen.findByRole("textbox", { name: "编辑 task-api/main.go" });
     await user.type(editor, "// unsaved edit");
 
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
     const tutorDrawer = await screen.findByTestId("tutor-drawer");
     await waitFor(() => {
       expect(within(tutorDrawer).getByTestId("context-chip-chapter")).toHaveTextContent(
@@ -711,7 +711,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       );
     });
     // Switch right pane to Instructions tab to verify English chapter title and check title
-    await user.click(screen.getByRole("button", { name: "Instructions" }));
+    await user.click(screen.getByRole("tab", { name: "Instructions" }));
     expect(
       await screen.findByRole("heading", {
         level: 2,

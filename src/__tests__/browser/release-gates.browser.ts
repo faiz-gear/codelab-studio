@@ -59,7 +59,7 @@ test("enforces zero external telemetry network requests across settings, workben
   await expect(settings.getByTestId("local-metrics-grid")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "AI Tutor" }).click();
+  await page.getByRole("tab", { name: "AI Tutor" }).click();
   await expect(page.getByTestId("tutor-drawer")).toBeVisible();
   expect(externalRequests).toEqual([]);
 });
@@ -169,7 +169,7 @@ test("maintains zero horizontal overflow, single-row TopBar, unclipped Command B
   // 2. 1024x720: Right Pane embeds AI Tutor cleanly (no 4th column), Toast does NOT overlap composer
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.getByRole("button", { name: "Copy command" }).first().click();
-  const tutorBtn = page.getByRole("button", { name: "AI Tutor" });
+  const tutorBtn = page.getByRole("tab", { name: "AI Tutor" });
   await tutorBtn.click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toBeVisible();

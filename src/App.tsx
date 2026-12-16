@@ -512,12 +512,17 @@ export function App({ client }: AppProps) {
     queueMicrotask(() => runtimeSettingsTrigger.current?.focus());
   }
 
-  const handleCloseTutor = useCallback(() => {
-    setTutorOpen(false);
-    queueMicrotask(() => {
-      tutorTriggerRef.current?.focus();
-    });
-  }, []);
+  const handleCloseTutor = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      setTutorOpen(false);
+      if (options?.restoreFocus !== false) {
+        queueMicrotask(() => {
+          tutorTriggerRef.current?.focus();
+        });
+      }
+    },
+    []
+  );
 
   const handleUpdateSettings = useCallback(
     async (patch: UpdateSettingsPatch) => {
