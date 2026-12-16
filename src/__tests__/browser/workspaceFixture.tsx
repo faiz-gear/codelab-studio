@@ -8,6 +8,7 @@ import {
   type AppResponse,
   type CheckResult,
   type LanguageFeatureResult,
+  type LearningActivitySummary,
   type LearningProgress,
   type Locale,
 } from "../../core/contracts";
@@ -32,6 +33,7 @@ declare global {
       writeTerminalOutput(text: string): void;
       terminalInput(): string;
       setCheckProgress(progress: LearningProgress): void;
+      setActivity(activity: LearningActivitySummary): void;
       setLocale(locale: Locale): Promise<void>;
     };
   }
@@ -213,6 +215,7 @@ client.writeDiskFile(root, "src/pipeline.ts", BUILTIN_TS_EX8_PIPELINE_STARTER);
 
 window.workspaceSmoke = {
   setCheckProgress(progress) { client.emitEvent({type:"progressUpdated",payload:progress}); },
+  setActivity(activity) { client.emitEvent({type:"activityUpdated",payload:activity}); },
   writeTerminalOutput(text) { client.writeTerminalOutput(text); },
   terminalInput() {
     return client.commandLog.flatMap((command) => command.type === "writeTerminal" ? [command.payload.text] : []).join("");

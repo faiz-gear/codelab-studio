@@ -107,7 +107,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     render(<App client={client} />);
 
     // Open built-in Go course and bind Workspace
-    await user.click(await screen.findByRole("button", { name: "开始内置 Go / GoFrame 实战" }));
+    await user.click(await screen.findByRole("button", { name: "开始练习" }));
     await user.click(await screen.findByRole("button", { name: "选择工作区" }));
 
     // Open Settings -> Editor & Desktop
@@ -193,7 +193,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     render(<App client={client} />);
 
     // Import & open the trusted external local pack, then bind Workspace
-    await user.click(await screen.findByRole("button", { name: "Import Local Markdown / Course Pack" }));
+    await user.click(await screen.findByRole("button", { name: "Import Course" }));
     const importDialog = screen.getByRole("dialog");
     await user.click(within(importDialog).getByRole("button", { name: "Local Course Pack Directory" }));
     await user.type(within(importDialog).getByLabelText("Local Course Pack directory path"), externalPath);
@@ -306,8 +306,19 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     const liveStatus = await screen.findByRole("status");
     expect(liveStatus).toHaveAttribute("aria-live", "polite");
 
-    // Course menu keyboard nav + Escape focus restoration
-    const courseMenuTrigger = screen.getByRole("button", { name: "Switch or import Course" });
+    // Import modal Escape focus restoration on Camp Home
+    const importBtn = screen.getByRole("button", { name: "Import Course" });
+    await user.click(importBtn);
+    expect(screen.getByRole("dialog", { name: "Import or Author a Course Pack" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Import or Author a Course Pack" })).toBeNull()
+    );
+    await waitFor(() => expect(importBtn).toHaveFocus());
+
+    // Enter Workbench to verify TopBar Course menu, Import-from-menu, and Chapter outline Escape focus restoration
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    const courseMenuTrigger = await screen.findByRole("button", { name: /Switch or import Course/ });
     await user.click(courseMenuTrigger);
     const menu = screen.getByRole("menu", { name: "Switch or import Course" });
     const items = within(menu).getAllByRole("menuitem");
@@ -316,16 +327,6 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     expect(items[1]).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(courseMenuTrigger).toHaveFocus());
-
-    // Import modal Escape focus restoration
-    const importBtn = screen.getByRole("button", { name: "Import Local Markdown / Course Pack" });
-    await user.click(importBtn);
-    expect(screen.getByRole("dialog", { name: "Import or Author a Course Pack" })).toBeVisible();
-    await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Import or Author a Course Pack" })).toBeNull()
-    );
-    await waitFor(() => expect(importBtn).toHaveFocus());
 
     // Import modal opened from TopBar Course menu restores focus to Course menu trigger on Escape
     await user.click(courseMenuTrigger);
@@ -343,7 +344,6 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
     await waitFor(() => expect(courseMenuTrigger).toHaveFocus());
 
     // Chapter outline keyboard nav survives parent re-renders and restores focus on Escape
-    await user.click(screen.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }));
     const outlineBtn = await screen.findByRole("button", { name: "Chapter outline" });
     await user.click(outlineBtn);
     const outline = screen.getByTestId("chapter-outline-drawer");
@@ -566,9 +566,7 @@ describe("Unified 4-Tab Settings, Local Metrics, Keyboard A11y & Bilingual Error
 
     // Close Settings and open a course -> active surface switches to workshop with "light"
     await user.keyboard("{Escape}");
-    await user.click(
-      await screen.findByRole("button", { name: "Start Built-in Go / GoFrame Lab" })
-    );
+    await user.click(await screen.findByRole("button", { name: "Start" }));
     await waitFor(() => {
       expect(document.documentElement.dataset.surface).toBe("workshop");
       expect(document.documentElement.dataset.surfaceTheme).toBe("light");

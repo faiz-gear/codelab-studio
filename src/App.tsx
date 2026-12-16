@@ -48,7 +48,11 @@ import {
   type ToastTone,
 } from "./components/ToastStack";
 import { TopBar } from "./components/TopBar";
-import { WelcomeHome } from "./components/WelcomeHome";
+import { CampHome } from "./components/camp/CampHome";
+import { findMostRecentWorkspaceForCourse } from "./components/camp/campModel";
+import { CommandPalette, type CommandPaletteMode } from "./components/studio/CommandPalette";
+import { ShortcutsModal } from "./components/studio/ShortcutsModal";
+import { runSurfaceViewTransition } from "./components/studio/viewTransition";
 import { WorkspaceDialog } from "./workspace/WorkspaceDialog";
 import { domainError, WorkspaceEditorSession } from "./workspace/editorSession";
 import { resolveResumeChapterId } from "./workspace/resumeChapter";
@@ -79,6 +83,19 @@ function toCourseSummary(course: LoadedCourse): CourseSummary {
   };
 }
 
+interface CourseOpenOptions {
+  exerciseIndex?: number;
+  openChaptersPalette?: boolean;
+}
+
+function resolveExerciseChapterId(
+  course: LoadedCourse,
+  exerciseIndex: number
+): string | undefined {
+  const exercises = course.chapters.filter((ch) => ch.kind === "exercise");
+  return (exercises[exerciseIndex] ?? course.chapters[exerciseIndex])?.chapterId;
+}
+
 export function App({ client }: AppProps) {
   const [settings, setSettings] = useState<GlobalSettings>(readCachedSettings);
   const [recents, setRecents] = useState<RecentWorkspace[]>([]);
@@ -100,6 +117,8 @@ export function App({ client }: AppProps) {
 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [runtimeSettingsOpen, setRuntimeSettingsOpen] = useState(false);
+  const [commandPaletteMode, setCommandPaletteMode] = useState<CommandPaletteMode | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("runtime");
   const [settingsFocusLanguage, setSettingsFocusLanguage] = useState<CourseLanguage | undefined>();
   const [tutorOpen, setTutorOpen] = useState(false);
@@ -121,6 +140,8 @@ export function App({ client }: AppProps) {
   const tutorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const runtimeSettingsTrigger = useRef<HTMLElement | null>(null);
   const importTriggerRef = useRef<HTMLElement | null>(null);
+  const paletteTriggerRef = useRef<HTMLElement | null>(null);
+  const shortcutsTriggerRef = useRef<HTMLElement | null>(null);
   const nextToastId = useRef(1);
   const localeRef = useRef(settings.locale);
   const activeCourseRef = useRef<LoadedCourse | null>(null);
@@ -346,23 +367,64 @@ export function App({ client }: AppProps) {
     };
   }, [acceptPreflight, client, pushToast, runPreflight]);
 
-  // Global ⌘/Ctrl + B Focus Mode shortcut while inside the Workbench
+  // Global shortcuts: ⌘/Ctrl + K Quick Find everywhere; ⌘/Ctrl + B Focus Mode in Workbench
   useEffect(() => {
-    if (!activeCourse && !authoring) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (importMode || appearanceOpen || runtimeSettingsOpen || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key.toLowerCase() === "b"
-      ) {
+      if (event.isComposing || event.defaultPrevented || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+
+      if (key === "k") {
+        if (
+          importMode ||
+          appearanceOpen ||
+          runtimeSettingsOpen ||
+          shortcutsOpen ||
+          document.querySelector("dialog[open]")
+        ) {
+          return;
+        }
+        event.preventDefault();
+        if (commandPaletteMode) {
+          setCommandPaletteMode(null);
+          const trigger = paletteTriggerRef.current;
+          if (trigger?.isConnected) {
+            queueMicrotask(() => trigger.focus());
+          }
+        } else {
+          paletteTriggerRef.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          setCommandPaletteMode("all");
+        }
+        return;
+      }
+
+      if (key === "b" && (activeCourse || authoring)) {
+        if (
+          importMode ||
+          appearanceOpen ||
+          runtimeSettingsOpen ||
+          commandPaletteMode ||
+          shortcutsOpen ||
+          document.querySelector("dialog[open]")
+        ) {
+          return;
+        }
         event.preventDefault();
         setFocusMode((prev) => !prev);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeCourse, authoring, importMode, appearanceOpen, runtimeSettingsOpen]);
+  }, [
+    activeCourse,
+    authoring,
+    importMode,
+    appearanceOpen,
+    runtimeSettingsOpen,
+    commandPaletteMode,
+    shortcutsOpen,
+  ]);
 
   const messages = getMessages(settings.locale);
   const runtimePanel = {
@@ -373,6 +435,36 @@ export function App({ client }: AppProps) {
     onCommand: (command: PreflightCommand) => void runPreflight(command),
     focusLanguage: settingsFocusLanguage,
   };
+
+  function openQuickFind(mode: CommandPaletteMode = "all", trigger?: HTMLElement | null) {
+    paletteTriggerRef.current =
+      trigger ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setCommandPaletteMode(mode);
+  }
+
+  function closeQuickFind() {
+    setCommandPaletteMode(null);
+    const trigger = paletteTriggerRef.current;
+    if (trigger?.isConnected) {
+      queueMicrotask(() => trigger.focus());
+    }
+  }
+
+  function openShortcutsModal(trigger?: HTMLElement | null) {
+    shortcutsTriggerRef.current =
+      trigger ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setShortcutsOpen(true);
+  }
+
+  function closeShortcutsModal() {
+    setShortcutsOpen(false);
+    const trigger = shortcutsTriggerRef.current;
+    if (trigger?.isConnected) {
+      queueMicrotask(() => trigger.focus());
+    }
+  }
 
   function openSettingsDialog(trigger: HTMLElement, tab: SettingsTab = "runtime", language?: CourseLanguage) {
     runtimeSettingsTrigger.current = trigger;
@@ -525,7 +617,11 @@ export function App({ client }: AppProps) {
     }
   }
 
-  function handleOpenCourseRequest(request: OpenCourseRequest, fromImportModal = false) {
+  function handleOpenCourseRequest(
+    request: OpenCourseRequest,
+    fromImportModal = false,
+    options?: CourseOpenOptions
+  ) {
     return navigation.navigate(async () => {
       if (fromImportModal) {
         setImportSubmitting(true);
@@ -533,12 +629,22 @@ export function App({ client }: AppProps) {
       }
       try {
         const loaded = await openCourse(client, request);
-        applyLoadedCourse(loaded);
-        if (trial) applyBoundWorkspace(null);
-        setDraft(null);
-        setTrialMode(false);
-        setFocusMode(false);
-        if (fromImportModal) setImportMode(null);
+        const preferredChapterId =
+          options?.exerciseIndex !== undefined
+            ? resolveExerciseChapterId(loaded, options.exerciseIndex)
+            : undefined;
+        const surfaceChanged = activeSurfaceRef.current !== "workshop";
+        runSurfaceViewTransition(surfaceChanged, () => {
+          applyLoadedCourse(loaded, true, preferredChapterId);
+          if (trial) applyBoundWorkspace(null);
+          setDraft(null);
+          setTrialMode(false);
+          setFocusMode(false);
+          if (fromImportModal) setImportMode(null);
+          if (options?.openChaptersPalette) {
+            setCommandPaletteMode("chapters");
+          }
+        });
       } catch (error) {
         if (!fromImportModal) throw error;
         setImportError(formatDomainError(domainError(error), localeRef.current));
@@ -548,8 +654,13 @@ export function App({ client }: AppProps) {
     }, Boolean(draft) || !activeCourse || courseSourceKey(activeCourse.source) !== courseSourceKey(request));
   }
 
-  function handleSelectCourseSummary(summary: CourseSummary) {
-    void handleOpenCourseRequest(openRequestFromSource(summary.source));
+  function handleSelectCourseSummary(summary: CourseSummary, options?: CourseOpenOptions) {
+    const matchedRecent = findMostRecentWorkspaceForCourse(summary, recentsRef.current);
+    if (matchedRecent) {
+      handleOpenRecentWorkspace(matchedRecent.workspacePath, options);
+      return;
+    }
+    void handleOpenCourseRequest(openRequestFromSource(summary.source), false, options);
   }
 
   async function fetchWorkspaceProgress(workspaceId: number): Promise<LearningProgress | null> {
@@ -604,7 +715,7 @@ export function App({ client }: AppProps) {
     }
   }
 
-  function handleOpenRecentWorkspace(path: string) {
+  function handleOpenRecentWorkspace(path: string, options?: CourseOpenOptions) {
     void navigation.navigate(async () => {
       const response = await client.dispatch({ type: "openRecentWorkspace", payload: { path } });
       const opened = expectResponse(response, "recentWorkspaceOpened").payload;
@@ -615,15 +726,32 @@ export function App({ client }: AppProps) {
         opened.workspace?.lastChapterId ??
         recentsRef.current.find((item) => item.workspacePath === path)?.lastChapterId ??
         null;
-      const targetChapterId = opened.workspace
-        ? resolveResumeChapterId(opened.course, lastChapterId, progress)
-        : undefined;
-      applyLoadedCourse(opened.course, true, targetChapterId);
-      applyBoundWorkspace(opened.workspace);
-      setDraft(null);
-      setTrialMode(false);
-      setResumePath(opened.workspace ? null : path);
-      setFocusMode(false);
+      const explicitChapterId =
+        options?.exerciseIndex !== undefined
+          ? resolveExerciseChapterId(opened.course, options.exerciseIndex)
+          : undefined;
+      const targetChapterId =
+        explicitChapterId ??
+        (opened.workspace
+          ? resolveResumeChapterId(opened.course, lastChapterId, progress)
+          : undefined);
+      const surfaceChanged = activeSurfaceRef.current !== "workshop";
+      runSurfaceViewTransition(surfaceChanged, () => {
+        applyLoadedCourse(opened.course, true, targetChapterId);
+        applyBoundWorkspace(opened.workspace);
+        setDraft(null);
+        setTrialMode(false);
+        setResumePath(opened.workspace ? null : path);
+        setFocusMode(false);
+        if (options?.openChaptersPalette) {
+          setCommandPaletteMode("chapters");
+        }
+      });
+      if (explicitChapterId && opened.workspace) {
+        void client
+          .dispatch({ type: "setWorkspaceChapter", payload: { chapterId: explicitChapterId } })
+          .catch(() => {});
+      }
     });
   }
 
@@ -651,17 +779,21 @@ export function App({ client }: AppProps) {
     }
     void navigation.navigate(async () => {
       await closeActiveCourse(client);
-      activeCourseRef.current = null;
-      applyBoundWorkspace(null);
-      setActiveCourse(null);
-      setTrialMode(false);
-      setDraft(null);
-      setResumePath(null);
-      setActiveChapterId("");
-      setPendingReload(null);
-      setFocusMode(false);
-      setTutorOpen(false);
-      setTutorSnapshot(null);
+      const surfaceChanged = activeSurfaceRef.current !== "camp";
+      runSurfaceViewTransition(surfaceChanged, () => {
+        activeCourseRef.current = null;
+        applyBoundWorkspace(null);
+        setActiveCourse(null);
+        setTrialMode(false);
+        setDraft(null);
+        setResumePath(null);
+        setActiveChapterId("");
+        setPendingReload(null);
+        setFocusMode(false);
+        setTutorOpen(false);
+        setTutorSnapshot(null);
+        setCommandPaletteMode(null);
+      });
     });
   }
 
@@ -812,29 +944,34 @@ export function App({ client }: AppProps) {
         {messages.skipToMain}
       </a>
 
-      <TopBar
-        messages={messages}
-        builtinCourses={builtinCourses}
-        importedCourses={importedCourses}
-        activeCourse={authoring ? draft.preview.course : activeCourse}
-        completedExercises={workspace ? recents.find((item) => item.workspacePath === workspace.workspace.root)?.completedExercises : undefined}
-        focusMode={focusMode}
-        tutorOpen={tutorOpen}
-        tutorTriggerRef={tutorTriggerRef}
-        appearanceOpen={appearanceOpen}
-        appearanceTriggerRef={appearanceTriggerRef}
-        onGoHome={handleGoHome}
-        onSelectCourse={handleSelectCourseSummary}
-        onOpenImportModal={(trigger) => showImport("localMarkdown", trigger)}
-        onToggleFocusMode={() => setFocusMode((prev) => !prev)}
-        onToggleTutor={!authoring ? () => setTutorOpen((prev) => !prev) : undefined}
-        onOpenAppearance={() => setAppearanceOpen(true)}
-        runtimePanel={runtimePanel}
-        runtimeSettingsOpen={runtimeSettingsOpen}
-        onOpenRuntimeSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
-      />
+      {(activeCourse || authoring) && (
+        <TopBar
+          messages={messages}
+          builtinCourses={builtinCourses}
+          importedCourses={importedCourses}
+          activeCourse={authoring ? draft.preview.course : activeCourse}
+          completedExercises={workspace ? recents.find((item) => item.workspacePath === workspace.workspace.root)?.completedExercises : undefined}
+          focusMode={focusMode}
+          tutorOpen={tutorOpen}
+          tutorTriggerRef={tutorTriggerRef}
+          appearanceOpen={appearanceOpen}
+          appearanceTriggerRef={appearanceTriggerRef}
+          onGoHome={handleGoHome}
+          onSelectCourse={handleSelectCourseSummary}
+          onOpenImportModal={(trigger) => showImport("localMarkdown", trigger)}
+          onToggleFocusMode={() => setFocusMode((prev) => !prev)}
+          onToggleTutor={!authoring ? () => setTutorOpen((prev) => !prev) : undefined}
+          onOpenAppearance={() => setAppearanceOpen(true)}
+          runtimePanel={runtimePanel}
+          runtimeSettingsOpen={runtimeSettingsOpen}
+          onOpenRuntimeSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
+        />
+      )}
 
-      <main className="view-host" id="mainView">
+      <main
+        className={activeSurface === "camp" ? "view-host view-host--camp" : "view-host"}
+        id="mainView"
+      >
         {authoring ? (
           <DraftWorkbench key={draft.id} draft={draft} client={client} settings={settings}
             messages={messages} switching={navigation.switching} focusMode={focusMode}
@@ -877,25 +1014,49 @@ export function App({ client }: AppProps) {
             onCloseTutor={handleCloseTutor}
           />
         ) : (
-          <WelcomeHome
+          <CampHome
             messages={messages}
-            locale={settings.locale}
+            settings={settings}
             builtinCourses={builtinCourses}
             importedCourses={importedCourses}
             recents={recents}
+            activity={activity}
+            runtimePanel={runtimePanel}
+            onSelectCourse={handleSelectCourseSummary}
             onOpenRecentWorkspace={handleOpenRecentWorkspace}
-            onOpenBuiltinCourse={(courseId) =>
-              void handleOpenCourseRequest(
-                { kind: "builtin", courseId },
-                false
-              )
-            }
-            onSelectImportedCourse={handleSelectCourseSummary}
-            onOpenImportModal={() => showImport("localMarkdown")}
-            onOpenAuthorModal={() => showImport("author")}
+            onOpenQuickFind={(trigger) => openQuickFind("all", trigger)}
+            onOpenImportModal={(trigger) => showImport("localMarkdown", trigger)}
+            onOpenAuthorModal={(trigger) => showImport("author", trigger)}
+            onOpenShortcuts={(trigger) => openShortcutsModal(trigger)}
+            onToggleHomeTheme={(homeTheme) => void handleUpdateSettings({ homeTheme })}
+            onOpenSettings={(trigger) => openSettingsDialog(trigger, "runtime")}
           />
         )}
       </main>
+
+      {commandPaletteMode && (
+        <CommandPalette
+          mode={commandPaletteMode}
+          messages={messages}
+          activeCourse={authoring ? draft.preview.course : activeCourse}
+          activeChapterId={activeChapterId}
+          workspace={workspace}
+          builtinCourses={builtinCourses}
+          importedCourses={importedCourses}
+          recents={recents}
+          onSelectChapter={handleSelectChapter}
+          onOpenWorkspaceFile={(filePath) => {
+            void workspace?.open(filePath);
+          }}
+          onOpenCourse={(course) => handleSelectCourseSummary(course)}
+          onOpenRecentWorkspace={(workspacePath) => handleOpenRecentWorkspace(workspacePath)}
+          onClose={closeQuickFind}
+        />
+      )}
+
+      {shortcutsOpen && (
+        <ShortcutsModal messages={messages} onClose={closeShortcutsModal} />
+      )}
 
       {importMode && <ImportCourseModal
         initialMode={importMode}

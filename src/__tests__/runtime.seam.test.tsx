@@ -130,7 +130,7 @@ it("shows the same global install progress in Settings and Preflight after switc
   act(() =>
     client.emitEvent({ type: "preflightUpdated", payload: downloading }),
   );
-  await user.click(trigger);
+  await user.click(screen.getByRole("button", { name: /Runtime/ }));
   expect(
     popover().getByRole("progressbar", { name: "Go installation" }),
   ).toHaveValue(4);
