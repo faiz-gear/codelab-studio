@@ -28,9 +28,10 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   const enSettingsHomeWithoutAutonym = (await enSettingsOnHome.innerText()).replaceAll("简体中文", "");
   expect(enSettingsHomeWithoutAutonym).not.toMatch(CJK_REGEX);
 
-  // Copy theme config in en-US uses localized theme & accent labels
-  await enSettingsOnHome.getByRole("button", { name: "Copy theme config" }).click();
-  await expect(page.getByText("Copied theme config (Light · Neutral)")).toBeVisible();
+  // Dual-scene theme groups render cleanly in en-US with zero legacy accent/copy-config controls
+  await expect(enSettingsOnHome.getByRole("radiogroup", { name: "Switch Home theme" })).toBeVisible();
+  await expect(enSettingsOnHome.getByRole("radiogroup", { name: "Switch Workshop theme" })).toBeVisible();
+  await expect(enSettingsOnHome.getByRole("button", { name: "Copy theme config" })).toHaveCount(0);
 
   // 3. Switch to zh-CN via Settings -> Editor & Desktop and inspect Camp Home + Settings copy
   await enSettingsOnHome.getByRole("button", { name: "简体中文" }).click();
@@ -40,8 +41,8 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   const zhSettingsOnHome = page.getByRole("dialog", { name: "设置" });
   const zhSettingsHomeText = await zhSettingsOnHome.innerText();
   expect(zhSettingsHomeText).not.toMatch(BANNED_ZH_MIXED);
-  await zhSettingsOnHome.getByRole("button", { name: "复制主题配置" }).click();
-  await expect(page.getByText("已复制主题配置（浅色 · 中性灰）")).toBeVisible();
+  await expect(zhSettingsOnHome.getByRole("radiogroup", { name: "切换首页外观" })).toBeVisible();
+  await expect(zhSettingsOnHome.getByRole("radiogroup", { name: "切换工坊外观" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   const zhWelcomeChrome = await page.locator("main").innerText();

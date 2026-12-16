@@ -37,7 +37,7 @@ pub use lsp::{
     LanguageStatusChanged, LanguageTextEdit,
 };
 pub use model::{
-    AccentPreset, AppBootstrap, CourseLanguage, DEFAULT_CODE_FONT_SIZE, DailyActivity,
+    AppBootstrap, CourseLanguage, DEFAULT_CODE_FONT_SIZE, DailyActivity,
     GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings, LearningActivitySummary, Locale,
     MAX_CODE_FONT_SIZE, MIN_CODE_FONT_SIZE, RecentWorkspace, RecordRecentWorkspaceInput,
     ShutdownReport, StorageRecoveryNotice, StoreKind, ThemeMode, TrustEntry, TrustSource,

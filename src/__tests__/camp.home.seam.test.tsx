@@ -47,8 +47,8 @@ function createUntrustedLocalPackFixture(): LoadedCourse {
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.dataset.accent = "neutral";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.dataset.homeTheme = "light";
   document.documentElement.dataset.workbenchTheme = "dark";
   document.documentElement.dataset.surface = "camp";

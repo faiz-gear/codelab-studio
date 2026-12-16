@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use codelab_core::{
-    AccentPreset, AcpAgentPreset, App, AppCommand, AppConfig, AppEvent, AppResponse,
-    CourseLanguage, DailyActivity, ErrorCode, GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings,
-    LearningActivitySummary, Locale, RecordRecentWorkspaceInput, ShutdownReport, StoreKind,
-    ThemeMode, TrustSource, TrustSourceKind, TutorSettingsPatch, UpdateSettingsPatch,
+    AcpAgentPreset, App, AppCommand, AppConfig, AppEvent, AppResponse, CourseLanguage,
+    DailyActivity, ErrorCode, GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings, LearningActivitySummary,
+    Locale, RecordRecentWorkspaceInput, ShutdownReport, StoreKind, ThemeMode, TrustSource,
+    TrustSourceKind, TutorSettingsPatch, UpdateSettingsPatch,
 };
 use tempfile::TempDir;
 
@@ -23,8 +23,6 @@ fn cold_start_bootstrap_returns_default_settings_and_empty_collections() {
             assert_eq!(
                 bootstrap.settings,
                 GlobalSettings {
-                    theme: ThemeMode::Light,
-                    accent: AccentPreset::Neutral,
                     home_theme: ThemeMode::Light,
                     workbench_theme: ThemeMode::Dark,
                     code_font_size: 13.5,
@@ -52,8 +50,8 @@ fn updating_settings_emits_event_and_persists_across_restart() {
 
     let updated = app
         .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
-            theme: Some(ThemeMode::Dark),
-            accent: Some(AccentPreset::Violet),
+            home_theme: Some(ThemeMode::Dark),
+            workbench_theme: Some(ThemeMode::Light),
             code_font_size: Some(15.0),
             locale: Some(Locale::EnUs),
             ..Default::default()
@@ -61,10 +59,8 @@ fn updating_settings_emits_event_and_persists_across_restart() {
         .expect("update settings");
 
     let expected = GlobalSettings {
-        theme: ThemeMode::Dark,
-        accent: AccentPreset::Violet,
-        home_theme: ThemeMode::Light,
-        workbench_theme: ThemeMode::Dark,
+        home_theme: ThemeMode::Dark,
+        workbench_theme: ThemeMode::Light,
         code_font_size: 15.0,
         locale: Locale::EnUs,
         preferred_ide: Default::default(),
@@ -579,14 +575,16 @@ fn ipc_wire_json_roundtrips_commands_responses_and_domain_errors() {
     })
     .expect("open app");
 
-    let raw_cmd = r#"{"type":"updateSettings","payload":{"theme":"dark","accent":"blue","codeFontSize":12.5,"locale":"en-US"}}"#;
+    let raw_cmd = r#"{"type":"updateSettings","payload":{"homeTheme":"dark","workbenchTheme":"light","codeFontSize":12.5,"locale":"en-US"}}"#;
     let cmd: AppCommand = serde_json::from_str(raw_cmd).expect("parse command JSON");
     let response = app.execute(cmd).expect("execute");
     let serialized = serde_json::to_value(&response).expect("serialize response");
 
     assert_eq!(serialized["type"], "settings");
-    assert_eq!(serialized["payload"]["theme"], "dark");
-    assert_eq!(serialized["payload"]["accent"], "blue");
+    assert_eq!(serialized["payload"]["homeTheme"], "dark");
+    assert_eq!(serialized["payload"]["workbenchTheme"], "light");
+    assert!(serialized["payload"].get("theme").is_none());
+    assert!(serialized["payload"].get("accent").is_none());
     assert_eq!(serialized["payload"]["codeFontSize"], 12.5);
     assert_eq!(serialized["payload"]["locale"], "en-US");
 
@@ -713,7 +711,8 @@ fn legacy_claude_and_codex_settings_migrate_in_place_without_quarantining_other_
             bootstrap.recovery_notices
         );
         assert_eq!(bootstrap.trust_entries.len(), 1);
-        assert_eq!(bootstrap.settings.theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.home_theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
         assert_eq!(bootstrap.settings.tutor.preset, expected_preset);
         assert_eq!(bootstrap.settings.tutor.command, expected_cmd);
 
@@ -887,10 +886,17 @@ fn legacy_settings_without_dual_scene_themes_load_losslessly_with_theme_fallback
         );
         assert_eq!(bootstrap.settings.home_theme, expected_home);
         assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
-        assert_eq!(bootstrap.settings.theme, expected_home);
-        assert_eq!(bootstrap.settings.accent, AccentPreset::Blue);
         assert_eq!(bootstrap.settings.code_font_size, 15.0);
         assert_eq!(bootstrap.settings.locale, Locale::EnUs);
+        assert_eq!(
+            bootstrap.settings.preferred_ide,
+            codelab_core::ExternalIde::GoLand
+        );
+
+        let serialized_settings =
+            serde_json::to_value(&bootstrap.settings).expect("serialize settings");
+        assert!(serialized_settings.get("theme").is_none());
+        assert!(serialized_settings.get("accent").is_none());
 
         let corrupt_files: Vec<_> = std::fs::read_dir(dir.path())
             .expect("read dir")

@@ -42,7 +42,6 @@ export interface RuntimeSettingsDialogProps extends RuntimePanelProps {
   activeWorkspace?: WorkspaceSummary | null;
   activeCourseTrusted?: boolean;
   onUpdateSettings: (patch: UpdateSettingsPatch) => Promise<void> | void;
-  onCopyThemeConfig?: () => void;
   onSavedTutorConfig?: () => void;
   onRevokeTrustEntry?: (source: TrustSource) => Promise<void>;
   onClearLearningActivity?: () => Promise<void>;
@@ -52,7 +51,6 @@ export interface RuntimeSettingsDialogProps extends RuntimePanelProps {
 }
 
 const noopAsync = async () => {};
-const noop = () => {};
 
 export function RuntimeSettingsDialog({
   client,
@@ -63,7 +61,6 @@ export function RuntimeSettingsDialog({
   activeWorkspace = null,
   activeCourseTrusted = false,
   onUpdateSettings,
-  onCopyThemeConfig = noop,
   onSavedTutorConfig,
   onRevokeTrustEntry = noopAsync,
   onClearLearningActivity = noopAsync,
@@ -269,7 +266,6 @@ export function RuntimeSettingsDialog({
                 settings={settings}
                 messages={messages}
                 onUpdateSettings={onUpdateSettings}
-                onCopyThemeConfig={onCopyThemeConfig}
               />
             )}
           </div>

@@ -7,7 +7,8 @@ import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.dataset.homeTheme = "light";
   document.documentElement.dataset.workbenchTheme = "dark";
   document.documentElement.dataset.surface = "camp";

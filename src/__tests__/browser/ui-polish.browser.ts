@@ -36,10 +36,14 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   await expect(presetCombo).toHaveText(/Gemini CLI/);
   await expect(settings.getByLabel("Launch command")).toHaveValue("gemini --acp");
 
-  // 2. Settings -> Editor & Desktop: switch to Dark theme and select Cursor via Arc Select
+  // 2. Settings -> Editor & Desktop: switch Workshop theme to Dark and select Cursor via Arc Select
   await settings.getByRole("tab", { name: "Editor & Desktop" }).click();
-  await settings.getByRole("button", { name: "Dark" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const workshopThemeGroup = settings.getByRole("radiogroup", { name: "Switch Workshop theme" });
+  await workshopThemeGroup.getByRole("radio", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-workbench-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-surface-theme", "dark");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+  await expect(page.locator("html")).not.toHaveAttribute("data-accent");
 
   const settingsIde = settings.getByRole("combobox", { name: "Preferred external IDE" });
   await settingsIde.click();

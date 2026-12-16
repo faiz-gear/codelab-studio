@@ -70,8 +70,8 @@ function createPlainMarkdownFixture(): LoadedCourse {
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.dataset.accent = "neutral";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.lang = "zh-CN";
 });
 

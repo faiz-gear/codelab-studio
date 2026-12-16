@@ -252,14 +252,6 @@
   height: 30px;
 }
 
-.settings-accent-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
 .settings-card {
   display: flex;
   flex-direction: column;

@@ -17,20 +17,6 @@ pub enum ThemeMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum AccentPreset {
-    #[default]
-    Neutral,
-    Violet,
-    Blue,
-    Green,
-    Amber,
-    Orange,
-    Coral,
-    Rose,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Locale {
     #[default]
     #[serde(rename = "zh-CN")]
@@ -75,8 +61,6 @@ impl CourseLanguage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", from = "GlobalSettingsWire")]
 pub struct GlobalSettings {
-    pub theme: ThemeMode,
-    pub accent: AccentPreset,
     pub home_theme: ThemeMode,
     pub workbench_theme: ThemeMode,
     pub code_font_size: f32,
@@ -88,10 +72,9 @@ pub struct GlobalSettings {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GlobalSettingsWire {
+    /// Legacy single-theme field accepted for lossless migration of pre-Spec-#70 settings.json.
     #[serde(default)]
     theme: Option<ThemeMode>,
-    #[serde(default)]
-    accent: AccentPreset,
     #[serde(default)]
     home_theme: Option<ThemeMode>,
     #[serde(default)]
@@ -108,10 +91,7 @@ impl From<GlobalSettingsWire> for GlobalSettings {
     fn from(wire: GlobalSettingsWire) -> Self {
         let home_theme = wire.home_theme.or(wire.theme).unwrap_or(ThemeMode::Light);
         let workbench_theme = wire.workbench_theme.unwrap_or(ThemeMode::Dark);
-        let theme = wire.theme.unwrap_or(home_theme);
         Self {
-            theme,
-            accent: wire.accent,
             home_theme,
             workbench_theme,
             code_font_size: wire.code_font_size,
@@ -125,8 +105,6 @@ impl From<GlobalSettingsWire> for GlobalSettings {
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::Light,
-            accent: AccentPreset::Neutral,
             home_theme: ThemeMode::Light,
             workbench_theme: ThemeMode::Dark,
             code_font_size: DEFAULT_CODE_FONT_SIZE,
@@ -140,8 +118,6 @@ impl Default for GlobalSettings {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSettingsPatch {
-    pub theme: Option<ThemeMode>,
-    pub accent: Option<AccentPreset>,
     #[serde(default)]
     pub home_theme: Option<ThemeMode>,
     #[serde(default)]

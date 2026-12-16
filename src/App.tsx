@@ -60,7 +60,6 @@ import { formatDomainError, getMessages, interpolate } from "./i18n";
 import {
   applySettingsToDocument,
   applySurfaceToDocument,
-  buildThemeConfigSnippet,
   readCachedSettings,
   type AppSurface,
 } from "./theme/applyTheme";
@@ -601,38 +600,6 @@ export function App({ client }: AppProps) {
     }
   }, [client, messages.settings.privacy.clearActivityToast, pushToast]);
 
-  const handleCopyThemeConfig = useCallback(async () => {
-    const snippet = buildThemeConfigSnippet(settings);
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("clipboard unavailable");
-      }
-      await navigator.clipboard.writeText(snippet);
-      const themeLabel =
-        settings.theme === "dark"
-          ? messages.appearance.themeDark
-          : messages.appearance.themeLight;
-      const accentLabel = messages.appearance.accents[settings.accent];
-      pushToast(
-        interpolate(messages.appearance.copiedToast, {
-          theme: themeLabel,
-          accent: accentLabel,
-        }),
-        "ok"
-      );
-    } catch {
-      pushToast(messages.appearance.copyFailedToast, "warn");
-    }
-  }, [
-    messages.appearance.accents,
-    messages.appearance.copiedToast,
-    messages.appearance.copyFailedToast,
-    messages.appearance.themeDark,
-    messages.appearance.themeLight,
-    pushToast,
-    settings,
-  ]);
-
   const navigation = useWorkspaceNavigation(workspace ?? (authoring ? draftGuard : null), (error) => {
     pushToast(formatDomainError(domainError(error), localeRef.current), "err");
   });
@@ -1151,7 +1118,6 @@ export function App({ client }: AppProps) {
           activeWorkspace={workspace?.workspace ?? null}
           activeCourseTrusted={Boolean(activeCourse?.trusted)}
           onUpdateSettings={handleUpdateSettings}
-          onCopyThemeConfig={() => void handleCopyThemeConfig()}
           onSavedTutorConfig={() => pushToast(messages.tutor.savedConfigToast, "ok")}
           onRevokeTrustEntry={handleRevokeTrustEntry}
           onClearLearningActivity={handleClearLearningActivity}

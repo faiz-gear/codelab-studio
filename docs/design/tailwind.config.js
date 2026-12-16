@@ -1,7 +1,7 @@
 // CodeLab Studio v3.0 — Tailwind 配置（映射 Arc UI 风格 tokens.css 三层变量）
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  darkMode: ['selector', '[data-theme="dark"]'],
+  darkMode: ['selector', '[data-surface-theme="dark"]'],
   theme: {
     extend: {
       colors: {

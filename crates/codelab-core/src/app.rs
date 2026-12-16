@@ -1013,12 +1013,6 @@ impl App {
         let (updated, updated_builtins, relocalized) = {
             let mut state = self.lock_state();
             let mut next = state.settings.clone();
-            if let Some(theme) = patch.theme {
-                next.theme = theme;
-            }
-            if let Some(accent) = patch.accent {
-                next.accent = accent;
-            }
             if let Some(home_theme) = patch.home_theme {
                 next.home_theme = home_theme;
             }
