@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from
 import { CourseWorkbench } from "../components/CourseWorkbench";
 import { FileCodeIcon, PlayIcon, ShieldAlertIcon } from "../components/Icons";
 import { Select } from "../components/Select";
+import { hasBlockingModalOverlay } from "../components/studio/overlayGuard";
 import { expectResponse, type CoreClient } from "../core/client";
 import type { CourseDraft, DraftPreview, GlobalSettings, Locale, WorkspaceFile } from "../core/contracts";
 import { formatDomainError, type Messages } from "../i18n";
@@ -132,7 +133,7 @@ export function DraftWorkbench({
         !disabled &&
         edits.length > 0 &&
         conflict === null &&
-        !document.querySelector("dialog[open], .modal-scrim")
+        !hasBlockingModalOverlay()
       ) {
         void save();
       }

@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { Landscape } from "../components/studio/Landscape";
 import { LanguageMark, StudioBrand } from "../components/studio/StudioMarks";
 import { ProgressTrack } from "../components/studio/ProgressTrack";
+import { ShortcutsModal } from "../components/studio/ShortcutsModal";
 import { runSurfaceViewTransition } from "../components/studio/viewTransition";
+import { getMessages } from "../i18n";
 
 describe("studio shared primitives", () => {
   it("renders Landscape canvas safely in jsdom without ResizeObserver or 2D context errors", () => {
@@ -72,5 +74,42 @@ describe("studio shared primitives", () => {
     runSurfaceViewTransition(false, update);
     runSurfaceViewTransition(true, update);
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("focuses ShortcutsModal close button only on initial mount and keeps latest onClose without stealing focus on re-render", async () => {
+    const user = userEvent.setup();
+    const firstClose = vi.fn();
+    const secondClose = vi.fn();
+    const messages = getMessages("en-US");
+
+    const { rerender } = render(
+      <div>
+        <button type="button">Outside trigger</button>
+        <ShortcutsModal messages={messages} onClose={firstClose} />
+      </div>
+    );
+
+    const closeBtn = screen.getByRole("button", { name: messages.shortcutsModal.close });
+    expect(closeBtn).toHaveFocus();
+
+    // Move focus away from close button, then re-render with a new onClose identity
+    const outsideBtn = screen.getByRole("button", { name: "Outside trigger" });
+    outsideBtn.focus();
+    expect(outsideBtn).toHaveFocus();
+
+    rerender(
+      <div>
+        <button type="button">Outside trigger</button>
+        <ShortcutsModal messages={messages} onClose={secondClose} />
+      </div>
+    );
+
+    // Must NOT steal focus back to close button on parent re-render
+    expect(outsideBtn).toHaveFocus();
+
+    // Pressing Escape must invoke the latest onClose callback
+    await user.keyboard("{Escape}");
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(secondClose).toHaveBeenCalledTimes(1);
   });
 });

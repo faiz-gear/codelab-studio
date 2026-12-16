@@ -47,10 +47,18 @@ interface PaletteItem {
   isCurrent?: boolean;
 }
 
+const IGNORED_WORKSPACE_DIRS = new Set([
+  ".git",
+  ".codelab",
+  "node_modules",
+  "target",
+  "dist",
+]);
+
 async function collectWorkspaceFilePaths(
   workspace: WorkspaceEditorSession,
-  maxDepth = 2,
-  maxFiles = 80
+  maxDepth = 8,
+  maxFiles = 250
 ): Promise<string[]> {
   const collected: string[] = [];
   const seen = new Set<string>();
@@ -79,8 +87,7 @@ async function collectWorkspaceFilePaths(
           entry.kind === "directory" &&
           next.depth < maxDepth &&
           !entry.name.startsWith(".") &&
-          entry.name !== "node_modules" &&
-          entry.name !== "target"
+          !IGNORED_WORKSPACE_DIRS.has(entry.name)
         ) {
           queue.push({ dir: entry.path, depth: next.depth + 1 });
         }

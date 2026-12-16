@@ -28,7 +28,7 @@ export function CampWorkspacesView({
       <header className="camp-list-head">
         <h2>
           {t.heading}
-          <span className="camp-list-count">{recents.length}</span>
+          <span className="camp-list-count mono">{recents.length}</span>
         </h2>
       </header>
 

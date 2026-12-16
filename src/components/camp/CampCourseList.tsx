@@ -84,7 +84,7 @@ export function CampCourseList({
       <header className="camp-list-head">
         <h2>
           {heading}
-          <span className="camp-list-count">{visibleCourses.length}</span>
+          <span className="camp-list-count mono">{visibleCourses.length}</span>
         </h2>
 
         <div className="camp-list-filters">

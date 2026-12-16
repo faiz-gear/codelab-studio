@@ -18,6 +18,7 @@ import type { Messages } from "../../i18n";
 import type { ActiveSelection } from "../../tutor/contextRequest";
 import { CheckResults } from "../../verification/CheckResults";
 import { ArcButton } from "../arc/ArcButton";
+import { hasBlockingOverlayOrPopover } from "../studio/overlayGuard";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -190,11 +191,7 @@ export function WorkshopBottomPane({
       ) {
         return;
       }
-      if (
-        document.querySelector(
-          "dialog[open], .modal-scrim, .command-palette-scrim, .preflight-popover"
-        )
-      ) {
+      if (hasBlockingOverlayOrPopover()) {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;

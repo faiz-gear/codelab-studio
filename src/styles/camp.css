@@ -677,6 +677,7 @@
   flex: none;
   margin-right: 6px;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--scene-sub);
 }
@@ -799,11 +800,12 @@
 }
 
 .activity-stat-value :where(strong) {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 28px;
   font-weight: 500;
   line-height: 1.2;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   color: var(--scene-ink);
   margin-right: 5px;
 }
@@ -961,6 +963,14 @@
   background: var(--scene-wash);
   border: 1px solid var(--scene-stroke);
   color: var(--scene-quiet);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.lab-input:focus-within {
+  border-color: var(--scene-accent);
+  box-shadow: 0 0 0 2px var(--scene-paper), 0 0 0 4px var(--scene-accent);
 }
 
 .lab-input input {

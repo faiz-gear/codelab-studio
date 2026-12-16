@@ -10,6 +10,7 @@ import {
 } from "../core/contracts";
 import type { Messages } from "../i18n";
 import { Select } from "./Select";
+import { getStudioShortcuts } from "./studio/shortcutsList";
 
 export interface EditorSettingsPanelProps {
   settings: GlobalSettings;
@@ -25,7 +26,7 @@ export function EditorSettingsPanel({
   const id = useId();
   const a = messages.appearance;
   const e = messages.settings.editor;
-  const s = messages.shortcutsModal;
+  const shortcuts = getStudioShortcuts(messages, "settings");
 
   const themeOptions: readonly { value: ThemeMode; label: string }[] = [
     { value: "light", label: a.themeLight },
@@ -136,36 +137,14 @@ export function EditorSettingsPanel({
       <section className="settings-card" aria-labelledby={`${id}-shortcuts`}>
         <h3 id={`${id}-shortcuts`}>{e.shortcutsHeading}</h3>
         <dl className="settings-shortcuts-list">
-          <div className="settings-shortcut-row">
-            <dt>{s.quickFind}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + K</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutFocusMode}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + B</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutSaveFile}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + S</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{s.runChecks}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + Enter</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutCloseOverlay}</dt>
-            <dd>
-              <kbd className="mono">Esc</kbd>
-            </dd>
-          </div>
+          {shortcuts.map((item) => (
+            <div key={item.id} className="settings-shortcut-row">
+              <dt>{item.label}</dt>
+              <dd>
+                <kbd className="mono">{item.keys}</kbd>
+              </dd>
+            </div>
+          ))}
         </dl>
       </section>
     </div>

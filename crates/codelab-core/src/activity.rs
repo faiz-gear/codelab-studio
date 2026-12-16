@@ -27,7 +27,7 @@ pub(crate) fn is_valid_days(days: &[DailyActivity]) -> bool {
     true
 }
 
-pub(crate) fn increment_day(days: &[DailyActivity], date: NaiveDate) -> Vec<DailyActivity> {
+fn aggregate_counts(days: &[DailyActivity]) -> BTreeMap<NaiveDate, u32> {
     let mut counts: BTreeMap<NaiveDate, u32> = BTreeMap::new();
     for entry in days {
         if entry.completed_count > 0
@@ -37,6 +37,11 @@ pub(crate) fn increment_day(days: &[DailyActivity], date: NaiveDate) -> Vec<Dail
             *count = count.saturating_add(entry.completed_count);
         }
     }
+    counts
+}
+
+pub(crate) fn increment_day(days: &[DailyActivity], date: NaiveDate) -> Vec<DailyActivity> {
+    let mut counts = aggregate_counts(days);
     let today_count = counts.entry(date).or_insert(0);
     *today_count = today_count.saturating_add(1);
     counts
@@ -49,15 +54,7 @@ pub(crate) fn increment_day(days: &[DailyActivity], date: NaiveDate) -> Vec<Dail
 }
 
 pub(crate) fn summarize(days: &[DailyActivity], today: NaiveDate) -> LearningActivitySummary {
-    let mut counts: BTreeMap<NaiveDate, u32> = BTreeMap::new();
-    for entry in days {
-        if entry.completed_count > 0
-            && let Some(parsed) = parse_local_date(&entry.date)
-        {
-            let count = counts.entry(parsed).or_insert(0);
-            *count = count.saturating_add(entry.completed_count);
-        }
-    }
+    let counts = aggregate_counts(days);
 
     let mut total_completed: u32 = 0;
     let normalized_days: Vec<DailyActivity> = counts

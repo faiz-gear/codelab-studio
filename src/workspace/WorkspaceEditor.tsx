@@ -40,6 +40,7 @@ import {
   WorkspaceInlineDiff,
   type InlineComparisonMode,
 } from "./WorkspaceComparison";
+import { hasBlockingModalOverlay } from "../components/studio/overlayGuard";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { WorkspaceTree } from "./WorkspaceTree";
 
@@ -367,7 +368,7 @@ export function WorkspaceEditor({
     const handleSave = (event: globalThis.KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
-      if (!switching && !closingFile && !document.querySelector("dialog[open], .modal-scrim")) {
+      if (!switching && !closingFile && !hasBlockingModalOverlay()) {
         void session.save();
       }
     };

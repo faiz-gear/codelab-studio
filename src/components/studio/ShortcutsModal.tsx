@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import type { Messages } from "../../i18n";
 import { CloseIcon } from "../Icons";
 import { trapFocusOnTab } from "../focusTrap";
+import { getStudioShortcuts } from "./shortcutsList";
 
 export interface ShortcutsModalProps {
   messages: Messages;
@@ -11,8 +12,14 @@ export interface ShortcutsModalProps {
 export function ShortcutsModal({ messages, onClose }: ShortcutsModalProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const t = messages.shortcutsModal;
+  const shortcuts = getStudioShortcuts(messages, "modal");
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -20,14 +27,14 @@ export function ShortcutsModal({ messages, onClose }: ShortcutsModalProps) {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
       } else if (event.key === "Tab") {
         trapFocusOnTab(cardRef.current, event);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <div
@@ -57,36 +64,14 @@ export function ShortcutsModal({ messages, onClose }: ShortcutsModalProps) {
         </header>
 
         <dl className="studio-shortcuts-list">
-          <div className="studio-shortcut-row">
-            <dt>{t.quickFind}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + K</kbd>
-            </dd>
-          </div>
-          <div className="studio-shortcut-row">
-            <dt>{t.focusMode}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + B</kbd>
-            </dd>
-          </div>
-          <div className="studio-shortcut-row">
-            <dt>{t.saveFile}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + S</kbd>
-            </dd>
-          </div>
-          <div className="studio-shortcut-row">
-            <dt>{t.runChecks}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + Enter</kbd>
-            </dd>
-          </div>
-          <div className="studio-shortcut-row">
-            <dt>{t.closeOverlay}</dt>
-            <dd>
-              <kbd className="mono">Esc</kbd>
-            </dd>
-          </div>
+          {shortcuts.map((item) => (
+            <div key={item.id} className="studio-shortcut-row">
+              <dt>{item.label}</dt>
+              <dd>
+                <kbd className="mono">{item.keys}</kbd>
+              </dd>
+            </div>
+          ))}
         </dl>
       </div>
     </div>
