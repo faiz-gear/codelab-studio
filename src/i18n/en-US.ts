@@ -184,6 +184,7 @@ export const enUS: Messages = {
     sourceFile: "Source file",
     sourceEditor: "Source editor",
     diagnostics: "Schema diagnostics",
+    previewUnavailableTitle: "Course preview unavailable",
     previewUnavailable: "Fix the source diagnostics to restore the Course preview.",
     trial: "Start trial",
     trialTitle: "Trial Workspace",

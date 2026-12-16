@@ -195,6 +195,7 @@ export interface Messages {
     sourceFile: string;
     sourceEditor: string;
     diagnostics: string;
+    previewUnavailableTitle: string;
     previewUnavailable: string;
     trial: string;
     trialTitle: string;
@@ -942,6 +943,7 @@ export const zhCN: Messages = {
     sourceFile: "源文件",
     sourceEditor: "源码编辑器",
     diagnostics: "Schema 诊断",
+    previewUnavailableTitle: "课程预览暂不可用",
     previewUnavailable: "修复源文件诊断后可恢复课程预览。",
     trial: "试跑",
     trialTitle: "试跑工作区",
