@@ -118,6 +118,7 @@ test("Settings category navigation, inactive tab collapse (#44), task-grouped AC
   await firstLine.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" // keep-me");
+  await page.getByRole("tab", { name: "Terminal" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
   await page.evaluate(() => window.workspaceSmoke.writeTerminalOutput("kept-terminal-output\r\n"));
   await expect(page.getByText("kept-terminal-output", { exact: true }).first()).toBeVisible();

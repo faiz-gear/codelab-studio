@@ -488,6 +488,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     );
 
     // 3. Terminal selection (>= 2 chars) shows Diagnose error / Ask.
+    await user.click(screen.getByRole("tab", { name: "Terminal" }));
     await user.click(screen.getByRole("button", { name: /New terminal/ }));
     client.writeTerminalOutput("panic: listen tcp :8080: bind: address already in use\n");
     const termOutput = await screen.findByTestId("terminal-fallback-output");
@@ -517,6 +518,7 @@ describe("Pure ACP Tutor Session frontend seam (CoreClient)", () => {
     await screen.findByLabelText("Edit task-api/main.go");
 
     // Open terminal & trigger port conflict error lines.
+    await user.click(screen.getByRole("tab", { name: "Terminal" }));
     await user.click(screen.getByRole("button", { name: /New terminal/ }));
     const termTab = await screen.findByRole("tab", { name: "Terminal 1" });
     expect(termTab).toBeInTheDocument();

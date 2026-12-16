@@ -1,5 +1,4 @@
 import { useVerification } from "../verification/useVerification";
-import { CheckResults } from "../verification/CheckResults";
 import { WorkspaceDialog } from "../workspace/WorkspaceDialog";
 import { ArcButton } from "./arc/ArcButton";
 import {
@@ -48,7 +47,6 @@ import { ChapterOutlineDrawer } from "./ChapterOutlineDrawer";
 import type { CoreClient } from "../core/client";
 import { CommandWorkbench, emptyWorkbench } from "../execution/CommandWorkbench";
 import { CommandConfirmationDialog, CommandCwdDialog } from "../execution/ExecutionDialogs";
-import { TerminalPanel } from "../execution/TerminalPanel";
 import { CommandBlockCard } from "./CommandBlockCard";
 import {
   BookOpenIcon,
@@ -92,6 +90,11 @@ import {
 } from "./workshop/workshopLayout";
 import { WorkshopGateCard } from "./workshop/WorkshopGateCard";
 import {
+  WorkshopBottomPane,
+  type DaemonIndicatorStatus,
+  type WorkshopBottomTab,
+} from "./workshop/WorkshopBottomPane";
+import {
   WorkshopLeftRail,
   type WorkshopLeftRailMode,
 } from "./workshop/WorkshopLeftRail";
@@ -104,6 +107,7 @@ const emptyEditorSnapshot = {
   tabs: [],
   activePath: null,
   treeVersion: 0,
+  saveVersion: 0,
   busy: false,
   error: null,
   executionConflict: 0,
@@ -152,6 +156,7 @@ export interface CourseWorkbenchProps {
   onCloseTutor?: () => void;
   tutorTriggerRef?: RefObject<HTMLButtonElement | null>;
   onOpenCourseSwitcher?: (trigger: HTMLElement) => void;
+  onGoHome?: () => void;
 }
 
 function getFileBasename(filePath: string): string {
@@ -191,9 +196,9 @@ export function CourseWorkbench({
   onCloseTutor,
   tutorTriggerRef,
   onOpenCourseSwitcher,
+  onGoHome,
 }: CourseWorkbenchProps) {
   const verification = useVerification(course.trusted ? client : undefined, session, onExecutionError);
-  const [resultsOpen, setResultsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const handleCloseOutline = useCallback(() => setOutlineOpen(false), []);
@@ -272,6 +277,84 @@ export function CourseWorkbench({
   useEffect(() => {
     if (workbench) void workbench.loadCwd().catch(onExecutionError);
   }, [course, onExecutionError, workbench]);
+
+  const currentWorkspaceId = session?.workspace.id ?? null;
+  const [bottomPaneState, setBottomPaneState] = useState<{
+    workspaceId: number | null;
+    tab: WorkshopBottomTab;
+    seenCommandStartedSeq: number;
+    daemonBaselines: Record<string, number>;
+  }>({
+    workspaceId: currentWorkspaceId,
+    tab: "checks",
+    seenCommandStartedSeq: 0,
+    daemonBaselines: {},
+  });
+
+  const runningDaemons = useMemo(
+    () => execution.terminals.filter((item) => item.mode === "daemon" && item.running),
+    [execution.terminals]
+  );
+
+  // Sync bottom tab (auto-switch to Terminal on command/daemon start) and Managed Daemon saveVersion baselines (ADR-0008)
+  if (bottomPaneState.workspaceId !== currentWorkspaceId) {
+    setBottomPaneState({
+      workspaceId: currentWorkspaceId,
+      tab: "checks",
+      seenCommandStartedSeq: execution.commandStartedSeq,
+      daemonBaselines: {},
+    });
+  } else {
+    const commandJustStarted =
+      execution.commandStartedSeq > bottomPaneState.seenCommandStartedSeq;
+    const addedBaselines: Record<string, number> = {};
+    let baselinesChanged = false;
+    for (const daemon of runningDaemons) {
+      const key = `${daemon.id}:${daemon.startedAt}`;
+      if (!(key in bottomPaneState.daemonBaselines)) {
+        addedBaselines[key] = editorState.saveVersion;
+        baselinesChanged = true;
+      }
+    }
+    if (commandJustStarted || baselinesChanged) {
+      setBottomPaneState({
+        workspaceId: currentWorkspaceId,
+        tab: commandJustStarted ? "terminal" : bottomPaneState.tab,
+        seenCommandStartedSeq: execution.commandStartedSeq,
+        daemonBaselines: baselinesChanged
+          ? { ...bottomPaneState.daemonBaselines, ...addedBaselines }
+          : bottomPaneState.daemonBaselines,
+      });
+    }
+  }
+
+  const bottomTab = bottomPaneState.tab;
+  const setBottomTab = useCallback((nextTab: WorkshopBottomTab) => {
+    setBottomPaneState((prev) =>
+      prev.tab === nextTab ? prev : { ...prev, tab: nextTab }
+    );
+  }, []);
+
+  const daemonStatus: DaemonIndicatorStatus = useMemo(() => {
+    if (runningDaemons.length === 0) return "idle";
+    const anyStale = runningDaemons.some((daemon) => {
+      const key = `${daemon.id}:${daemon.startedAt}`;
+      const baseline = bottomPaneState.daemonBaselines[key];
+      return baseline !== undefined && editorState.saveVersion > baseline;
+    });
+    return anyStale ? "stale" : "running";
+  }, [bottomPaneState.daemonBaselines, editorState.saveVersion, runningDaemons]);
+
+  // Refresh terminal list after headless verification finishes in case Core restarted a stale daemon (ADR-0008)
+  const prevRunningChapterRef = useRef<string | null>(null);
+  const runningChapterId = verification.progress?.runningChapterId ?? null;
+  useEffect(() => {
+    const wasRunning = prevRunningChapterRef.current !== null;
+    prevRunningChapterRef.current = runningChapterId;
+    if (wasRunning && runningChapterId === null && workbench && runningDaemons.length > 0) {
+      void workbench.read().catch(() => {});
+    }
+  }, [runningChapterId, runningDaemons.length, workbench]);
 
   function renderCommand(command: CommandBlock) {
     return <CommandBlockCard key={command.id} command={command} messages={messages} onCopy={onCopyCommand}
@@ -792,7 +875,8 @@ export function CourseWorkbench({
 
   const hasOpenTerminal = execution.terminals.some(({ id }) => id === execution.active);
   const showBottomWorkbench = !isGuided || guidedToolsOpen || hasOpenTerminal;
-  const effectiveTerminalMaximized = terminalMaximized && hasOpenTerminal;
+  const effectiveTerminalMaximized =
+    terminalMaximized && hasOpenTerminal && bottomTab === "terminal";
 
   const horizontalLayout = resolveWorkshopHorizontalWidths({
     containerWidth: wbWidth,
@@ -802,9 +886,10 @@ export function CourseWorkbench({
   });
 
   const bottomBounds = computeWorkshopBottomBounds(paneCenterHeight, stripHeight);
-  const defaultBottomHeight = resultsOpen
-    ? DEFAULT_VERIFICATION_HEIGHT_PX
-    : DEFAULT_TERMINAL_HEIGHT_PX;
+  const defaultBottomHeight =
+    bottomTab === "checks"
+      ? DEFAULT_VERIFICATION_HEIGHT_PX
+      : DEFAULT_TERMINAL_HEIGHT_PX;
   const restoredBottomHeightPx = clamp(
     bottomHeightPx ?? defaultBottomHeight,
     bottomBounds.minPx,
@@ -1007,7 +1092,8 @@ export function CourseWorkbench({
     const measuredHeight = paneCenterRef.current?.getBoundingClientRect().height || paneCenterHeight || 720;
     const measuredStrip = stripRef.current?.getBoundingClientRect().height || 38;
     const { minPx, maxPx } = computeWorkshopBottomBounds(measuredHeight, measuredStrip);
-    const currentPx = resultsOpen ? restoredBottomHeightPx : effectiveTerminalHeightPx;
+    const currentPx =
+      bottomTab === "checks" ? restoredBottomHeightPx : effectiveTerminalHeightPx;
     if (event.key === "ArrowUp") {
       event.preventDefault();
       setTerminalMaximized(false);
@@ -1474,57 +1560,6 @@ export function CourseWorkbench({
                           </div>
                         );
                       })}
-                      <div className="verification-actions">
-                        {threeStep.step3Checks.some((c) => c.kind !== "selfCheck") ? (
-                          <ArcButton
-                            className="btn btn--primary btn--sm"
-                            type="button"
-                            disabled={
-                              !session ||
-                              switching ||
-                              verification.busy ||
-                              !!verification.progress?.runningChapterId
-                            }
-                            onClick={() => {
-                              setResultsOpen(true);
-                              void verification.run(activeChapter.chapterId);
-                            }}
-                          >
-                            {verification.progress?.runningChapterId ===
-                            activeChapter.chapterId
-                              ? messages.verification.running
-                              : messages.verification.run}
-                          </ArcButton>
-                        ) : (
-                          <ArcButton
-                            className="btn btn--secondary btn--sm"
-                            type="button"
-                            disabled={
-                              !session ||
-                              switching ||
-                              verification.busy ||
-                              chapterProgress?.completionState === "completed"
-                            }
-                            onClick={() =>
-                              session &&
-                              void verification.update({
-                                type: "completeExercise",
-                                payload: {
-                                  workspaceId: session.workspace.id,
-                                  chapterId: activeChapter.chapterId,
-                                },
-                              })
-                            }
-                          >
-                            {messages.verification.complete}
-                          </ArcButton>
-                        )}
-                        {chapterProgress?.completionState === "completed" && (
-                          <span className="verification-completed">
-                            {messages.verification.completed}
-                          </span>
-                        )}
-                      </div>
                     </div>
                   </section>
                 ) : null}
@@ -1578,36 +1613,6 @@ export function CourseWorkbench({
                   if (!cmd) return null;
                   return renderCommand(cmd);
                 })}
-                {activeChapter.kind === "exercise" && (
-                  <div className="verification-actions">
-                    <ArcButton
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      disabled={
-                        !session ||
-                        switching ||
-                        chapterProgress?.completionState === "completed"
-                      }
-                      onClick={() =>
-                        session &&
-                        void verification.update({
-                          type: "completeExercise",
-                          payload: {
-                            workspaceId: session.workspace.id,
-                            chapterId: activeChapter.chapterId,
-                          },
-                        })
-                      }
-                    >
-                      {messages.verification.complete}
-                    </ArcButton>
-                    {chapterProgress?.completionState === "completed" && (
-                      <span className="verification-completed">
-                        {messages.verification.completed}
-                      </span>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
@@ -1776,268 +1781,302 @@ export function CourseWorkbench({
 
       {/* Column 2: Center Editor + Bottom Checks / Terminal (or Central Gate Card) */}
       <section ref={paneCenterRef} className="pane-center desk-writing" aria-label={t.stageAriaLabel}>
-        {stage ?? (session && workbench ? (
+        {stage ?? (
           <>
-            {mountOutlineInCenter && (
-              <ChapterOutlineDrawer
-                open={isOutlineVisible}
-                chapters={course.chapters}
-                totalExercises={course.totalExercises}
-                activeChapterId={activeChapter?.chapterId ?? ""}
-                messages={messages}
-                onSelectChapter={onSelectChapter}
-                onClose={handleCloseOutline}
-              />
-            )}
-            {isGuided && guidance && guidedRange && (
-              <GuidedExerciseHeader
-                guidance={guidance}
-                exerciseOrdinal={exerciseOrdinal}
-                totalExercises={course.totalExercises}
-                targetStartLine={guidedRange.startLine}
-                targetEndLine={guidedRange.endLine}
-                located={guidedLocated}
-                edited={guidedEdited}
-                completed={guidedCompleted}
-                stage={guidedStage}
-                busy={guidedBusy || switching}
-                toolsOpen={guidedToolsOpen}
-                outlineOpen={isOutlineVisible}
-                prevChapter={prevChapter}
-                nextChapter={nextChapter}
-                messages={messages}
-                explainChangesControl={explainChangesTrigger}
-                onToggleOutline={() => setOutlineOpen((open) => !open)}
-                onSelectChapter={onSelectChapter}
-                onFocusTarget={() => void focusGuidedTarget()}
-                onVerify={runGuidedVerify}
-                onToggleTools={() => setGuidedToolsOpen((open) => !open)}
-              />
-            )}
-            <WorkspaceEditor
-              key={session.workspace.id}
-              session={session}
-              settings={settings}
-              messages={messages}
-              switching={switching}
-              tutorOpen={tutorOpen}
-              externalFileTree={externalFileTreeBinding}
-              hideChrome={isGuided && !guidedToolsOpen}
-              extraControls={
-                isGuided ? (
-                  <>
-                    {referenceTrigger}
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--xs"
-                      aria-expanded={guidedManualOpen}
-                      onClick={() => {
-                        if (!guidedManualOpen && focusMode) {
-                          onToggleFocusMode();
-                        }
-                        setGuidedManualOpen((open) => !open);
-                      }}
-                    >
-                      {guidedManualOpen ? messages.guided.hideManual : messages.guided.showManual}
-                    </button>
-                  </>
-                ) : (
-                  explainChangesTrigger
-                )
-              }
-              sidePanel={
-                hasAuthoredExplanations ? (
-                  <ChangeExplanationIndex
-                    open={explanationsOpen}
-                    groups={changeExplanationGroups}
-                    selectedId={effectiveSelectedExplanationId}
-                    focusRequestSeq={explanationsFocusSeq}
+            {session && workbench ? (
+              <>
+                {mountOutlineInCenter && (
+                  <ChapterOutlineDrawer
+                    open={isOutlineVisible}
+                    chapters={course.chapters}
+                    totalExercises={course.totalExercises}
+                    activeChapterId={activeChapter?.chapterId ?? ""}
                     messages={messages}
-                    triggerRef={explainChangesTriggerRef}
-                    onSelectEntry={(entry) =>
-                      void navigateToChangeExplanation(entry, "reveal")
-                    }
-                    onGoToCode={(entry) =>
-                      void navigateToChangeExplanation(entry, "focusEditor")
-                    }
-                    onFocusInlineNote={(entry) =>
-                      void navigateToChangeExplanation(entry, "focusInline")
-                    }
-                    onClose={() => setExplanationsOpen(false)}
+                    onSelectChapter={onSelectChapter}
+                    onClose={handleCloseOutline}
                   />
-                ) : undefined
-              }
-              fallbackTextareaRef={fallbackTextareaRef}
-              onEditorReady={setGuidedEditor}
-              editorOverlay={
-                <>
-                  {isGuided &&
-                  guidance &&
-                  guidedRange &&
-                  editorState.activePath === guidance.target.file ? (
-                    useMonaco ? (
-                      guidedEditor ? (
-                        <Suspense fallback={null}>
-                          <LazyGuidedCodeNote
-                            editor={guidedEditor}
-                            path={guidance.target.file}
+                )}
+                {isGuided && guidance && guidedRange && (
+                  <GuidedExerciseHeader
+                    guidance={guidance}
+                    exerciseOrdinal={exerciseOrdinal}
+                    totalExercises={course.totalExercises}
+                    targetStartLine={guidedRange.startLine}
+                    targetEndLine={guidedRange.endLine}
+                    located={guidedLocated}
+                    edited={guidedEdited}
+                    completed={guidedCompleted}
+                    stage={guidedStage}
+                    busy={guidedBusy || switching}
+                    toolsOpen={guidedToolsOpen}
+                    outlineOpen={isOutlineVisible}
+                    prevChapter={prevChapter}
+                    nextChapter={nextChapter}
+                    messages={messages}
+                    explainChangesControl={explainChangesTrigger}
+                    onToggleOutline={() => setOutlineOpen((open) => !open)}
+                    onSelectChapter={onSelectChapter}
+                    onFocusTarget={() => void focusGuidedTarget()}
+                    onVerify={runGuidedVerify}
+                    onToggleTools={() => setGuidedToolsOpen((open) => !open)}
+                  />
+                )}
+                <WorkspaceEditor
+                  key={session.workspace.id}
+                  session={session}
+                  settings={settings}
+                  messages={messages}
+                  switching={switching}
+                  tutorOpen={tutorOpen}
+                  externalFileTree={externalFileTreeBinding}
+                  hideChrome={isGuided && !guidedToolsOpen}
+                  extraControls={
+                    isGuided ? (
+                      <>
+                        {referenceTrigger}
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--xs"
+                          aria-expanded={guidedManualOpen}
+                          onClick={() => {
+                            if (!guidedManualOpen && focusMode) {
+                              onToggleFocusMode();
+                            }
+                            setGuidedManualOpen((open) => !open);
+                          }}
+                        >
+                          {guidedManualOpen ? messages.guided.hideManual : messages.guided.showManual}
+                        </button>
+                      </>
+                    ) : (
+                      explainChangesTrigger
+                    )
+                  }
+                  sidePanel={
+                    hasAuthoredExplanations ? (
+                      <ChangeExplanationIndex
+                        open={explanationsOpen}
+                        groups={changeExplanationGroups}
+                        selectedId={effectiveSelectedExplanationId}
+                        focusRequestSeq={explanationsFocusSeq}
+                        messages={messages}
+                        triggerRef={explainChangesTriggerRef}
+                        onSelectEntry={(entry) =>
+                          void navigateToChangeExplanation(entry, "reveal")
+                        }
+                        onGoToCode={(entry) =>
+                          void navigateToChangeExplanation(entry, "focusEditor")
+                        }
+                        onFocusInlineNote={(entry) =>
+                          void navigateToChangeExplanation(entry, "focusInline")
+                        }
+                        onClose={() => setExplanationsOpen(false)}
+                      />
+                    ) : undefined
+                  }
+                  fallbackTextareaRef={fallbackTextareaRef}
+                  onEditorReady={setGuidedEditor}
+                  editorOverlay={
+                    <>
+                      {isGuided &&
+                      guidance &&
+                      guidedRange &&
+                      editorState.activePath === guidance.target.file ? (
+                        useMonaco ? (
+                          guidedEditor ? (
+                            <Suspense fallback={null}>
+                              <LazyGuidedCodeNote
+                                editor={guidedEditor}
+                                path={guidance.target.file}
+                                targetStartLine={guidedRange.startLine}
+                                targetEndLine={guidedRange.endLine}
+                                anchorLine={guidedRange.anchorLine}
+                                guidance={guidance}
+                                messages={messages}
+                                revealSignal={guidedRevealSignal}
+                                focusEditSignal={guidedFocusEditSignal}
+                                onTargetReached={handleGuidedTargetReached}
+                                onFocusEditHandled={handleGuidedFocusEditHandled}
+                              />
+                            </Suspense>
+                          ) : null
+                        ) : (
+                          <GuidedFallbackNote
+                            guidance={guidance}
                             targetStartLine={guidedRange.startLine}
                             targetEndLine={guidedRange.endLine}
-                            anchorLine={guidedRange.anchorLine}
-                            guidance={guidance}
                             messages={messages}
-                            revealSignal={guidedRevealSignal}
-                            focusEditSignal={guidedFocusEditSignal}
-                            onTargetReached={handleGuidedTargetReached}
-                            onFocusEditHandled={handleGuidedFocusEditHandled}
+                            onReturnFocus={() => {
+                              fallbackTextareaRef.current?.focus();
+                            }}
                           />
-                        </Suspense>
-                      ) : null
-                    ) : (
-                      <GuidedFallbackNote
-                        guidance={guidance}
-                        targetStartLine={guidedRange.startLine}
-                        targetEndLine={guidedRange.endLine}
-                        messages={messages}
-                        onReturnFocus={() => {
-                          fallbackTextareaRef.current?.focus();
-                        }}
-                      />
-                    )
-                  ) : null}
-                  {hasAuthoredExplanations && editorState.activePath ? (
-                    useMonaco ? (
-                      guidedEditor &&
-                      (activeFileInlineChangeEntries.length > 0 ||
-                        changeNavRequest !== null) ? (
-                        <Suspense fallback={null}>
-                          <LazyChangeExplanationEditorLayer
-                            editor={guidedEditor}
-                            path={editorState.activePath}
+                        )
+                      ) : null}
+                      {hasAuthoredExplanations && editorState.activePath ? (
+                        useMonaco ? (
+                          guidedEditor &&
+                          (activeFileInlineChangeEntries.length > 0 ||
+                            changeNavRequest !== null) ? (
+                            <Suspense fallback={null}>
+                              <LazyChangeExplanationEditorLayer
+                                editor={guidedEditor}
+                                path={editorState.activePath}
+                                entries={activeFileInlineChangeEntries}
+                                selectedId={effectiveSelectedExplanationId}
+                                messages={messages}
+                                navRequest={changeNavRequest}
+                                onSelectEntry={setSelectedExplanationId}
+                                onOpenIndexForEntry={handleOpenIndexForEntry}
+                                onNavHandled={handleChangeNavHandled}
+                              />
+                            </Suspense>
+                          ) : null
+                        ) : (
+                          <ChangeExplanationFallbackBar
                             entries={activeFileInlineChangeEntries}
-                            selectedId={effectiveSelectedExplanationId}
                             messages={messages}
-                            navRequest={changeNavRequest}
                             onSelectEntry={setSelectedExplanationId}
                             onOpenIndexForEntry={handleOpenIndexForEntry}
-                            onNavHandled={handleChangeNavHandled}
+                            onReturnFocus={() => fallbackTextareaRef.current?.focus()}
+                            focusMarkerId={fallbackFocusMarker}
+                            onFocusMarkerHandled={handleFallbackFocusMarkerHandled}
                           />
-                        </Suspense>
-                      ) : null
-                    ) : (
-                      <ChangeExplanationFallbackBar
-                        entries={activeFileInlineChangeEntries}
-                        messages={messages}
-                        onSelectEntry={setSelectedExplanationId}
-                        onOpenIndexForEntry={handleOpenIndexForEntry}
-                        onReturnFocus={() => fallbackTextareaRef.current?.focus()}
-                        focusMarkerId={fallbackFocusMarker}
-                        onFocusMarkerHandled={handleFallbackFocusMarkerHandled}
-                      />
-                    )
-                  ) : null}
-                </>
-              }
-              onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
-              workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}
-              workspaceLabel={onReturnToDraft ? messages.coursePack.trialTitle : undefined}
-              onOpenRuntimeSettings={onOpenRuntimeSettings}
-              onUpdateSettings={onUpdateSettings}
-              onFileTreeOpen={() => recordLocalMetric({ kind: "fileTreeOpen" })}
-              onRevokeTrust={course.isBuiltin ? undefined : onRevokeTrust}
-              onSelectionChange={handleSelectionChange}
-              onCursorContextChange={setEditorCursor}
-            />
-            {isGuided && (
-              <GuidedCheckPanel
-                stage={guidedStage}
-                busy={guidedBusy || switching}
-                edited={guidedEdited}
-                editedAfterResult={guidedEditedAfterResult}
-                chapterProgress={chapterProgress}
-                checks={activeChapter?.threeStep?.step3Checks ?? []}
-                results={checkResults}
-                completedExercises={verification.progress?.completedExercises ?? 0}
-                totalExercises={course.totalExercises}
-                nextChapter={nextChapter}
-                locale={settings.locale}
+                        )
+                      ) : null}
+                    </>
+                  }
+                  onChangeWorkspace={onReturnToDraft ?? onChooseWorkspace}
+                  workspaceActionLabel={onReturnToDraft ? messages.coursePack.returnDraft : undefined}
+                  workspaceLabel={onReturnToDraft ? messages.coursePack.trialTitle : undefined}
+                  onOpenRuntimeSettings={onOpenRuntimeSettings}
+                  onUpdateSettings={onUpdateSettings}
+                  onFileTreeOpen={() => recordLocalMetric({ kind: "fileTreeOpen" })}
+                  onRevokeTrust={course.isBuiltin ? undefined : onRevokeTrust}
+                  onSelectionChange={handleSelectionChange}
+                  onCursorContextChange={setEditorCursor}
+                />
+                {isGuided && (
+                  <GuidedCheckPanel
+                    stage={guidedStage}
+                    busy={guidedBusy || switching}
+                    edited={guidedEdited}
+                    editedAfterResult={guidedEditedAfterResult}
+                    chapterProgress={chapterProgress}
+                    checks={activeChapter?.threeStep?.step3Checks ?? []}
+                    results={checkResults}
+                    completedExercises={verification.progress?.completedExercises ?? 0}
+                    totalExercises={course.totalExercises}
+                    nextChapter={nextChapter}
+                    locale={settings.locale}
+                    messages={messages}
+                    onVerify={runGuidedVerify}
+                    onReturnToEdit={() => void focusGuidedTarget()}
+                    onSelectChapter={onSelectChapter}
+                    onToggleSelfCheck={
+                      activeChapter
+                        ? (checkId, checked) =>
+                            void verification.update({
+                              type: "setSelfCheck",
+                              payload: {
+                                workspaceId: session.workspace.id,
+                                chapterId: activeChapter.chapterId,
+                                checkId,
+                                checked,
+                              },
+                            })
+                        : undefined
+                    }
+                    onAskFailure={(check, result) =>
+                      triggerAskAI(
+                        {
+                          source: "checkFailure",
+                          label: check?.title ?? result.checkId,
+                          text: formatCheckFailureQuote(check, result, messages, settings.locale),
+                        },
+                        messages.tutor.quickPrompts.checkFailure,
+                        "diagnoseError"
+                      )
+                    }
+                  />
+                )}
+              </>
+            ) : (
+              <WorkshopGateCard
+                course={course}
+                recentWorkspacePath={recentWorkspacePath}
+                switching={switching}
                 messages={messages}
-                onVerify={runGuidedVerify}
-                onReturnToEdit={() => void focusGuidedTarget()}
-                onSelectChapter={onSelectChapter}
-                onToggleSelfCheck={
-                  activeChapter
-                    ? (checkId, checked) =>
-                        void verification.update({
-                          type: "setSelfCheck",
-                          payload: {
-                            workspaceId: session.workspace.id,
-                            chapterId: activeChapter.chapterId,
-                            checkId,
-                            checked,
-                          },
-                        })
-                    : undefined
-                }
-                onAskFailure={(check, result) =>
-                  triggerAskAI(
-                    {
-                      source: "checkFailure",
-                      label: check?.title ?? result.checkId,
-                      text: formatCheckFailureQuote(check, result, messages, settings.locale),
-                    },
-                    messages.tutor.quickPrompts.checkFailure,
-                    "diagnoseError"
-                  )
-                }
-              />
-            )}
-            {showBottomWorkbench && (hasOpenTerminal || resultsOpen) && (
-              <div
-                className={`split-y${dragAxis === "terminal" ? " is-drag" : ""}`}
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label={t.terminalSplitterAriaLabel}
-                aria-valuenow={resultsOpen ? restoredBottomHeightPx : effectiveTerminalHeightPx}
-                aria-valuemin={bottomBounds.minPx}
-                aria-valuemax={bottomBounds.maxPx}
-                tabIndex={0}
-                title={t.terminalSplitterTitle}
-                data-testid="terminal-splitter"
-                onMouseDown={handleBottomSplitterMouseDown}
-                onDoubleClick={handleBottomSplitterDoubleClick}
-                onKeyDown={handleBottomSplitterKeyDown}
+                onChooseWorkspace={onChooseWorkspace}
+                onResumeWorkspace={onResumeWorkspace}
+                onRequestTrust={onRequestTrust}
+                onRevokeTrust={onRevokeTrust}
+                onReturnToDraft={onReturnToDraft}
               />
             )}
             {showBottomWorkbench && (
-              <div ref={stripRef} className="verification-strip">
-                <div className="verification-tabs" role="tablist" aria-label={messages.verification.results} onKeyDown={event=>{
-                  if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key) || (event.target as HTMLElement).getAttribute("role") !== "tab") return;
-                  event.preventDefault(); const next = event.key === "Home" ? false : event.key === "End" ? true : !resultsOpen;
-                  setResultsOpen(next); document.getElementById(next ? "verification-results-tab" : "execution-terminal-tab")?.focus();
-                }}>
-                  <button type="button" role="tab" id="execution-terminal-tab" aria-selected={!resultsOpen} tabIndex={resultsOpen ? -1 : 0} aria-controls="execution-terminal-panel" onClick={()=>setResultsOpen(false)}>{messages.execution.terminal}</button>
-                  <button type="button" role="tab" id="verification-results-tab" aria-selected={resultsOpen} tabIndex={resultsOpen ? 0 : -1} aria-controls="verification-results-panel" onClick={()=>setResultsOpen(true)}>{messages.verification.results} <span className="mono">{checkResults.filter(r=>r.status==="passed").length}/{checkResults.length}</span></button>
-                </div>
-                <div className="verification-record-actions">
-                  <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={()=>void verification.exportRecord()}>{messages.verification.export}</ArcButton>
-                  <ArcButton className="btn btn--ghost btn--xs" type="button" onClick={()=>setResetOpen(true)}>{messages.verification.reset}</ArcButton>
-                </div>
-              </div>
-            )}
-            <div
-              role="tabpanel"
-              id="verification-results-panel"
-              aria-labelledby="verification-results-tab"
-              hidden={!showBottomWorkbench || !resultsOpen}
-              className="verification-panel"
-              style={bottomHeightPx !== null ? { height: `${restoredBottomHeightPx}px` } : undefined}
-            >
-              <CheckResults
-                checks={activeChapter?.threeStep?.step3Checks ?? []}
-                results={checkResults}
+              <WorkshopBottomPane
+                activeTab={bottomTab}
+                onTabChange={setBottomTab}
+                activeChapter={activeChapter}
+                nextChapter={nextChapter}
+                chapterProgress={chapterProgress}
+                checkResults={checkResults}
+                runningChapterId={runningChapterId}
+                verificationBusy={verification.busy}
+                switching={switching}
+                workspaceBound={Boolean(session)}
+                courseTrusted={course.trusted}
+                workspaceId={session?.workspace.id ?? null}
+                workbench={workbench}
+                execution={execution}
+                daemonStatus={daemonStatus}
+                settings={settings}
                 messages={messages}
-                locale={settings.locale}
+                bottomHeightPx={bottomHeightPx}
+                restoredBottomHeightPx={restoredBottomHeightPx}
+                effectiveTerminalHeightPx={effectiveTerminalHeightPx}
+                effectiveTerminalMaximized={effectiveTerminalMaximized}
+                hasOpenTerminal={hasOpenTerminal}
+                bottomMinPx={bottomBounds.minPx}
+                bottomMaxPx={bottomBounds.maxPx}
+                dragging={dragAxis === "terminal"}
+                stripRef={stripRef}
+                onSplitterMouseDown={handleBottomSplitterMouseDown}
+                onSplitterDoubleClick={handleBottomSplitterDoubleClick}
+                onSplitterKeyDown={handleBottomSplitterKeyDown}
+                onToggleMaximize={() => setTerminalMaximized((value) => !value)}
+                onCloseLastTerminal={() => setTerminalMaximized(false)}
+                onRunChecks={() => {
+                  if (!activeChapter || !session || !course.trusted) return;
+                  setBottomTab("checks");
+                  void verification.run(activeChapter.chapterId);
+                }}
+                onCompleteExercise={() => {
+                  if (!activeChapter || !session || !course.trusted) return;
+                  void verification.update({
+                    type: "completeExercise",
+                    payload: {
+                      workspaceId: session.workspace.id,
+                      chapterId: activeChapter.chapterId,
+                    },
+                  });
+                }}
+                onToggleSelfCheck={(checkId, checked) => {
+                  if (!activeChapter || !session || !course.trusted) return;
+                  void verification.update({
+                    type: "setSelfCheck",
+                    payload: {
+                      workspaceId: session.workspace.id,
+                      chapterId: activeChapter.chapterId,
+                      checkId,
+                      checked,
+                    },
+                  });
+                }}
+                onExportRecord={() => void verification.exportRecord()}
+                onRequestReset={() => setResetOpen(true)}
+                onSelectChapter={onSelectChapter}
+                onGoHome={onGoHome}
                 onAskCheck={(check, result) =>
                   triggerAskAI(
                     {
@@ -2049,7 +2088,7 @@ export function CourseWorkbench({
                     "diagnoseError"
                   )
                 }
-                onAskAll={() => {
+                onAskAllChecks={() => {
                   const specs = activeChapter?.threeStep?.step3Checks ?? [];
                   const failing = checkResults.filter(
                     (r) => r.status === "failed" || r.status === "timedOut"
@@ -2075,29 +2114,7 @@ export function CourseWorkbench({
                     "diagnoseError"
                   );
                 }}
-              />
-            </div>
-            <div
-              role="tabpanel"
-              className={`execution-terminal-container${effectiveTerminalMaximized ? " execution-terminal-container--maximized" : ""}`}
-              id="execution-terminal-panel"
-              aria-labelledby="execution-terminal-tab"
-              hidden={!showBottomWorkbench || resultsOpen}
-              style={hasOpenTerminal ? { height: `${effectiveTerminalHeightPx}px` } : undefined}
-            >
-              <TerminalPanel
-                key={`terminal-${session.workspace.id}`}
-                workbench={workbench}
-                state={execution}
-                messages={messages}
-                settings={settings}
-                disabled={switching}
-                maximized={effectiveTerminalMaximized}
-                onToggleMaximize={() => setTerminalMaximized((value) => !value)}
-                onCloseLastTerminal={() => setTerminalMaximized(false)}
-                onError={onExecutionError}
-                onSelectionChange={handleSelectionChange}
-                onAskAI={({ port, text }) =>
+                onTerminalAskAI={({ port, text }) =>
                   triggerAskAI(
                     {
                       source: "portConflict",
@@ -2111,22 +2128,12 @@ export function CourseWorkbench({
                     "diagnoseError"
                   )
                 }
+                onExecutionError={onExecutionError}
+                onSelectionChange={handleSelectionChange}
               />
-            </div>
+            )}
           </>
-        ) : (
-          <WorkshopGateCard
-            course={course}
-            recentWorkspacePath={recentWorkspacePath}
-            switching={switching}
-            messages={messages}
-            onChooseWorkspace={onChooseWorkspace}
-            onResumeWorkspace={onResumeWorkspace}
-            onRequestTrust={onRequestTrust}
-            onRevokeTrust={onRevokeTrust}
-            onReturnToDraft={onReturnToDraft}
-          />
-        ))}
+        )}
       </section>
 
       {/* Splitter 2: Center <-> Right Pane */}

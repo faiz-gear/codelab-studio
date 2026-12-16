@@ -18,6 +18,7 @@ import {
   type DomainError,
   type GlobalSettings,
   type LearningActivitySummary,
+  type LearningProgress,
   type LoadedCourse,
   type Locale,
   type LocalMetricEvent,
@@ -2112,6 +2113,11 @@ export class FakeCoreClient implements CoreClient {
           if (file.revision !== draft.expectedRevision) return { type: "commandSaveConflict", payload: { file, saved: [] } };
         }
         const saved = drafts.map((draft) => this.writeDiskFile(root, draft.path, draft.text));
+        if (command.payload.restartTerminalId !== undefined) {
+          this.terminals = this.terminals.filter(
+            (item) => item.id !== command.payload.restartTerminalId
+          );
+        }
         return { type: "commandStarted", payload: { terminal: this.addTerminal(workspaceId, cwd, block), saved } };
       }
       case "readTerminals": {
@@ -2185,17 +2191,124 @@ export class FakeCoreClient implements CoreClient {
         this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
         return { type: "progress", payload: reset };
       }
-      case "setSelfCheck":
-      case "completeExercise": {
-        const progress = this.progress ?? {
-          workspaceId: command.payload.workspaceId,
+      case "setSelfCheck": {
+        const { workspaceId, chapterId, checkId, checked } = command.payload;
+        const root = this.workspaceRoot(workspaceId);
+        const course = this.activeCourse();
+        const chapter = course?.chapters.find(
+          (item) => item.chapterId === chapterId && item.kind === "exercise"
+        );
+        const stepChecks = chapter?.threeStep?.step3Checks ?? [];
+        const base = this.progress ?? {
+          workspaceId,
           completedExercises: 0,
-          totalExercises: this.activeCourse()?.totalExercises ?? 10,
+          totalExercises: course?.totalExercises ?? 10,
           runningChapterId: null,
           chapters: {},
         };
-        this.progress = progress;
-        return { type: "progress", payload: progress };
+        const prevChapter = base.chapters[chapterId] ?? {
+          completionState: "not_started" as const,
+          selfChecks: {},
+          lastCheckResults: [],
+        };
+        const nextSelfChecks = { ...prevChapter.selfChecks, [checkId]: checked };
+        const automatic = stepChecks.filter((c) => c.kind !== "selfCheck");
+        const requiredSelfOk = stepChecks
+          .filter((c) => c.kind === "selfCheck" && c.required)
+          .every((c) => nextSelfChecks[c.id] === true);
+        const automaticPassed =
+          automatic.length > 0 &&
+          automatic.every((c) =>
+            prevChapter.lastCheckResults.some(
+              (r) => r.checkId === c.id && r.status === "passed"
+            )
+          );
+        const nextCompletionState =
+          prevChapter.completionState === "completed"
+            ? ("completed" as const)
+            : automaticPassed && requiredSelfOk
+              ? ("completed" as const)
+              : ("in_progress" as const);
+        const nextChapters = {
+          ...base.chapters,
+          [chapterId]: {
+            ...prevChapter,
+            selfChecks: nextSelfChecks,
+            completionState: nextCompletionState,
+          },
+        };
+        const completedExercises = Object.values(nextChapters).filter(
+          (ch) => ch.completionState === "completed"
+        ).length;
+        const nextProgress: LearningProgress = {
+          ...base,
+          completedExercises,
+          chapters: nextChapters,
+        };
+        this.progress = nextProgress;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises,
+          totalExercises: nextProgress.totalExercises,
+          runningChapterId: nextProgress.runningChapterId,
+          chapters: nextChapters,
+        });
+        this.emitEvent({ type: "progressUpdated", payload: nextProgress });
+        return { type: "progress", payload: nextProgress };
+      }
+      case "completeExercise": {
+        const { workspaceId, chapterId } = command.payload;
+        const root = this.workspaceRoot(workspaceId);
+        const course = this.activeCourse();
+        const chapter = course?.chapters.find(
+          (item) => item.chapterId === chapterId && item.kind === "exercise"
+        );
+        if (!chapter) throw new CoreCommandError({ code: "CHECK_NOT_FOUND" });
+        const stepChecks = chapter.threeStep?.step3Checks ?? [];
+        if (stepChecks.some((c) => c.kind !== "selfCheck")) {
+          throw new CoreCommandError({ code: "EXERCISE_COMPLETION_BLOCKED" });
+        }
+        const base = this.progress ?? {
+          workspaceId,
+          completedExercises: 0,
+          totalExercises: course?.totalExercises ?? 10,
+          runningChapterId: null,
+          chapters: {},
+        };
+        const prevChapter = base.chapters[chapterId] ?? {
+          completionState: "not_started" as const,
+          selfChecks: {},
+          lastCheckResults: [],
+        };
+        const requiredSelfOk = stepChecks
+          .filter((c) => c.kind === "selfCheck" && c.required)
+          .every((c) => prevChapter.selfChecks[c.id] === true);
+        if (!requiredSelfOk) {
+          throw new CoreCommandError({ code: "EXERCISE_COMPLETION_BLOCKED" });
+        }
+        const nextChapters = {
+          ...base.chapters,
+          [chapterId]: {
+            ...prevChapter,
+            completionState: "completed" as const,
+          },
+        };
+        const completedExercises = Object.values(nextChapters).filter(
+          (ch) => ch.completionState === "completed"
+        ).length;
+        const nextProgress: LearningProgress = {
+          ...base,
+          completedExercises,
+          chapters: nextChapters,
+        };
+        this.progress = nextProgress;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises,
+          totalExercises: nextProgress.totalExercises,
+          runningChapterId: nextProgress.runningChapterId,
+          chapters: nextChapters,
+        });
+        this.emitEvent({ type: "progressUpdated", payload: nextProgress });
+        return { type: "progress", payload: nextProgress };
       }
       case "runChecks": {
         const { workspaceId, chapterId, drafts } = command.payload;
