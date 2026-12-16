@@ -61,13 +61,15 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   await page.getByRole("option", { name: "GoLand" }).click();
   await expect(toolbarIde).toHaveText("GoLand");
 
-  // 4. Top-Layer WorkspaceDialog (<dialog>.showModal()): Arc Select popover stacks ABOVE the modal and is clickable
-  await page.getByRole("button", { name: "View reference hints and diff" }).click();
-  const refDialog = page.getByRole("dialog", { name: "Reference Solution" });
-  await expect(refDialog).toBeVisible();
-  const filePicker = refDialog.getByRole("combobox", { name: "File to compare" });
+  // 4. In-place Inline Reference Diff: Arc Select file switcher stacks cleanly above Monaco Diff and is clickable
+  await page.getByTestId("editor-compare-reference").click();
+  const inlineDiff = page.getByTestId("inline-diff-view");
+  await expect(inlineDiff).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("select")).toHaveCount(0);
+  const filePicker = inlineDiff.getByRole("combobox", { name: "File to compare" });
   await filePicker.click();
-  const fileOption = refDialog.getByRole("option", { name: "main.go" });
+  const fileOption = page.getByRole("option", { name: "main.go" });
   await expect(fileOption).toBeVisible();
   const optBox = (await fileOption.boundingBox())!;
   const topHitIsOption = await page.evaluate(
@@ -76,9 +78,9 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   );
   expect(topHitIsOption).toBe(true);
   await fileOption.click();
-  await expect(refDialog.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(refDialog).toHaveCount(0);
+  await expect(inlineDiff).toHaveCount(0);
 
   // 5. Return Home and verify Import modal Author Course Pack language Arc Select + harmonized checkbox
   await page.getByRole("button", { name: "Back to Home" }).click();

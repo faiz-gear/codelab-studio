@@ -338,3 +338,51 @@ it("advances past completed lastChapterId and safely degrades deleted lastChapte
   expect(await screen.findByRole("heading", { name: "Exercise 1: Complete a Single Request Round-Trip" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("renders polished central editor topbar tabs, custom External IDE select (zero native select), and bottom status bar with language indicator, relative path, and LSP badge", async () => {
+  const { client, user, editor } = await openWorkspace();
+  expect(document.querySelectorAll("select")).toHaveLength(0);
+
+  // Open second file so multi-file tab strip has 2 tabs
+  await user.click(screen.getByRole("button", { name: "other.go" }));
+  const tablist = within(screen.getByTestId("editor-topbar")).getByRole("tablist", {
+    name: "Open files",
+  });
+  const tabs = within(tablist).getAllByRole("tab");
+  expect(tabs).toHaveLength(2);
+  expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+
+  // Keyboard ArrowLeft switches back to main.go tab
+  tabs[1].focus();
+  fireEvent.keyDown(tabs[1], { key: "ArrowLeft" });
+  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+  // Editing marks dirty dot and enables Save button
+  fireEvent.change(editor, { target: { value: "package main\n// edited\n" } });
+  expect(within(tabs[0]).getByRole("img", { name: "Unsaved changes" })).toBeInTheDocument();
+  expect(within(screen.getByTestId("editor-topbar")).getByRole("button", { name: "Save" })).toBeEnabled();
+
+  // Utility bar has custom External IDE Select (zero native <select>)
+  const utilityBar = screen.getByTestId("editor-utility-bar");
+  const ideCombo = within(utilityBar).getByRole("combobox", { name: "External IDE" });
+  await user.click(ideCombo);
+  await user.click(screen.getByRole("option", { name: "Cursor" }));
+  expect(ideCombo).toHaveTextContent("Cursor");
+  expect(document.querySelectorAll("select")).toHaveLength(0);
+
+  // Bottom status bar displays language indicator, relative path, and live LSP status badge
+  const statusBar = screen.getByTestId("editor-status-bar");
+  expect(within(statusBar).getByTestId("editor-language-indicator")).toHaveTextContent("Go");
+  expect(within(statusBar).getByText("main.go")).toBeInTheDocument();
+  expect(within(statusBar).getByText("Unsaved changes")).toBeInTheDocument();
+
+  act(() =>
+    client.emitEvent({
+      type: "languageStatusChanged",
+      payload: { workspaceId: 1, path: "main.go", version: 3, language: "Go", status: "ready" },
+    })
+  );
+  const lspBadge = await within(statusBar).findByTestId("editor-lsp-badge");
+  expect(lspBadge).toHaveTextContent("Go LSP ready");
+  expect(lspBadge).toHaveAttribute("data-lsp-status", "ready");
+});

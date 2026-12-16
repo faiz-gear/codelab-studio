@@ -210,6 +210,7 @@ export interface Messages {
     starterTrigger: string;
     referenceTitle: string;
     starterTitle: string;
+    myCode: string;
     currentFile: string;
     starter: string;
     chooseFile: string;
@@ -218,6 +219,11 @@ export interface Messages {
     starterEmpty: string;
     referenceApply: string;
     starterApply: string;
+    mergeIntoCurrent: string;
+    restoreIntoCurrent: string;
+    backToEditor: string;
+    reloadDiff: string;
+    inlineRegionLabel: string;
     stale: string;
     draft: string;
   };
@@ -987,10 +993,11 @@ export const zhCN: Messages = {
     },
   },
   comparison: {
-    referenceTrigger: "查看参考提示与 Diff",
-    starterTrigger: "对比初始模板恢复",
+    referenceTrigger: "对比参考",
+    starterTrigger: "对比初始模板",
     referenceTitle: "参考解答",
-    starterTitle: "从初始模板恢复文件",
+    starterTitle: "初始模板",
+    myCode: "我的代码",
     currentFile: "当前工作区文件",
     starter: "初始模板",
     chooseFile: "要对比的文件",
@@ -999,7 +1006,12 @@ export const zhCN: Messages = {
     starterEmpty: "当前课程没有可以恢复的初始模板文件。",
     referenceApply: "应用参考解答",
     starterApply: "恢复此文件",
-    stale: "对比期间文件已更改。请关闭并重新打开对比，查看最新版本。",
+    mergeIntoCurrent: "合并到当前文件",
+    restoreIntoCurrent: "恢复到当前文件",
+    backToEditor: "返回编辑",
+    reloadDiff: "重新加载对比",
+    inlineRegionLabel: "代码对比：{source} → {target}",
+    stale: "对比期间文件已更改。请重新加载对比查看最新版本。",
     replaceFile: "确认后将用右侧版本替换所选文件。",
     draft: "包含未保存的草稿。",
   },

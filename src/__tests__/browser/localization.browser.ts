@@ -128,17 +128,13 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
     .getByRole("button", { name: /TypeScript Data Pipeline Lab/ })
     .click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
-  await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
+  await expect(page.getByTestId("guided-target-pill")).toBeVisible();
 
-  // Navigate to Exercise 8 and open Explain changes index in en-US -> zero CJK in header & index
-  await page
-    .getByTestId("guided-exercise-header")
-    .getByRole("button", { name: "Chapter outline" })
-    .click();
-  const drawer = page.getByTestId("chapter-outline-drawer");
-  await expect(drawer).toBeVisible();
-  expect(await drawer.innerText()).not.toMatch(CJK_REGEX);
-  await drawer
+  // Navigate to Exercise 8 via persistent Left Rail and open Explain changes index in en-US -> zero CJK in rail, manual & index
+  const rail = page.getByTestId("workshop-chapter-list");
+  await expect(rail).toBeVisible();
+  expect(await rail.innerText()).not.toMatch(CJK_REGEX);
+  await rail
     .getByRole("button", { name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/ })
     .click();
   await expect(page.getByTestId("manual-pane")).toContainText(

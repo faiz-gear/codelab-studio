@@ -5,9 +5,9 @@
 
 .explain-changes-trigger,
 .workspace-editor {
-  --change-note-ink: var(--info);
-  --change-note-fill: color-mix(in oklab, var(--change-note-ink) var(--badge-tint), var(--surface));
-  --change-note-edge: color-mix(in oklab, var(--change-note-ink) 38%, var(--surface));
+  --change-note-ink: var(--scene-accent);
+  --change-note-fill: var(--scene-select);
+  --change-note-edge: color-mix(in srgb, var(--scene-accent) 42%, var(--scene-stroke));
 }
 
 .workspace-editor:has(.change-note-anchor[data-open="true"]) {
@@ -294,19 +294,19 @@
 
 /* Monaco overlapping change decorations & inline What / Why widgets */
 .monaco-editor .change-note-line {
-  background: color-mix(in oklab, var(--info) 6%, transparent);
+  background: color-mix(in srgb, var(--scene-accent) 9%, transparent);
 }
 
 .monaco-editor .change-note-line-active {
-  background: color-mix(in oklab, var(--info) var(--badge-tint), transparent);
+  background: color-mix(in srgb, var(--scene-accent) 16%, transparent);
 }
 
 .monaco-editor .change-note-gutter {
-  border-inline-start: 2px solid color-mix(in oklab, var(--info) 45%, transparent);
+  border-inline-start: 2px solid color-mix(in srgb, var(--scene-accent) 48%, transparent);
 }
 
 .monaco-editor .change-note-gutter-active {
-  border-inline-start: 2px solid var(--info);
+  border-inline-start: 2px solid var(--scene-accent);
 }
 
 .change-note-widget {

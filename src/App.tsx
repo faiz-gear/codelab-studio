@@ -387,7 +387,7 @@ export function App({ client }: AppProps) {
           trustPrompt ||
           trialTrustPrompt ||
           document.querySelector(
-            "dialog[open], .modal-scrim, .preflight-popover, [role='listbox'], [data-testid='selection-ask-pill']"
+            "dialog[open], .modal-scrim, .preflight-popover, [role='listbox'], [data-testid='selection-ask-pill'], [data-testid='inline-diff-view']"
           )
         ) {
           return;
