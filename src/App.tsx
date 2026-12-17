@@ -194,7 +194,14 @@ export function App({ client }: AppProps) {
   }, []);
 
   const handleExecutionError = useCallback((error: unknown) => {
-    pushToast(formatDomainError(domainError(error), localeRef.current), "err");
+    const err = domainError(error);
+    if (
+      !activeCourseRef.current &&
+      (err.code === "NO_ACTIVE_COURSE" || err.code === "NO_ACTIVE_WORKSPACE")
+    ) {
+      return;
+    }
+    pushToast(formatDomainError(err, localeRef.current), "err");
   }, [pushToast]);
 
   const applyLoadedCourse = useCallback(
@@ -811,11 +818,17 @@ export function App({ client }: AppProps) {
       return;
     }
     void navigation.navigate(async () => {
-      await closeActiveCourse(client);
+      const previousCourse = activeCourseRef.current;
+      activeCourseRef.current = null;
+      try {
+        await closeActiveCourse(client);
+      } catch (error) {
+        activeCourseRef.current = previousCourse;
+        throw error;
+      }
       const surfaceChanged = activeSurfaceRef.current !== "camp";
       runSurfaceViewTransition(surfaceChanged, () => {
         pendingChapterSelectionRef.current = null;
-        activeCourseRef.current = null;
         applyBoundWorkspace(null);
         setActiveCourse(null);
         setTrialMode(false);
@@ -912,7 +925,13 @@ export function App({ client }: AppProps) {
   function handleReturnToDraft() {
     return navigation.navigate(async () => {
       const trialCourse = activeCourseRef.current;
-      await closeActiveCourse(client);
+      activeCourseRef.current = null;
+      try {
+        await closeActiveCourse(client);
+      } catch (error) {
+        activeCourseRef.current = trialCourse;
+        throw error;
+      }
       if (trialCourse) {
         setDraft((current) =>
           current
@@ -923,7 +942,6 @@ export function App({ client }: AppProps) {
             : current
         );
       }
-      activeCourseRef.current = null;
       setActiveCourse(null);
       applyBoundWorkspace(null);
       setTrialMode(false);

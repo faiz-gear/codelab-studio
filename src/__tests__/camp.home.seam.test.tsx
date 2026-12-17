@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
-import type { LoadedCourse } from "../core/contracts";
+import { CoreCommandError, type LoadedCourse } from "../core/contracts";
 import { FakeCoreClient } from "./fakeCoreClient";
 
 function formatLocalDate(date: Date): string {
@@ -559,5 +559,55 @@ describe("Phase 1 Camp Home, Learning Activity Heatmap, Smart Resume, and ⌘K Q
     expect(within(heroCard).getByRole("button", { name: "练习 2" })).not.toHaveAttribute(
       "data-current"
     );
+  });
+
+  it("does not surface a spurious NO_ACTIVE_COURSE toast when returning home while a terminal poll is in flight", async () => {
+    const client = new FakeCoreClient({
+      recents: [
+        {
+          workspacePath: "/work/go-teardown-race",
+          courseId: "go-goframe-practice",
+          courseTitle: "Go 与 GoFrame 开发实践",
+          language: "Go",
+          courseSource: { kind: "builtin", courseId: "go-goframe-practice" },
+          completedExercises: 0,
+          totalExercises: 2,
+          lastOpenedAt: "2026-12-16T08:00:00.000Z",
+          lastChapterId: "ex-1",
+        },
+      ],
+    });
+
+    const originalDispatch = client.dispatch.bind(client);
+    let courseClosed = false;
+    client.dispatch = async (command) => {
+      if (command.type === "closeActiveCourse") {
+        courseClosed = true;
+        // Keep closeActiveCourse pending long enough for the active terminal poll (250ms)
+        // to hit Core after active_course is cleared, reproducing the desktop race.
+        await new Promise((resolve) => setTimeout(resolve, 320));
+        return originalDispatch(command);
+      }
+      if (courseClosed && command.type === "readTerminals") {
+        throw new CoreCommandError({ code: "NO_ACTIVE_COURSE" });
+      }
+      return originalDispatch(command);
+    };
+
+    const user = userEvent.setup();
+    render(<App client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "继续练习" }));
+    await screen.findByTestId("workshop-topbar");
+
+    // Open Terminal tab and spawn a terminal so the 250ms readTerminals poll is active
+    await user.click(screen.getByRole("tab", { name: /终端/ }));
+    await user.click(await screen.findByRole("button", { name: /新建终端/ }));
+
+    // Return to Camp Home while readTerminals polling is active
+    await user.click(screen.getByRole("button", { name: "返回首页" }));
+    await screen.findByRole("heading", { level: 1, name: "学习概览" });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
