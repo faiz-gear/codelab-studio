@@ -8,7 +8,7 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
 
   // Zero native <select> controls remain in the workbench
@@ -36,10 +36,14 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   await expect(presetCombo).toHaveText(/Gemini CLI/);
   await expect(settings.getByLabel("Launch command")).toHaveValue("gemini --acp");
 
-  // 2. Settings -> Editor & Desktop: switch to Dark theme and select Cursor via Arc Select
+  // 2. Settings -> Editor & Desktop: switch Workshop theme to Dark and select Cursor via Arc Select
   await settings.getByRole("tab", { name: "Editor & Desktop" }).click();
-  await settings.getByRole("button", { name: "Dark" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const workshopThemeGroup = settings.getByRole("radiogroup", { name: "Switch Workshop theme" });
+  await workshopThemeGroup.getByRole("radio", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-workbench-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-surface-theme", "dark");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+  await expect(page.locator("html")).not.toHaveAttribute("data-accent");
 
   const settingsIde = settings.getByRole("combobox", { name: "Preferred external IDE" });
   await settingsIde.click();
@@ -61,13 +65,15 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   await page.getByRole("option", { name: "GoLand" }).click();
   await expect(toolbarIde).toHaveText("GoLand");
 
-  // 4. Top-Layer WorkspaceDialog (<dialog>.showModal()): Arc Select popover stacks ABOVE the modal and is clickable
-  await page.getByRole("button", { name: "View reference hints and diff" }).click();
-  const refDialog = page.getByRole("dialog", { name: "Reference Solution" });
-  await expect(refDialog).toBeVisible();
-  const filePicker = refDialog.getByRole("combobox", { name: "File to compare" });
+  // 4. In-place Inline Reference Diff: Arc Select file switcher stacks cleanly above Monaco Diff and is clickable
+  await page.getByTestId("editor-compare-reference").click();
+  const inlineDiff = page.getByTestId("inline-diff-view");
+  await expect(inlineDiff).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("select")).toHaveCount(0);
+  const filePicker = inlineDiff.getByRole("combobox", { name: "File to compare" });
   await filePicker.click();
-  const fileOption = refDialog.getByRole("option", { name: "main.go" });
+  const fileOption = page.getByRole("option", { name: "main.go" });
   await expect(fileOption).toBeVisible();
   const optBox = (await fileOption.boundingBox())!;
   const topHitIsOption = await page.evaluate(
@@ -76,13 +82,13 @@ test("Arc UI Select works consistently across Settings, Workspace toolbar, Impor
   );
   expect(topHitIsOption).toBe(true);
   await fileOption.click();
-  await expect(refDialog.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(refDialog).toHaveCount(0);
+  await expect(inlineDiff).toHaveCount(0);
 
-  // 5. Import modal Author Course Pack language Arc Select + harmonized checkbox
-  await page.getByRole("button", { name: "Switch or import Course" }).click();
-  await page.getByRole("menuitem", { name: /Import Local Markdown/ }).click();
+  // 5. Return Home and verify Import modal Author Course Pack language Arc Select + harmonized checkbox
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Import Course" }).click();
   const importDialog = page.getByRole("dialog", { name: "Import or Author a Course Pack" });
   await importDialog.getByRole("button", { name: "Author Course Pack" }).click();
   await expect(importDialog.locator("select")).toHaveCount(0);
@@ -107,7 +113,7 @@ test("Settings category navigation, inactive tab collapse (#44), task-grouped AC
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
 
   // Create editor draft and terminal output to verify Return to Workspace preserves live state
@@ -118,6 +124,7 @@ test("Settings category navigation, inactive tab collapse (#44), task-grouped AC
   await firstLine.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" // keep-me");
+  await page.getByRole("tab", { name: "Terminal" }).click();
   await page.getByRole("button", { name: "New terminal" }).click();
   await page.evaluate(() => window.workspaceSmoke.writeTerminalOutput("kept-terminal-output\r\n"));
   await expect(page.getByText("kept-terminal-output", { exact: true }).first()).toBeVisible();

@@ -192,6 +192,7 @@ fn store_name(kind: StoreKind) -> &'static str {
         StoreKind::RuntimePreferences => "runtimePreferences",
         StoreKind::Recents => "recents",
         StoreKind::Trust => "trust",
+        StoreKind::Activity => "activity",
         StoreKind::Workspace => "workspace",
         StoreKind::Progress => "progress",
         StoreKind::Metrics => "metrics",

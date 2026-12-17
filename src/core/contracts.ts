@@ -1,26 +1,5 @@
 export type ThemeMode = "light" | "dark";
 
-export type AccentPreset =
-  | "neutral"
-  | "violet"
-  | "blue"
-  | "green"
-  | "amber"
-  | "orange"
-  | "coral"
-  | "rose";
-
-export const ACCENT_PRESETS: readonly AccentPreset[] = [
-  "neutral",
-  "violet",
-  "blue",
-  "green",
-  "amber",
-  "orange",
-  "coral",
-  "rose",
-] as const;
-
 export type Locale = "zh-CN" | "en-US";
 
 export type CourseLanguage = "Go" | "JS/TS" | "Python" | "Java";
@@ -169,8 +148,8 @@ export const EXTERNAL_IDES: readonly {
 ] as const;
 
 export interface GlobalSettings {
-  theme: ThemeMode;
-  accent: AccentPreset;
+  homeTheme: ThemeMode;
+  workbenchTheme: ThemeMode;
   codeFontSize: number;
   locale: Locale;
   preferredIde: ExternalIde;
@@ -178,8 +157,8 @@ export interface GlobalSettings {
 }
 
 export const DEFAULT_SETTINGS: GlobalSettings = {
-  theme: "light",
-  accent: "neutral",
+  homeTheme: "light",
+  workbenchTheme: "dark",
   codeFontSize: 13.5,
   locale: "zh-CN",
   preferredIde: "vsCode",
@@ -187,8 +166,8 @@ export const DEFAULT_SETTINGS: GlobalSettings = {
 };
 
 export interface UpdateSettingsPatch {
-  theme?: ThemeMode;
-  accent?: AccentPreset;
+  homeTheme?: ThemeMode;
+  workbenchTheme?: ThemeMode;
   codeFontSize?: number;
   locale?: Locale;
   preferredIde?: ExternalIde;
@@ -204,6 +183,7 @@ export interface RecentWorkspace {
   completedExercises: number;
   totalExercises: number;
   lastOpenedAt: string;
+  lastChapterId?: string | null;
 }
 
 export interface RecordRecentWorkspaceInput {
@@ -297,10 +277,28 @@ export type StoreKind =
   | "runtimePreferences"
   | "recents"
   | "trust"
+  | "activity"
   | "workspace"
   | "progress"
   | "metrics"
   | "tutorHistory";
+
+export interface DailyActivity {
+  date: string;
+  completedCount: number;
+}
+
+export interface LearningActivitySummary {
+  days: DailyActivity[];
+  currentStreakDays: number;
+  totalCompleted: number;
+}
+
+export const EMPTY_LEARNING_ACTIVITY: LearningActivitySummary = {
+  days: [],
+  currentStreakDays: 0,
+  totalCompleted: 0,
+};
 
 export type StoreDetailKey = StoreKind | "dataDir";
 
@@ -524,12 +522,14 @@ export interface AppBootstrap {
   trustEntries: TrustEntry[];
   recoveryNotices: StorageRecoveryNotice[];
   builtinCourses: CourseSummary[];
+  activity: LearningActivitySummary;
 }
 
 export interface WorkspaceSummary {
   id: number;
   root: string;
   recoveryNotices: StorageRecoveryNotice[];
+  lastChapterId?: string | null;
 }
 
 export interface WorkspacePath {
@@ -1011,6 +1011,7 @@ export type AppCommand =
   | { type: "closeActiveCourse" }
   | { type: "bindWorkspace"; payload: { path: string } }
   | { type: "openRecentWorkspace"; payload: { path: string } }
+  | { type: "setWorkspaceChapter"; payload: { chapterId: string } }
   | { type: "listWorkspaceFiles"; payload: WorkspacePath }
   | { type: "readWorkspaceFile"; payload: WorkspacePath }
   | { type: "syncLanguageDocument"; payload: { workspaceId: number; version: number; document: LanguageDocument | null } }
@@ -1036,6 +1037,7 @@ export type AppCommand =
   | { type: "getProgress"; payload: WorkspaceTerminalRequest }
   | { type: "resetProgress"; payload: WorkspaceTerminalRequest }
   | { type: "exportLearningRecord"; payload: WorkspaceTerminalRequest }
+  | { type: "clearLearningActivity" }
   | { type: "setSelfCheck"; payload: ExerciseTarget & { checkId: string; checked: boolean } }
   | { type: "completeExercise"; payload: ExerciseTarget }
   | { type: "getPreflight" }
@@ -1074,6 +1076,7 @@ export type AppResponse =
   | { type: "courseClosed" }
   | { type: "workspaceBound"; payload: WorkspaceSummary }
   | { type: "recentWorkspaceOpened"; payload: { course: LoadedCourse; workspace: WorkspaceSummary | null } }
+  | { type: "workspaceChapterUpdated" }
   | { type: "workspaceEntries"; payload: WorkspaceEntry[] }
   | { type: "workspaceFile"; payload: WorkspaceFile }
   | { type: "languageDocumentSynced" }
@@ -1093,6 +1096,7 @@ export type AppResponse =
   | { type: "verificationStarted"; payload: { progress: LearningProgress; saved: WorkspaceFile[] } }
   | { type: "progress"; payload: LearningProgress }
   | { type: "learningRecord"; payload: Record<string, unknown> }
+  | { type: "activityUpdated"; payload: LearningActivitySummary }
   | { type: "preflight"; payload: PreflightReport }
   | { type: "tutorHandshake"; payload: TutorHandshakeResult }
   | { type: "tutorContext"; payload: ContextSnapshot }
@@ -1102,6 +1106,7 @@ export type AppResponse =
 
 export type AppEvent =
   | { type: "progressUpdated"; payload: LearningProgress }
+  | { type: "activityUpdated"; payload: LearningActivitySummary }
   | { type: "settingsUpdated"; payload: GlobalSettings }
   | { type: "recentsUpdated"; payload: RecentWorkspace[] }
   | { type: "trustUpdated"; payload: TrustEntry[] }

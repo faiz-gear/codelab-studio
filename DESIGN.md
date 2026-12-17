@@ -1,47 +1,58 @@
 ---
 name: CodeLab Studio
-description: Pure-neutral gallery workbench with progressive disclosure, WCAG AA cool pastel semantics, and critically damped motion.
+description: Dual-scene Camp + Workshop (A+B) learning studio with warm-paper forest green Home, graphite-indigo 3-column coding Workshop, procedural day/night mountain landscape, WCAG 2.1 AA contrast, and View Transitions motion.
 colors:
-  carbon-control: "oklch(18% 0 0)"
-  graphite-accent: "oklch(33% 0 0)"
-  chalk-control-dark: "oklch(94% 0 0)"
-  silver-accent-dark: "oklch(80% 0 0)"
-  botanical-mint: "oklch(50% 0.12 162)"
-  botanical-mint-dark: "oklch(79% 0.14 162)"
-  cerulean-mist: "oklch(51% 0.11 240)"
-  cerulean-mist-dark: "oklch(79% 0.095 236)"
-  studio-violet: "oklch(51% 0.16 290)"
-  studio-violet-dark: "oklch(74% 0.125 290)"
-  ochre-amber: "oklch(50% 0.12 68)"
-  ochre-amber-dark: "oklch(83% 0.12 78)"
-  crimson-rose: "oklch(53% 0.18 10)"
-  crimson-rose-dark: "oklch(71% 0.155 8)"
-  verdigris-teal: "oklch(50% 0.095 182)"
-  verdigris-teal-dark: "oklch(79% 0.13 182)"
-  gallery-white: "oklch(100% 0 0)"
-  paper-muted: "oklch(97.8% 0 0)"
-  paper-subtle: "oklch(95.8% 0 0)"
-  hairline-subtle: "oklch(96.2% 0 0)"
-  hairline: "oklch(93% 0 0)"
-  hairline-strong: "oklch(82% 0 0)"
-  pewter-muted: "oklch(52% 0 0)"
-  graphite-slate: "oklch(46% 0 0)"
-  carbon-ink: "oklch(15% 0 0)"
-  obsidian-sidebar: "oklch(17.8% 0 0)"
-  obsidian-canvas: "oklch(19% 0 0)"
-  obsidian-surface: "oklch(21.5% 0 0)"
-  obsidian-raised: "oklch(24% 0 0)"
-  obsidian-muted: "oklch(25.5% 0 0)"
-  obsidian-border-subtle: "oklch(24.5% 0 0)"
-  obsidian-border: "oklch(28.5% 0 0)"
-  obsidian-border-strong: "oklch(39% 0 0)"
-  ash-muted-dark: "oklch(66% 0 0)"
-  silver-secondary-dark: "oklch(77% 0 0)"
-  chalk-ink-dark: "oklch(96% 0 0)"
+  camp-light-paper: "#ffffff"
+  camp-light-wash: "#f6f7f5"
+  camp-light-stroke: "#e4e7e3"
+  camp-light-ink: "#1b2823"
+  camp-light-sub: "#46544f"
+  camp-light-quiet: "#67716c"
+  camp-light-accent: "#126349"
+  camp-light-on-accent: "#ffffff"
+  camp-light-select: "#e3eee7"
+  camp-light-good: "#187457"
+  camp-light-bad: "#b94124"
+  camp-light-sky: "#faf4e5"
+  camp-dark-paper: "#181d1c"
+  camp-dark-wash: "#131816"
+  camp-dark-stroke: "#313936"
+  camp-dark-ink: "#f1f5f3"
+  camp-dark-sub: "#c6d0cd"
+  camp-dark-quiet: "#a2aea9"
+  camp-dark-accent: "#8be0be"
+  camp-dark-on-accent: "#112b22"
+  camp-dark-select: "#213d32"
+  camp-dark-good: "#70dcb0"
+  camp-dark-bad: "#ffa085"
+  camp-dark-sky: "#202f36"
+  workshop-dark-paper: "#191919"
+  workshop-dark-wash: "#121214"
+  workshop-dark-stroke: "#303035"
+  workshop-dark-ink: "#f6f5fa"
+  workshop-dark-sub: "#c3c3d0"
+  workshop-dark-quiet: "#a09fae"
+  workshop-dark-accent: "#b9afff"
+  workshop-dark-on-accent: "#21194b"
+  workshop-dark-select: "#29253e"
+  workshop-dark-good: "#70dcb0"
+  workshop-dark-bad: "#ffa085"
+  workshop-light-paper: "#ffffff"
+  workshop-light-wash: "#f7f7fb"
+  workshop-light-stroke: "#e4e4ed"
+  workshop-light-ink: "#20202e"
+  workshop-light-sub: "#46544f"
+  workshop-light-quiet: "#67716c"
+  workshop-light-accent: "#5846bd"
+  workshop-light-on-accent: "#ffffff"
+  workshop-light-select: "#ecebf9"
+  workshop-light-good: "#187457"
+  workshop-light-bad: "#b94124"
+  activity-streak: "#d36f34"
 typography:
   display:
     fontFamily: '"Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif'
-    fontSize: "2.5rem"
+    fontSize: "2rem"
     fontWeight: 500
     lineHeight: 1.12
     letterSpacing: "-0.03em"
@@ -77,14 +88,13 @@ typography:
     letterSpacing: "0em"
     fontFeature: '"tnum" 1'
 rounded:
-  xs: "6px"
-  control: "10px"
-  control-lg: "14px"
-  panel: "16px"
-  card: "18px"
-  modal: "20px"
-  drawer: "22px"
-  surface: "24px"
+  xs: "5px"
+  control: "8px"
+  control-lg: "12px"
+  panel: "14px"
+  card: "15px"
+  modal: "16px"
+  surface: "22px"
   pill: "9999px"
 spacing:
   "1": "4px"
@@ -96,265 +106,137 @@ spacing:
   "8": "24px"
   "10": "32px"
   "12": "40px"
-components:
-  button-primary:
-    backgroundColor: "{colors.carbon-control}"
-    textColor: "{colors.gallery-white}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "34px"
-  button-primary-lg:
-    backgroundColor: "{colors.carbon-control}"
-    textColor: "{colors.gallery-white}"
-    typography: "{typography.body}"
-    rounded: "{rounded.pill}"
-    padding: "0 22px"
-    height: "42px"
-  button-secondary:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "34px"
-  button-secondary-hover:
-    backgroundColor: "{colors.paper-muted}"
-    textColor: "{colors.carbon-ink}"
-  button-ghost:
-    textColor: "{colors.graphite-slate}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "34px"
-  button-danger:
-    backgroundColor: "{colors.crimson-rose}"
-    textColor: "{colors.gallery-white}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "34px"
-  segmented-control:
-    backgroundColor: "{colors.paper-muted}"
-    rounded: "{rounded.pill}"
-    padding: "3px"
-  chip-badge:
-    backgroundColor: "{colors.paper-muted}"
-    textColor: "{colors.graphite-slate}"
-    typography: "{typography.label}"
-    rounded: "{rounded.pill}"
-    padding: "0 8px"
-    height: "22px"
-  card-course:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    rounded: "{rounded.card}"
-    padding: "22px 24px"
-  input-field:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.control}"
-    padding: "0 11px"
-    height: "36px"
-  topbar:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    padding: "0 16px"
-    height: "48px"
-  selection-pill:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    rounded: "{rounded.pill}"
-    padding: "0 5px"
-    height: "34px"
-  acp-permission-card:
-    backgroundColor: "{colors.gallery-white}"
-    textColor: "{colors.carbon-ink}"
-    rounded: "{rounded.control-lg}"
-    padding: "12px 14px"
 ---
 
-# Design System: CodeLab Studio
+# Design System: CodeLab Studio (Camp + Workshop A+B)
 
 ## Overview
 
-**Creative North Star: "The Quiet Atelier"**
+**Creative North Star: "Basecamp by Day, Focused Workshop by Night"**
 
-CodeLab Studio is designed as a calm, gallery-lit engineering bench where generous neutral whitespace frames editorial exercises, live source code, and deterministic verification without visual noise. Because learners spend hours inside the workbench reading technical steps, editing code, and diagnosing terminal output, the interface deliberately steps back: pure achromatic surfaces carry the chrome so syntax highlighting, pass/fail states, and language tags read immediately at a glance.
+CodeLab Studio separates the two cognitive modes of hands-on software engineering practice into two coordinated visual surfaces:
 
-The system follows progressive disclosure as an architectural discipline rather than an afterthought. Every screen opens to a single clear priority—one centered entry on Welcome Home, two spacious panes in the default Workbench—while secondary instruments (project file tree, auxiliary debug commands, reflection prompts, and the AI/ACP tutor drawer) stay tucked away until summoned. Confirmed visual rejections include heavy multi-chrome IDE toolbars, blue-gray tinted dark modes that muddy syntax colors, and non-actionable decorative stat walls.
+1. **Camp (Home Surface · Default Light):** Warm-paper forest green with a procedural day/night mountain valley illustration (`Canvas 2D`, zero external network assets). Camp centers on instant resumption, course discovery, real local Workspace management, and honest local-only learning activity tracking (18-week heatmap + streak).
+2. **Workshop (Coding Surface · Default Dark):** Graphite-indigo three-column engineering bench (`≥ 1024×720`) built for extended reading, multi-file editing, in-place inline Diff review, deterministic headless verification (`⌘/Ctrl + Enter`), live terminal/daemon execution, and local ACP AI Tutor guidance.
+
+Both scenes remember their Light/Dark preference independently (`homeTheme` and `workbenchTheme` persisted authoritatively in `codelab-core` and pre-hydrated synchronously before first paint). Legacy single-theme controls, the standalone Appearance drawer, and the 8-color `data-accent` preset grid are permanently retired.
 
 **Key Characteristics:**
-- Pure achromatic Light (`Gallery White`) and Dark (`Obsidian Canvas`) neutral scales calibrated to WCAG 2.1 AA (≥ 4.5:1) across every foreground and surface pair.
-- Monochrome-first default controls backed by 8 user-switchable Arc `data-accent` presets (`neutral`, `violet`, `blue`, `green`, `amber`, `orange`, `coral`, `rose`) tuned separately for Light and Dark themes.
-- Cool pastel categorical and status tones rendered through an `oklab` soft-wash formula so badges signal meaning without visual shouting.
-- Medium-weight editorial typography (`Geist`) paired with neutral UI sans (`Inter`) and tabular code/metrics (`JetBrains Mono`), animated with critically damped easing and full `prefers-reduced-motion` support.
+- **Four calibrated dual-scene palettes** (`Camp Light`, `Camp Dark`, `Workshop Dark`, `Workshop Light`) where every foreground, muted caption, accent, status indicator, selection wash, and sky overlay passes **WCAG 2.1 AA (≥ 4.5:1)**.
+- **Strict desktop geometry (`≥ 1024×720`)**: collapsible Camp sidebar + overview/catalog/workspaces views; unified 3-column Workshop with persistent left `Chapters / Files` rail, center multi-file editor + inline multi-file Diff + bottom `Checks / Terminal` dual tabs, and strictly mutually exclusive right `Instructions / AI Tutor` dual tabs (never a 4th side-by-side column).
+- **Procedural Landscape + View Transitions**: deterministic Canvas 2D mountain valley shifts smoothly between day and night palettes and morphs from the Camp hero card into the Workshop left-rail ridge via the View Transitions API when `prefers-reduced-motion: no-preference`.
+- **Unified Settings & Zero Native `<select>`**: interface language (`zh-CN` / `en-US`, 100% key-aligned), independent Home/Workshop themes, code font size, preferred external IDE, 4-language managed runtimes, local ACP Tutor presets, and local-only privacy controls live inside the unified 4-tab Settings modal; every dropdown across the app uses the custom accessible `<Select>` combobox.
 
 ## Colors
 
-Pure zero-chroma neutrals form the structural canvas in both Light and Dark themes, reserving chromatic ink strictly for syntax highlighting, categorical language pills, live status signals, and optional user-selected accents.
+Surface palettes are bound to `html[data-surface="camp" | "workshop"][data-surface-theme="light" | "dark"]` via `--scene-*` tokens in [tokens.css](src/styles/tokens.css) (mirrored byte-for-byte in [docs/design/tokens.css](docs/design/tokens.css)). Shared overlays, badges, and syntax colors resolve from `html[data-surface-theme="light" | "dark"]`.
 
-### Primary
+### Dual-Scene Palette Matrix (WCAG 2.1 AA ≥ 4.5:1)
 
-- **Carbon Control** (`carbon-control` in Light; **Chalk Control Dark** `chalk-control-dark` in Dark): High-contrast monochrome fill for primary call-to-action buttons, active progress bar fills, and active switch states, achieving 19.67:1 contrast in Light and 15.59:1 in Dark.
-- **Graphite Accent** (`graphite-accent` in Light; **Silver Accent Dark** `silver-accent-dark` in Dark): Default focus rings, active pane splitters, editor dirty-file dots, and active text selection washes. When a learner customizes the Appearance drawer (`data-accent`), this accent pair swaps cleanly across 8 separately calibrated Light/Dark presets (`neutral`, `violet #6836f5`, `blue #0562ef`, `green #077e53`, `amber #9c5b00`, `orange #b84900`, `coral #c5342b`, `rose #bc2470`).
+| Token | Camp Light (Default) | Camp Dark | Workshop Dark (Default) | Workshop Light | Role |
+|---|---|---|---|---|---|
+| `--scene-paper` | `#ffffff` | `#181d1c` | `#191919` | `#ffffff` | Primary content & editor surface |
+| `--scene-wash` | `#f6f7f5` | `#131816` | `#121214` | `#f7f7fb` | Sidebars, topbar, recessed rails & trays |
+| `--scene-stroke` | `#e4e7e3` | `#313936` | `#303035` | `#e4e4ed` | `1px` structural hairlines & pane borders |
+| `--scene-ink` | `#1b2823` | `#f1f5f3` | `#f6f5fa` | `#20202e` | Primary headings, active titles, body ink |
+| `--scene-sub` | `#46544f` | `#c6d0cd` | `#c3c3d0` | `#46544f` | Secondary prose, descriptions, metadata |
+| `--scene-quiet` | `#67716c` | `#a2aea9` | `#a09fae` | `#67716c` | Quiet captions, timestamps, paths (AA calibrated) |
+| `--scene-accent` | `#126349` | `#8be0be` | `#b9afff` | `#5846bd` | Primary CTA, active tab underline, focus ring |
+| `--scene-on-accent` | `#ffffff` | `#112b22` | `#21194b` | `#ffffff` | Ink on filled primary accent buttons |
+| `--scene-select` | `#e3eee7` | `#213d32` | `#29253e` | `#ecebf9` | Active navigation row, chapter step, guided highlight wash |
+| `--scene-good` | `#187457` | `#70dcb0` | `#70dcb0` | `#187457` | Passed checks, sticky completion dot, ready runtime |
+| `--scene-bad` | `#b94124` | `#ffa085` | `#ffa085` | `#b94124` | Failed checks, destructive confirmation, errors |
+| `--scene-sky` | `#faf4e5` | `#202f36` | — | — | Camp Hero Landscape backdrop & left legibility fog |
 
-### Secondary
+### Activity Heatmap & Categorical Tones
 
-- **Botanical Mint** (`botanical-mint` / `botanical-mint-dark`): Verification passes, Exit 0 feedback, live running daemon pulse dots, and diff additions (5.57:1 Light, 9.60:1 Dark).
-- **Cerulean Mist** (`cerulean-mist` / `cerulean-mist-dark`): Go language badges, informational run cues, and numeric syntax tokens (5.67:1 Light, 9.21:1 Dark).
-- **Studio Violet** (`studio-violet` / `studio-violet-dark`): AI and ACP tutor badges, removable 4D context chips, reflection boxes, and soft AI action buttons (6.13:1 Light, 7.34:1 Dark).
-- **Ochre Amber** (`ochre-amber` / `ochre-amber-dark`): JS/TS language badges, external disk-edit conflict banners, port-in-use recovery alerts, and ACP tool-permission approval cards (6.16:1 Light, 10.25:1 Dark).
-- **Crimson Rose** (`crimson-rose` / `crimson-rose-dark`): Java language badges, failed assertion items, destructive shell command confirmation actions, and diff deletions (5.83:1 Light, 6.32:1 Dark).
-
-### Tertiary
-
-- **Verdigris Teal** (`verdigris-teal` / `verdigris-teal-dark`): Python language badges and isolated runtime indicators (5.66:1 Light, 9.58:1 Dark).
-- **Atmospheric Hero Mesh** (`--arc-hero-bg`): A muted three-point radial wash (blush rose, sky mist, and warm sand over off-white in Light; muted plum, slate, and umber over charcoal in Dark) reserved exclusively for the centered Welcome Home hero panel. Never applied inside the coding workbench.
-
-### Neutral
-
-- **Gallery White** (`gallery-white`): Primary Light background, pane surface, raised overlay ground, and Light primary-button glyph ink.
-- **Paper Muted & Paper Subtle** (`paper-muted`, `paper-subtle`): Recessed tracks, segmented control trays, inline code chips, command headers, verification item rows, and progress tracks in Light mode.
-- **Hairline Subtle, Hairline & Hairline Strong** (`hairline-subtle`, `hairline`, `hairline-strong`): `1px` structural dividers, pane separators, resting card borders, and hover-reinforced borders in Light mode.
-- **Carbon Ink, Graphite Slate & Pewter Muted** (`carbon-ink`, `graphite-slate`, `pewter-muted`): Primary Light reading ink (19.67:1), secondary copy (7.13:1), and AA-calibrated metadata/line-numbers/placeholders (5.42:1).
-- **Obsidian Sidebar, Obsidian Canvas, Obsidian Surface, Obsidian Raised & Obsidian Muted** (`obsidian-sidebar`, `obsidian-canvas`, `obsidian-surface`, `obsidian-raised`, `obsidian-muted`): Five-step pure achromatic Dark elevation ramp with zero blue-gray cast.
-- **Obsidian Hairlines** (`obsidian-border-subtle`, `obsidian-border`, `obsidian-border-strong`): Dark structural borders and hover border lifts.
-- **Chalk Ink Dark, Silver Secondary Dark & Ash Muted Dark** (`chalk-ink-dark`, `silver-secondary-dark`, `ash-muted-dark`): Dark primary ink (15.59:1), secondary prose (8.45:1), and AA-calibrated muted metadata (5.60:1 on surface, 4.95:1 on muted).
+- **Activity Heatmap (Camp):** 18-week × 7-day grid with 5 heat stops (`--scene-heat-0..4`): forest greens over `#e4e7e3` in Camp Light and luminous pine greens (`#28563e` → `#8ddaa6`) over `#313936` in Camp Dark; streak flame accent `--scene-streak: #d36f34`.
+- **Categorical & Status Tones:** Shared `--tone-sky` (Go), `--tone-amber` (JS/TS, warnings, conflicts, ACP permission cards), `--tone-teal` (Python), `--tone-rose` (Java, destructive states), `--tone-green` (success/daemon running), and `--tone-violet` (AI/ACP context chips) use the `color-mix(in oklab, var(--tone) var(--badge-tint), var(--surface))` soft-wash formula (`10%` Light / `14%` Dark) paired with `var(--badge-ink)` (`86%` Light / `94%` Dark) to clear AA on every surface.
+- **Monaco & xterm Sync:** Monaco editor/diff surfaces (`arc-light` `#ffffff` / `arc-dark` `#191919`) and xterm.js terminal palettes follow `settings.workbenchTheme` directly.
 
 ### Named Rules
 
-**The Zero-Hue Neutral Rule.** Every background, surface, sidebar, border, and neutral text token uses strictly `0` chroma (`oklch(L% 0 0)`). Blue-gray and warm-gray chrome tints are prohibited so syntax highlighting and status hues stay true.
-
-**The Pastel Tint Formula Rule.** Categorical badges, language tags, context chips, and soft status buttons never use raw saturated fills; they derive their tint via `color-mix(in oklab, var(--tone) var(--badge-tint), var(--surface))` (`9%` Light / `14%` Dark) paired with `var(--badge-ink)` (`86%` Light / `94%` Dark) foreground ink.
-
-**The Monochrome Default Rule.** Out of the box, primary actions, progress fills, and chrome remain monochrome (`carbon-control` / `chalk-control-dark`), keeping chromatic ink reserved for live status and user-opted `data-accent` customization.
+- **The Dual-Scene Independence Rule:** Switching Camp Light/Dark never mutates Workshop Dark/Light, and vice versa. Cold start opens Camp using `homeTheme`; entering a Course or Draft switches `data-surface="workshop"` and applies `workbenchTheme`.
+- **The Zero Legacy Accent Rule:** No `data-accent` selectors, 8-color swatch rows, or `data-theme` selectors exist in production CSS or wire contracts. Legacy `settings.json` files containing old `theme`/`accent` fields still deserialize losslessly in Rust (`homeTheme` falls back to legacy `theme`, `workbenchTheme` defaults to `"dark"`).
 
 ## Typography
 
-**Display Font:** Geist (fallback `-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif`)
-**Body Font:** Inter (fallback `-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif`)
-**Label/Mono Font:** JetBrains Mono (fallback `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`)
-
-**Character:** Editorial restraint meets developer precision—Geist stays at light-to-medium weight (`500`) with tight negative tracking to feel composed rather than loud, Inter carries crisp bilingual (`zh-CN` / `en-US`) readability, and JetBrains Mono anchors code, paths, terminal output, and tabular numbers.
+- **Display Font:** `Geist` (fallback `-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif`)
+- **Body Font:** `Inter` (same bilingual CJK fallback stack)
+- **Code / Mono Font:** `JetBrains Mono` (fallback `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`)
 
 ### Hierarchy
 
-- **Display** (`500`, `40px` / `2.5rem`, `1.12` line-height, `-0.03em` tracking): Welcome Home hero heading only, capped at `18ch` measure.
-- **Headline** (`500`, `23px` / `1.4375rem`, `1.24` line-height, `-0.025em` tracking): Active exercise chapter title at the top of the guided manual.
-- **Title** (`500`, `16.5px–18px` / `1.0625rem` nominal, `1.3` line-height, `-0.02em` tracking): Section heads (`18px`), Appearance drawer (`17px`), course card titles (`16.5px`), modal headers (`16px`), and numbered step headers (`15px`).
-- **Body** (`400`, `14px` / `0.875rem`, `1.5–1.65` line-height, `-0.01em` tracking): Manual instructions (`580px` max column width), hero subcopy (`15px`, `44ch` max), card descriptions (`13.5px`), and AI tutor responses (`13.5px`, `1.62` line-height).
-- **Label** (`500`, `11.5px–13px` / `0.75rem` nominal, `1.4` line-height, `-0.01em` tracking): Buttons (`12px–13px`), segmented controls (`12px`), badges and context chips (`11.5px`), form labels (`12.5px`), and status footers (`11.5px`).
-- **Code / Mono** (`400` / `500`, `13.5px` editor default with `22px` line-height, `12.5px` terminal with `20px` line-height, `11px–12px` inline code / tabs / language tags, `0` tracking, `tabular-nums`): Code editor, terminal viewport, command blocks, diffs, file tabs, `cwd` pills, progress counters, and token counts.
+- **Display** (`500`, `2rem` / `32px`, `1.12` line-height, `-0.03em` tracking): Camp resume hero course title and top-level Camp view headings.
+- **Headline** (`500`, `1.4375rem` / `23px`, `1.24` line-height, `-0.025em` tracking): Active exercise heading in the Workshop right-pane manual.
+- **Title** (`500`, `1.0625rem` / `17px`, `1.3` line-height, `-0.02em` tracking): Brand wordmark, course list headings, modal titles, settings section titles.
+- **Body** (`400`, `0.875rem` / `14px`, `1.5–1.68` line-height, `-0.01em` tracking): Exercise manual prose, Camp descriptions, AI Tutor markdown responses.
+- **Label** (`500`, `0.75rem–0.8125rem` / `12px–13px`, `1.4` line-height, `-0.01em` tracking): Buttons, tabs, segmented controls, badges, form labels, status footers.
+- **Code / Mono** (`400` / `500`, user-configurable `--code-size` presets `12.5px` / `13.5px` / `15px` with `--code-lh = round(size + 8.5)`, `tabular-nums`): Monaco editor & diff, xterm terminal, command blocks, file tabs, paths, progress ratios, latencies, and token budgets.
 
 ### Named Rules
 
-**The Medium-Ceiling Rule.** Display and UI headings stop at weight `500` (Medium) rather than `700` (Bold). Hierarchy comes from scale, tight negative tracking (`-0.02em` to `-0.03em`), and generous whitespace rather than heavy strokes.
+- **The Medium-Ceiling Rule (Guarded):** UI chrome typography caps at `font-weight: 500` (only `.md-prose strong` in rendered markdown prose may exceed `500`), enforced automatically by `css-font-weight-ceiling` in `scripts/check-guards.mjs`.
+- **The Tabular Figures Rule:** All live counters (`4 / 10`, streak days, check durations, line/column readouts, token counts) use `JetBrains Mono` with `font-variant-numeric: tabular-nums`.
 
-**The Tabular Figures Rule.** All numeric progress ratios (`4/10`), test latencies (`4ms`), line/column readouts, and AI token budgets (`~786 tok`) use `JetBrains Mono` with `font-variant-numeric: tabular-nums` so live updates never jitter horizontally.
+## Procedural Landscape & Motion
 
-## Layout
+### Procedural Day/Night Mountain Landscape (`Landscape.tsx`)
 
-CodeLab Studio is a desktop-first Tauri 2 workspace engineered for windows `≥ 1024×720` with an optimal canvas at `1440×900`, built on a `4px` spatial unit (`4`, `8`, `12`, `16`, `18`, `20`, `24`, `32`, `40px`).
+- Rendered on a `<canvas class="lab-valley" aria-hidden="true">` with deterministic PRNG (`seed = 148`), capped DPR (`<= 2`), zero external image URLs, and full Tauri CSP compliance.
+- **Day Mode (`dark = false`):** Warm golden sky gradient (`#f9eed7` → `#ffe0ad`), coral sun disk (`#ff925b`), soft cloud ribbons, six layered forest-green mountain ridges, lookout tower, pine silhouettes, subtle paper grain, and a left-side legibility fog gradient (`--scene-sky` fading to transparent) so hero text clears WCAG AA everywhere.
+- **Night Mode (`dark = true`):** Deep slate-teal night sky (`#172b3b` → `#617379`), 87 deterministic stars, warm moon (`#ffe4a6`), deep pine silhouettes, amber-lit lookout tower windows, and dark fog overlay (`#202f36`).
+- **Dual Placement:** Full-bleed backdrop in Camp's resume hero card (`.camp-resume`) and compact cropped ridge banner at the top of the Workshop left rail (`.desk-ridge`).
 
-- **Desktop Chrome:** Fixed `48px` translucent topbar (`padding: 0 16px`, `gap: 10px`) holding at most 6 quiet control groups; non-wrapping across all supported desktop widths.
-- **Welcome Home:** Single scrollable column centered at `1000px` max-width (`padding: 36px 40px 72px`, `40px` vertical section gap): centered hero panel (`52px 44px` padding) → `2×2` course library grid (`16px` gap) → quiet single-container recent workspace list.
-- **Workbench Default (Two-Pane):** Left guided 3-step manual (`38%` width, `min-width: 340px`, `max-width: 54%`, `28px 32px 60px` reading padding, `580px` inner measure) beside a spacious right code/terminal column (`flex: 1`, `min-width: 360px`) with a compact `212px` bottom terminal/grading panel (`min-height: 115px`, `76%` maximized). Project file tree (`204px`) and AI tutor drawer (`368px`) default to collapsed (`width: 0`).
-- **Focus Mode & Splitters:** `⌘/Ctrl + B` collapses the left manual into a `44px` vertical focus rail; `5px` hit-area splitters (displaying a `1px` accent indicator on hover/drag) resize panes smoothly and double-click to reset.
-- **Responsive Desktop Breakpoints:**
-  - `≥ 1440px`: Opening the AI drawer smoothly reflows the workbench into three panes (`32%` manual / `42%` editor / `26%` AI).
-  - `1280px–1360px`: Opening the AI drawer automatically collapses the file tree so the editor never narrows past a comfortable coding width.
-  - `< 1280px`: The AI drawer converts into a right-anchored floating overlay (`z-index: 35`) with `--shadow-floating` so the manual and editor widths remain untouched.
-  - `≤ 960px`: Course grid and Settings layout collapse cleanly to a single column with horizontal tab navigation.
+### View Transitions & Reduced Motion
 
-### Named Rules
+- **Surface Transition Choreography:** Transitioning between Camp and Workshop invokes `document.startViewTransition` (guarded by `prefers-reduced-motion: no-preference` and desktop width) assigning shared `view-transition-name: studio-valley` to `.camp-resume` and `.desk-ridge` (`0.32s cubic-bezier(0.2, 0.8, 0.2, 1)`) so the mountain hero smoothly contracts into the Workshop left rail.
+- **Reduced Motion Fallback:** Under `@media (prefers-reduced-motion: reduce)`, all `--duration-*` tokens collapse to `0ms`, CSS animations/transitions clamp to `0.01ms`, and `runSurfaceViewTransition` executes synchronously without view-transition animations.
 
-**The Two-Pane Default Rule.** Opening a course always starts in a two-pane workbench (3-step manual + editor/terminal). The file tree, secondary commands, reflections, and AI drawer never open unasked on initial load.
+## Desktop Layout & Geometry (`≥ 1024×720`)
 
-**The 520px Editor Floor Rule.** Secondary drawers must yield before the code editor is cramped: auto-collapse the file tree at `≤ 1360px` and float the AI drawer as an overlay below `1280px`.
+CodeLab Studio is strictly a desktop workspace targeting `1024×720` through `1440×900+` (no `≤ 740px` mobile 3-tab layouts).
 
-## Elevation & Depth
+### 1. Camp Home Shell
 
-Surfaces are flat by default and earn lift strictly through interaction or spatial hierarchy. At rest, workbench panes and cards rely on `1px` achromatic hairlines (`hairline` / `hairline-subtle` in Light, `obsidian-border` / `obsidian-border-subtle` in Dark) rather than drop shadows. Shadows act structurally—separating hovered interactive cards and floating transient surfaces (dropdowns, popovers, modals, slide-over drawers, the selection Ask-AI pill, and centered toasts)—paired with subtle frosted blur (`backdrop-filter: blur(8px–12px)`) on the topbar and modal/drawer scrims.
+- **Two-region grid (`.camp`):** Collapsible left sidebar (`244px` default, `213px` at `≤ 1220px`, `0px` collapsed) beside scrollable main canvas (`max-width: 1300px`, `padding: 0 5% 16px`).
+- **Camp Sidebar (`.camp-side`):** Brand return-to-overview button → `⌘K` Quick Find trigger → primary views (`Overview`, `Course Catalog`, `Workspaces`) → Recent Workspaces list (top 5) → Footer actions (`New Course`, `Shortcuts`, real `PreflightPopover` runtime status).
+- **Overview View:** Compact header (sidebar toggle, view heading, `Import Course`, Home Light/Dark toggle, `Settings`) → Mountain Resume Hero Card (`clamp(268px, 33vh, 324px)`, clickable segmented progress track, smart resume primary CTA) → 2-column split (`1.7fr` Course list with custom `<Select>` filter + `1fr` real 18-week Learning Activity heatmap with empty state).
+- **Global `⌘/Ctrl + K` Quick Find:** Context-aware command palette—searches all Courses and Recent Workspaces from Camp, or current Course chapters, Workspace files, and fast Course switching from Workshop.
 
-### Shadow Vocabulary
+### 2. Workshop Three-Column Shell (Unified for Guided, Standard & Authoring)
 
-- **Resting Control** (Light: `0 1px 2px oklch(0% 0 0 / 0.03)` · Dark: `0 1px 2px oklch(0% 0 0 / 0.22)`): Hairline crispness on primary/secondary buttons and active segmented/editor tabs.
-- **Raised Card** (Light: `0 8px 24px oklch(0% 0 0 / 0.06), 0 1px 3px oklch(0% 0 0 / 0.03)` · Dark: `0 8px 24px oklch(0% 0 0 / 0.30)`): Hover lift on clickable course cards combined with `translateY(-2px)` and border reinforcement (`hairline-strong`).
-- **Floating Overlay** (Light: `0 20px 48px oklch(0% 0 0 / 0.11), 0 3px 10px oklch(0% 0 0 / 0.04)` · Dark: `0 22px 55px oklch(0% 0 0 / 0.48)`): Transient layers crossing pane boundaries—course dropdown, preflight popover, chapter outline drawer, floating selection Ask-AI pill, Appearance drawer, modals, overlay AI drawer (`< 1280px`), and centered toasts.
-- **Focus Ring** (`0 0 0 2px var(--background), 0 0 0 4px var(--accent)`): High-visibility double-ring keyboard focus indicator applied universally via `:focus-visible`.
+- **Compact Top Bar (`.desk-top`, `height <= 56px`):** Back to Home (guarded by unsaved-draft confirmation), Quick Find (`⌘K`), Previous/Current/Next chapter jumper, Focus Mode (`⌘/Ctrl + B`), `PreflightPopover` runtime status, Workshop Light/Dark toggle, and Settings icon. Zero horizontal wrapping across `1024×720..1440×900` in both `zh-CN` and `en-US`.
+- **Three Resizable Columns (`.desk-panes`):**
+  1. **Left Rail (`.desk-chapters`):** Micro `<Landscape>` ridge, Course switcher trigger, segmented progress track, and in-place `Chapters / Files` switcher (`Chapters` lists guides + exercises with live status dots & entry file names; `Files` mounts the lazy `WorkspaceTree` with file creation). Resizable via vertical splitter (double-click resets).
+  2. **Center Column (`.desk-writing`):**
+     - **Editor & In-Place Inline Multi-File Diff:** Multi-file tab strip (dirty indicator + close), `Save`, custom `<Select>` External IDE launcher, `Compare Reference` / `Compare Starter`, `Explain changes` index toggle, guided target locator pill, external disk-conflict recovery bar, and bottom language/path/LSP status bar. Clicking `Compare Reference` or `Compare Starter` switches the center editor **in-place** to a dual-column Monaco Diff with a multi-file `<Select>` bar, stale-revision protection, explicit `Apply to Current File` confirmation, and `Return to Editor`—never opening a full-screen modal that hides the right pane. Guided exercises stay inside this exact 3-column skeleton with inline `GuidedCodeNote` / `ChangeExplanationEditorLayer` overlays (no layout-switching guided chrome).
+     - **Unified Bottom Panel (`Checks / Terminal`):** Resizable via horizontal `.split-y` splitter (double-click resets). Defaults to `Checks` with persistent primary `Run Checks ⌘↵` CTA (`Mark Complete` for self-check-only exercises, plus `Next Exercise →` / `Back Home` on completion), export record, and reset progress. Running a tutorial command block or Managed Daemon auto-switches to `Terminal` (`xterm.js` multi-tab viewport, daemon live/stale-source indicator badge on the tab, port-conflict Ask AI, high-risk command confirmation, CWD override, maximize).
+  3. **Right Column (`.desk-guide`):** **Strictly mutually exclusive `Instructions / AI Tutor` dual tabs** (never a 4th column). `Instructions` hosts the 3-step guided manual or linear fallback, executable command blocks, self-checks synced with the bottom Checks tab, collapsible secondary commands/reflections, and Git refresh / hot-reload banners. `AI Tutor` hosts the local ACP Tutor (`TutorDrawer`) with streaming turns, removable 4D context snapshot chips, Socratic/Direct teaching style toggle, `TutorPermissionCard` approvals, and Agent file Diff review. Switching back to `Instructions` keeps the ACP Tutor mounted so streaming turns and pending permissions persist seamlessly with an indicator dot on the `AI Tutor` tab. Selecting text anywhere (`SelectionAskPill`) or clicking any "Ask AI" trigger switches directly to `AI Tutor` with attached context.
+- **Focus Mode (`⌘/Ctrl + B`):** Simultaneously hides both left and right columns so the center editor and bottom panel span full width; press `⌘/Ctrl + B` again or `Escape` (when no dialog/popover is open) to restore all three columns.
+- **Workspace / Trust Gate Card:** Entering an unbound built-in Course or untrusted external/Git Course lands inside the Workshop with the right-pane manual readable immediately and a calm gate card in the center column for Workspace selection or explicit Trust confirmation (zero command execution or file writes before trust).
+- **Authoring Workbench (`DraftWorkbench`):** Reuses the Workshop topbar, theme tokens, and split layout for live draft editing, preview, diagnostics, and Trial Workspace round-trips.
 
-### Named Rules
+## Components & Accessibility
 
-**The Flat-By-Default Rule.** Panes, command cards, verification lists, and disclosures sit flat at rest with `1px` borders. Shadows appear only on interactive lift or transient floating overlays.
-
-**The Scrim-Only Blur Rule.** Reserve `backdrop-filter: blur()` for the translucent desktop topbar (`12px`) and modal/drawer scrims (`8px`); never blur scrolling editor or manual panes.
-
-## Shapes
-
-CodeLab Studio uses a concentric, sculptural radius ladder that softens outer containers while keeping dense workbench controls crisp and structured.
-
-- **Concentric Radius Scale:** Tiny utility pills and inline code use `6px` (`xs`); workbench inputs, dense buttons, and list items use `10px` (`control`); command blocks, verification cards, ACP permission cards, disclosures, and the AI composer use `14px` (`control-lg`); popovers, dropdowns, and recent lists use `16px` (`panel`); course library cards use `18px` (`card`); modals use `20px` (`modal`); the slide-over Appearance drawer uses `22px` (`drawer`); the Welcome Home hero surface uses `24px` (`surface`).
-- **Full Pills (`9999px`):** Reserved for hero primary/secondary CTAs, topbar controls, language tags, status badges, 4D context chips, progress bars, the floating selection Ask-AI pill, and centered notification toasts.
-- **Status & Sequence Geometry:** Numbered steps sit inside `22px` circular mono counters; verification items use `18px` circular check/fail badges; live status indicators use `7px` dots (with a `2s` soft ring pulse for active daemon servers); command cards use a `3px` left edge bar to indicate running, passed, or failed state without tinting the whole code surface.
-
-## Components
-
-Components feel refined, restrained, and crisp—quiet monochrome controls with medium-weight Geist headings, soft pastel status cues, and subtle tactile press feedback (`scale(0.975)`), animated with critically damped easing (`cubic-bezier(0.22, 1, 0.36, 1)` for UI transitions, `cubic-bezier(0.16, 1, 0.3, 1)` for entrances, `cubic-bezier(0.32, 0.72, 0, 1)` for slide-over drawers, collapsing under `prefers-reduced-motion`).
-
-### Buttons
-
-- **Shape:** Gently rounded workbench rectangle (`10px` default; `8px` at `xs`, `9px` at `sm`, `9999px` full pill on `lg` hero actions and topbar pills). Heights scale across `26px` (`xs`), `30px` (`sm`), `34px` (`md`), and `42px` (`lg`).
-- **Primary:** Solid `carbon-control` background with `gallery-white` text (`chalk-control-dark` on dark ink in Dark mode), `resting` shadow, `0 14px` padding (`0 22px` at `lg`).
-- **Hover / Focus / Active:** Primary softens to `opacity: 0.88` on hover; all enabled buttons compress subtly to `scale(0.975)` over `100ms` on press and show the double-ring focus indicator on `:focus-visible`. Disabled state drops to `opacity: 0.42`.
-- **Secondary / Ghost / AI-Soft / Danger:** Secondary uses `gallery-white` surface with `1px` `hairline` border, shifting to `paper-muted` + `hairline-strong` on hover. Ghost renders borderless in `graphite-slate` with a `4%` hover wash. AI-Soft and Danger-Soft apply the `oklab` pastel tint recipe (`studio-violet` / `crimson-rose`), while solid Danger (`crimson-rose`) is reserved for confirmed destructive actions.
-
-### Chips
-
-- **Language Tags & Status Badges:** Full pill (`9999px`), `22px` height, `0 8px` padding. Language tags use `JetBrains Mono` (`11px`, `500`) tinted per language (`Go` → `cerulean-mist`, `JS/TS` → `ochre-amber`, `Python` → `verdigris-teal`, `Java` → `crimson-rose`). Status badges use `Inter` (`11.5px`, `500`) across neutral, accent, AI, success, warning, and danger tones.
-- **4D Context Chips:** Removable `24px` full pills in the AI composer (`0 7px 0 9px` padding) tinted with `studio-violet` pastel wash and an inline dismiss `×` button (`opacity: 0.7 → 1` on hover).
-- **Segmented Controls:** `paper-muted` tray (`3px` padding, `1px` border, `10px` or `9999px` pill radius) with `25px` buttons; active option lifts onto `gallery-white` (`obsidian-surface` in Dark) with `1px` border and `resting` shadow.
-
-### Cards / Containers
-
-- **Course Cards:** `18px` radius, `22px 24px` padding, `gallery-white` (`obsidian-surface` Dark) ground, `1px` `hairline` border, flat at rest, lifting `translateY(-2px)` with `raised` shadow and `hairline-strong` border on hover.
-- **Command & Verification Cards:** `14px` radius, `1px` border, flat surface. Command cards pair a `38px` non-wrapping `paper-muted` header (single-line truncated `cwd` pill + run/copy actions) with a `3px` left state stripe and monospace body. Verification cards group `10px`-rounded check rows that expand into two-column monospace `Expected vs Actual` diffs on failure.
-- **Progressive Disclosures (`<details>`):** `14px` radius, `paper-muted` header (`12px 15px`), opening to a `gallery-white` body (`14px 15px`) for secondary debug commands and reflection prompts.
-- **Modals & Appearance Drawer:** Modals use `20px` radius (`480px` / `720px` / `840px` widths, `86vh` max height) with separate header, scrolling body, and `paper-muted` action footer. The slide-over Appearance drawer uses `22px` radius (`350px` width, `12px` inset margin) with `28px` circular accent swatches.
-
-### Inputs / Fields
-
-- **Style:** `36px` height, `0 11px` padding (`9px 11px` for textareas), `10px` radius, `1px` `hairline` stroke on `gallery-white` (`obsidian-surface` Dark), `13px` body type.
-- **Focus:** Border sharpens to `carbon-ink` (`chalk-ink-dark`) with a `3px` `--accent-subtle` halo (`box-shadow: 0 0 0 3px var(--accent-subtle)`).
-- **AI Composer:** `14px` container resting on `paper-muted`, shifting to crisp `gallery-white` with `hairline-strong` border and `resting` shadow on `:focus-within`, pairing a borderless auto-growing textarea with a quiet footer bar.
-
-### Navigation
-
-- **Minimalist Desktop Topbar:** `48px` height, `94%` translucent background with `12px` blur and `hairline-subtle` bottom border. Holds window dots (muted at rest, semantic red/amber/green only on hover), brand mark (`24px` inverted square with `7px` radius), contextual course dropdown pill (`30px` height, `240px` max width) + mono progress counter, environment preflight pill, focus toggle (`⌘B`), AI tutor pill, Appearance button, and Settings icon.
-- **Editor & Bottom Tab Bars:** `38px` height over `--sidebar-fill` (`2%` tint in Light, `obsidian-sidebar` in Dark); tabs sit as `26px–28px` `8px`-rounded chips that become crisp bordered `gallery-white` pills when active.
-- **Chapter Outline Drawer:** Floating `272px` panel (`16px` radius, `floating` shadow) anchored `10px` inside the left manual edge with `10px`-rounded chapter rows.
-
-### Signature Workbench Components
-
-- **Floating Selection Ask-AI Pill:** Fixed `34px` full pill (`9999px`) floating near any `≥ 2`-character text selection in the manual, editor, or terminal (`surface-raised`, `hairline-strong` border, `floating` shadow) with `26px` pill actions separated by `14px` vertical hairlines.
-- **ACP Permission Approval Card:** Inline `14px`-rounded governance card inside the AI stream tinted with a `9%` `ochre-amber` wash and `28%` amber border, presenting explicit Allow/Deny actions before an external agent reads, writes, or runs commands; settles to neutral `paper-muted` once resolved.
-- **Centered Floating Toasts:** Top-center stack (`top: 58px`, `9999px` pill, `floating` shadow, max 2 visible) keeping notifications completely clear of the AI composer and modal footers.
+- **Custom Accessible `<Select>` (Zero Native `<select>`):** Every dropdown (Camp course filter, External IDE picker, Inline Diff file switcher, ACP preset picker, Authoring file/language picker) uses `src/components/Select.tsx` (`role="combobox"` + top-layer `popover="manual"` `role="listbox"`, full arrow/Home/End/Enter/Escape keyboard handling). Native `<select>` in production JSX is statically banned by `no-native-select-jsx` in `scripts/check-guards.mjs` and verified in Playwright.
+- **Focus Management & Overlays:** Universal `:focus-visible` double ring (`--focus-outline`), focus trapping (`trapFocusOnTab`) and opener focus restoration across `RuntimeSettingsDialog`, `ImportCourseModal`, `CommandPalette`, `ShortcutsModal`, and `WorkspaceDialog`. Top-center floating `ToastStack` stays clear of editor controls and the AI composer.
+- **Bilingual Integrity (`zh-CN` / `en-US`):** 100% key, nullability, and `{placeholder}` parity, zero hardcoded natural-language JSX, zero CJK outside `zh-CN.ts` (except `"简体中文"` autonym in `EditorSettingsPanel.tsx`), and strict natural-Chinese glossary enforcement via `scripts/check-guards.mjs`.
 
 ## Do's and Don'ts
 
-### Do:
+### Do
 
-- **Do** keep all neutral backgrounds, borders, and chrome strictly zero-chroma (`oklch(L% 0 0)`) in both Light and Dark themes.
-- **Do** use the `oklab` soft-tint recipe (`9%` Light / `14%` Dark) for every language tag, status badge, context chip, and soft semantic button so every state clears WCAG 2.1 AA (≥ 4.5:1).
-- **Do** keep command headers single-line (`flex-wrap: nowrap`) with truncated `cwd` pills (`max-width: 130px`) so narrow manual panes never wrap action buttons.
-- **Do** anchor transient toast notifications at top-center (`top: 58px`, max 2 visible) so they never overlap the bottom-right AI composer or dialog action bars.
-- **Do** honor `prefers-reduced-motion: reduce` by collapsing all transition and animation durations to `0ms` / `0.01ms`.
+- **Do** derive all Camp and Workshop colors from `--scene-*` tokens (or shared light/dark semantic tokens) and verify every new color pair clears WCAG 2.1 AA (≥ 4.5:1) in `src/__tests__/tokens.contrast.test.ts`.
+- **Do** keep `src/styles/tokens.css` and `docs/design/tokens.css` byte-for-byte identical and register every stylesheet under `src/styles/` in `src/styles/loadStyles.ts`.
+- **Do** keep the Workshop right pane strictly two-tab (`Instructions / AI Tutor`) and render reference/starter comparisons inline inside the center editor pane.
+- **Do** honor `prefers-reduced-motion: reduce` across CSS transitions, View Transitions, and status pulse indicators.
+- **Do** use `<Select>` for every dropdown and route all user-visible text and ARIA labels through `src/i18n/`.
 
-### Don't:
+### Don't
 
-- **Don't** introduce blue-gray or tinted dark-mode surfaces; Dark mode stays strictly pure achromatic Obsidian (`obsidian-canvas` through `obsidian-muted`).
-- **Don't** place the Atmospheric Hero Mesh (`--arc-hero-bg`) inside the coding workbench, editor, or drawers; keep it exclusive to the Welcome Home hero panel.
-- **Don't** open the file tree, auxiliary debug commands, reflection box, or AI tutor drawer by default when entering a workbench exercise.
-- **Don't** add heavy bold (`700`) display weights or non-actionable dashboard statistic walls that compete with the single primary entry or 3-step manual flow.
-- **Don't** apply drop shadows to resting workbench panes, command blocks, or verification cards; rely on `1px` hairlines at rest.
+- **Don't** reintroduce standalone appearance drawers, 8-color `data-accent` presets, legacy `[data-theme=...]` selectors, or prototype directories/scripts (`src/prototype/`, `PrototypeSwitcher`, `pnpm prototype`).
+- **Don't** render native `<select>` elements anywhere in `src/`.
+- **Don't** add a 4th side-by-side Workshop column or switch away from the 3-column Workshop skeleton for guided exercises.
+- **Don't** exceed `font-weight: 500` in UI chrome or add unverified external image/font network requests that violate Tauri's offline CSP.
+- **Don't** add `≤ 740px` mobile tab layouts; preserve the `≥ 1024×720` desktop geometry floor.

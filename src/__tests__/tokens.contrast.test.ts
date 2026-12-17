@@ -83,15 +83,6 @@ function mixOklab(a: Rgb, b: Rgb, pctA: number): Rgb {
   });
 }
 
-function compositeOver(fg: Rgba, bg: Rgb): Rgb {
-  const a = clamp01(fg.a);
-  return {
-    r: fg.r * a + bg.r * (1 - a),
-    g: fg.g * a + bg.g * (1 - a),
-    b: fg.b * a + bg.b * (1 - a),
-  };
-}
-
 function hexToRgb(hex: string): Rgb {
   const clean = hex.replace("#", "");
   return {
@@ -191,34 +182,23 @@ const lightVars = {
   ...rootBase,
   ...extractVarsForBlock(
     tokensCss,
-    /:root,\s*:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/
+    /:root,\s*:root\[data-surface-theme="light"\]\s*\{([\s\S]*?)\}/
   ),
 };
 const darkVars = {
   ...rootBase,
   ...extractVarsForBlock(
     tokensCss,
-    /:root\[data-theme="dark"\]\s*\{([\s\S]*?)\}/
+    /:root\[data-surface-theme="dark"\]\s*\{([\s\S]*?)\}/
   ),
 };
 
-describe("Arc UI v3.2 design tokens", () => {
-  it("keeps all neutral scale tokens strictly zero-chroma", () => {
-    for (let i = 0; i <= 11; i++) {
-      expect(rootBase[`--neutral-${i}`]).toMatch(/^oklch\([\d.]+%\s+0\s+0\)$/);
-    }
-    for (const token of [
-      "--background",
-      "--surface",
-      "--surface-raised",
-      "--surface-muted",
-      "--surface-subtle",
-      "--border",
-      "--border-subtle",
-      "--border-strong",
-    ]) {
-      expect(darkVars[token]).toMatch(/^oklch\([\d.]+%\s+0\s+0\)$/);
-    }
+describe("Camp + Workshop shared semantic & motion tokens", () => {
+  it("retires legacy 8-color data-accent blocks, data-theme selectors, and --arc-hero-bg hero mesh tokens", () => {
+    expect(tokensCss).not.toContain("data-accent=");
+    expect(tokensCss).not.toContain("data-theme=");
+    expect(tokensCss).not.toContain("--arc-hero-bg");
+    expect(tokensCss).not.toContain("--hero-text-secondary");
   });
 
   it("meets WCAG 2.1 AA (>= 4.5:1) for light and dark text, surfaces, semantic tones, danger buttons, badges, and syntax tokens", () => {
@@ -332,104 +312,6 @@ describe("Arc UI v3.2 design tokens", () => {
     }
   });
 
-  it("meets WCAG 2.1 AA (>= 4.5:1) for hero secondary text across all hero gradient stops", () => {
-    const lightStops = ["#ecd0d1", "#c9daf9", "#efe5c6", "#faf9f7"];
-    for (const stop of lightStops) {
-      const ratio = contrastRatio(
-        parseColor(lightVars["--hero-text-secondary"], lightVars),
-        hexToRgb(stop)
-      );
-      expect(
-        ratio,
-        `light --hero-text-secondary on hero stop ${stop} was ${ratio.toFixed(2)}:1`
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-
-    const darkStops = ["#543135", "#253654", "#443d2c", "#1c1d20"];
-    for (const stop of darkStops) {
-      const ratio = contrastRatio(
-        parseColor(darkVars["--hero-text-secondary"], darkVars),
-        hexToRgb(stop)
-      );
-      expect(
-        ratio,
-        `dark --hero-text-secondary on hero stop ${stop} was ${ratio.toFixed(2)}:1`
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it("meets WCAG 2.1 AA (>= 4.5:1) for all 8 accent presets across surfaces and soft-tint pills in light and dark themes", () => {
-    const accents = [
-      "neutral",
-      "violet",
-      "blue",
-      "green",
-      "amber",
-      "orange",
-      "coral",
-      "rose",
-    ];
-    const surfaces = [
-      "--background",
-      "--surface",
-      "--surface-raised",
-      "--surface-muted",
-    ];
-
-    for (const accent of accents) {
-      const lightAccent = {
-        ...lightVars,
-        ...extractVarsForBlock(
-          tokensCss,
-          new RegExp(`:root\\[data-accent="${accent}"\\]\\s*\\{([^}]*)\\}`)
-        ),
-      };
-      const darkAccent = {
-        ...darkVars,
-        ...extractVarsForBlock(
-          tokensCss,
-          new RegExp(
-            `:root\\[data-theme="dark"\\]\\[data-accent="${accent}"\\]\\s*\\{([^}]*)\\}`
-          )
-        ),
-      };
-
-      for (const [themeName, themeVars] of [
-        ["light", lightAccent],
-        ["dark", darkAccent],
-      ] as const) {
-        const btnRatio = contrastRatio(
-          parseColor(themeVars["--control-glyph"], themeVars),
-          parseColor(themeVars["--control-on"], themeVars)
-        );
-        expect(
-          btnRatio,
-          `${themeName} accent=${accent} control glyph/on was ${btnRatio.toFixed(2)}:1`
-        ).toBeGreaterThanOrEqual(4.5);
-
-        const accentRgb = parseColor(themeVars["--accent"], themeVars);
-        const accentStrongRgb = parseColor(themeVars["--accent-strong"], themeVars);
-        const accentSubtleRgba = parseRgba(themeVars["--accent-subtle"], themeVars);
-
-        for (const surface of surfaces) {
-          const bgRgb = parseColor(themeVars[surface], themeVars);
-          const directRatio = contrastRatio(accentRgb, bgRgb);
-          expect(
-            directRatio,
-            `${themeName} accent=${accent} --accent on ${surface} was ${directRatio.toFixed(2)}:1`
-          ).toBeGreaterThanOrEqual(4.5);
-
-          const subtleBg = compositeOver(accentSubtleRgba, bgRgb);
-          const subtleRatio = contrastRatio(accentStrongRgb, subtleBg);
-          expect(
-            subtleRatio,
-            `${themeName} accent=${accent} --accent-strong on --accent-subtle over ${surface} was ${subtleRatio.toFixed(2)}:1`
-          ).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    }
-  });
-
   it("respects prefers-reduced-motion by collapsing all duration tokens to 0ms", () => {
     const reducedBlock = extractVarsForBlock(
       tokensCss,
@@ -443,6 +325,146 @@ describe("Arc UI v3.2 design tokens", () => {
       "--duration-spring",
     ]) {
       expect(reducedBlock[token]).toBe("0ms");
+    }
+  });
+});
+
+describe("Dual-scene Camp & Workshop design tokens (Spec #70)", () => {
+  const dualScenePalettes = [
+    {
+      name: "camp-light",
+      selector:
+        /:root\[data-surface="camp"\]\[data-surface-theme="light"\],\s*\[data-scene="camp"\]\[data-scene-theme="light"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#ffffff",
+        "--scene-wash": "#f6f7f5",
+        "--scene-stroke": "#e4e7e3",
+        "--scene-ink": "#1b2823",
+        "--scene-accent": "#126349",
+        "--scene-good": "#187457",
+        "--scene-bad": "#b94124",
+        "--scene-sky": "#faf4e5",
+      },
+      hasSky: true,
+    },
+    {
+      name: "camp-dark",
+      selector:
+        /:root\[data-surface="camp"\]\[data-surface-theme="dark"\],\s*\[data-scene="camp"\]\[data-scene-theme="dark"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#181d1c",
+        "--scene-wash": "#131816",
+        "--scene-stroke": "#313936",
+        "--scene-ink": "#f1f5f3",
+        "--scene-accent": "#8be0be",
+        "--scene-good": "#70dcb0",
+        "--scene-bad": "#ffa085",
+        "--scene-sky": "#202f36",
+      },
+      hasSky: true,
+    },
+    {
+      name: "workshop-dark",
+      selector:
+        /:root\[data-surface="workshop"\]\[data-surface-theme="dark"\],\s*\[data-scene="workshop"\]\[data-scene-theme="dark"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#191919",
+        "--scene-wash": "#121214",
+        "--scene-stroke": "#303035",
+        "--scene-ink": "#f6f5fa",
+        "--scene-accent": "#b9afff",
+        "--scene-select": "#29253e",
+      },
+      hasSky: false,
+    },
+    {
+      name: "workshop-light",
+      selector:
+        /:root\[data-surface="workshop"\]\[data-surface-theme="light"\],\s*\[data-scene="workshop"\]\[data-scene-theme="light"\]\s*\{([\s\S]*?)\}/,
+      expected: {
+        "--scene-paper": "#ffffff",
+        "--scene-wash": "#f7f7fb",
+        "--scene-stroke": "#e4e4ed",
+        "--scene-ink": "#20202e",
+        "--scene-accent": "#5846bd",
+        "--scene-select": "#ecebf9",
+      },
+      hasSky: false,
+    },
+  ] as const;
+
+  it("defines exact Camp Light/Dark and Workshop Dark/Light palette baselines and passes WCAG 2.1 AA (>= 4.5:1) across all foreground/background pairs", () => {
+    const allForegrounds = [
+      "--scene-ink",
+      "--scene-sub",
+      "--scene-quiet",
+      "--scene-accent",
+      "--scene-good",
+      "--scene-bad",
+    ];
+    const baseSurfaces = ["--scene-paper", "--scene-wash"];
+
+    for (const palette of dualScenePalettes) {
+      const vars = {
+        ...rootBase,
+        ...extractVarsForBlock(tokensCss, palette.selector),
+      };
+
+      for (const [token, hex] of Object.entries(palette.expected)) {
+        expect(vars[token], `${palette.name} ${token}`).toBe(hex);
+      }
+
+      for (const fg of allForegrounds) {
+        for (const bg of baseSurfaces) {
+          const ratio = contrastRatio(parseColor(vars[fg], vars), parseColor(vars[bg], vars));
+          expect(
+            ratio,
+            `${palette.name} ${fg} on ${bg} was ${ratio.toFixed(2)}:1`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+
+      for (const fg of ["--scene-ink", "--scene-sub", "--scene-accent"]) {
+        const ratio = contrastRatio(
+          parseColor(vars[fg], vars),
+          parseColor(vars["--scene-select"], vars)
+        );
+        expect(
+          ratio,
+          `${palette.name} ${fg} on --scene-select was ${ratio.toFixed(2)}:1`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      const primaryBtnRatio = contrastRatio(
+        parseColor(vars["--scene-on-accent"], vars),
+        parseColor(vars["--scene-accent"], vars)
+      );
+      expect(
+        primaryBtnRatio,
+        `${palette.name} --scene-on-accent on --scene-accent was ${primaryBtnRatio.toFixed(2)}:1`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const passedDotRatio = contrastRatio(
+        parseColor(vars["--scene-paper"], vars),
+        parseColor(vars["--scene-good"], vars)
+      );
+      expect(
+        passedDotRatio,
+        `${palette.name} --scene-paper on --scene-good was ${passedDotRatio.toFixed(2)}:1`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      if (palette.hasSky) {
+        for (const fg of ["--scene-ink", "--scene-sub", "--scene-quiet", "--scene-accent"]) {
+          const ratio = contrastRatio(
+            parseColor(vars[fg], vars),
+            parseColor(vars["--scene-sky"], vars)
+          );
+          expect(
+            ratio,
+            `${palette.name} ${fg} on --scene-sky was ${ratio.toFixed(2)}:1`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
   });
 });

@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use codelab_core::{
-    AccentPreset, AcpAgentPreset, App, AppCommand, AppConfig, AppEvent, AppResponse,
-    CourseLanguage, ErrorCode, GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings, Locale,
-    RecordRecentWorkspaceInput, ShutdownReport, StoreKind, ThemeMode, TrustSource, TrustSourceKind,
-    TutorSettingsPatch, UpdateSettingsPatch,
+    AcpAgentPreset, App, AppCommand, AppConfig, AppEvent, AppResponse, CourseLanguage,
+    DailyActivity, ErrorCode, GLOBAL_DATA_SCHEMA_VERSION, GlobalSettings, LearningActivitySummary,
+    Locale, RecordRecentWorkspaceInput, ShutdownReport, StoreKind, ThemeMode, TrustSource,
+    TrustSourceKind, TutorSettingsPatch, UpdateSettingsPatch,
 };
 use tempfile::TempDir;
 
@@ -23,8 +23,8 @@ fn cold_start_bootstrap_returns_default_settings_and_empty_collections() {
             assert_eq!(
                 bootstrap.settings,
                 GlobalSettings {
-                    theme: ThemeMode::Light,
-                    accent: AccentPreset::Neutral,
+                    home_theme: ThemeMode::Light,
+                    workbench_theme: ThemeMode::Dark,
                     code_font_size: 13.5,
                     locale: Locale::ZhCn,
                     preferred_ide: Default::default(),
@@ -50,8 +50,8 @@ fn updating_settings_emits_event_and_persists_across_restart() {
 
     let updated = app
         .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
-            theme: Some(ThemeMode::Dark),
-            accent: Some(AccentPreset::Violet),
+            home_theme: Some(ThemeMode::Dark),
+            workbench_theme: Some(ThemeMode::Light),
             code_font_size: Some(15.0),
             locale: Some(Locale::EnUs),
             ..Default::default()
@@ -59,8 +59,8 @@ fn updating_settings_emits_event_and_persists_across_restart() {
         .expect("update settings");
 
     let expected = GlobalSettings {
-        theme: ThemeMode::Dark,
-        accent: AccentPreset::Violet,
+        home_theme: ThemeMode::Dark,
+        workbench_theme: ThemeMode::Light,
         code_font_size: 15.0,
         locale: Locale::EnUs,
         preferred_ide: Default::default(),
@@ -575,14 +575,16 @@ fn ipc_wire_json_roundtrips_commands_responses_and_domain_errors() {
     })
     .expect("open app");
 
-    let raw_cmd = r#"{"type":"updateSettings","payload":{"theme":"dark","accent":"blue","codeFontSize":12.5,"locale":"en-US"}}"#;
+    let raw_cmd = r#"{"type":"updateSettings","payload":{"homeTheme":"dark","workbenchTheme":"light","codeFontSize":12.5,"locale":"en-US"}}"#;
     let cmd: AppCommand = serde_json::from_str(raw_cmd).expect("parse command JSON");
     let response = app.execute(cmd).expect("execute");
     let serialized = serde_json::to_value(&response).expect("serialize response");
 
     assert_eq!(serialized["type"], "settings");
-    assert_eq!(serialized["payload"]["theme"], "dark");
-    assert_eq!(serialized["payload"]["accent"], "blue");
+    assert_eq!(serialized["payload"]["homeTheme"], "dark");
+    assert_eq!(serialized["payload"]["workbenchTheme"], "light");
+    assert!(serialized["payload"].get("theme").is_none());
+    assert!(serialized["payload"].get("accent").is_none());
     assert_eq!(serialized["payload"]["codeFontSize"], 12.5);
     assert_eq!(serialized["payload"]["locale"], "en-US");
 
@@ -709,7 +711,8 @@ fn legacy_claude_and_codex_settings_migrate_in_place_without_quarantining_other_
             bootstrap.recovery_notices
         );
         assert_eq!(bootstrap.trust_entries.len(), 1);
-        assert_eq!(bootstrap.settings.theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.home_theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
         assert_eq!(bootstrap.settings.tutor.preset, expected_preset);
         assert_eq!(bootstrap.settings.tutor.command, expected_cmd);
 
@@ -778,4 +781,470 @@ fn custom_tutor_commands_are_preserved_across_restarts_for_every_preset() {
         assert_eq!(settings.tutor.preset, preset);
         assert_eq!(settings.tutor.command, custom_cmd);
     }
+}
+
+#[test]
+fn dual_scene_themes_default_and_persist_independently_across_restarts() {
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app");
+    let events = app.subscribe();
+
+    let AppResponse::Bootstrap(bootstrap) = app.execute(AppCommand::Bootstrap).expect("bootstrap")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert_eq!(bootstrap.settings.home_theme, ThemeMode::Light);
+    assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
+
+    // Updating homeTheme must not clobber workbenchTheme.
+    let AppResponse::Settings(after_home) = app
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            home_theme: Some(ThemeMode::Dark),
+            ..Default::default()
+        }))
+        .expect("update homeTheme")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(after_home.home_theme, ThemeMode::Dark);
+    assert_eq!(after_home.workbench_theme, ThemeMode::Dark);
+    assert_eq!(
+        events.try_recv().expect("homeTheme event"),
+        AppEvent::SettingsUpdated(after_home.clone())
+    );
+
+    // Updating workbenchTheme must not clobber homeTheme.
+    let AppResponse::Settings(after_workbench) = app
+        .execute(AppCommand::UpdateSettings(UpdateSettingsPatch {
+            workbench_theme: Some(ThemeMode::Light),
+            ..Default::default()
+        }))
+        .expect("update workbenchTheme")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(after_workbench.home_theme, ThemeMode::Dark);
+    assert_eq!(after_workbench.workbench_theme, ThemeMode::Light);
+    assert_eq!(
+        events.try_recv().expect("workbenchTheme event"),
+        AppEvent::SettingsUpdated(after_workbench.clone())
+    );
+
+    drop(app);
+
+    let restarted = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("reopen app");
+    let AppResponse::Settings(persisted) = restarted
+        .execute(AppCommand::GetSettings)
+        .expect("get settings after restart")
+    else {
+        panic!("expected Settings");
+    };
+    assert_eq!(persisted.home_theme, ThemeMode::Dark);
+    assert_eq!(persisted.workbench_theme, ThemeMode::Light);
+}
+
+#[test]
+fn legacy_settings_without_dual_scene_themes_load_losslessly_with_theme_fallback() {
+    for (legacy_theme, expected_home) in [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)] {
+        let dir = TempDir::new().expect("temp dir");
+        std::fs::write(
+            dir.path().join("settings.json"),
+            serde_json::json!({
+                "schemaVersion": GLOBAL_DATA_SCHEMA_VERSION,
+                "data": {
+                    "theme": legacy_theme,
+                    "accent": "blue",
+                    "codeFontSize": 15.0,
+                    "locale": "en-US",
+                    "preferredIde": "goLand"
+                }
+            })
+            .to_string(),
+        )
+        .expect("write legacy settings.json");
+
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+
+        assert!(
+            bootstrap.recovery_notices.is_empty(),
+            "legacy settings must not trigger recovery: {:?}",
+            bootstrap.recovery_notices
+        );
+        assert_eq!(bootstrap.settings.home_theme, expected_home);
+        assert_eq!(bootstrap.settings.workbench_theme, ThemeMode::Dark);
+        assert_eq!(bootstrap.settings.code_font_size, 15.0);
+        assert_eq!(bootstrap.settings.locale, Locale::EnUs);
+        assert_eq!(
+            bootstrap.settings.preferred_ide,
+            codelab_core::ExternalIde::GoLand
+        );
+
+        let serialized_settings =
+            serde_json::to_value(&bootstrap.settings).expect("serialize settings");
+        assert!(serialized_settings.get("theme").is_none());
+        assert!(serialized_settings.get("accent").is_none());
+
+        let corrupt_files: Vec<_> = std::fs::read_dir(dir.path())
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt."))
+            .collect();
+        assert!(
+            corrupt_files.is_empty(),
+            "unexpected corrupt backups: {corrupt_files:?}"
+        );
+    }
+
+    // Also verify IPC wire JSON roundtrip for homeTheme / workbenchTheme
+    let dir = TempDir::new().expect("temp dir");
+    let app = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("open app");
+    let cmd: AppCommand = serde_json::from_str(
+        r#"{"type":"updateSettings","payload":{"homeTheme":"dark","workbenchTheme":"light"}}"#,
+    )
+    .expect("parse dual-scene patch JSON");
+    let response = app.execute(cmd).expect("execute patch");
+    let json = serde_json::to_value(&response).expect("serialize response");
+    assert_eq!(json["type"], "settings");
+    assert_eq!(json["payload"]["homeTheme"], "dark");
+    assert_eq!(json["payload"]["workbenchTheme"], "light");
+}
+
+#[test]
+fn learning_activity_starts_empty_and_recovers_from_corrupt_store() {
+    let dir = TempDir::new().expect("temp dir");
+    {
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(
+            bootstrap.activity,
+            LearningActivitySummary {
+                days: Vec::new(),
+                current_streak_days: 0,
+                total_completed: 0,
+            }
+        );
+        assert!(bootstrap.recovery_notices.is_empty());
+        assert!(!dir.path().join("activity.json").exists());
+    }
+
+    // Corrupt JSON -> quarantined + recovery notice
+    std::fs::write(dir.path().join("activity.json"), "{broken activity").expect("write corrupt");
+    {
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open with corrupt activity");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity, LearningActivitySummary::default());
+        assert_eq!(bootstrap.recovery_notices.len(), 1);
+        assert_eq!(bootstrap.recovery_notices[0].store, StoreKind::Activity);
+        assert_eq!(
+            bootstrap.recovery_notices[0].error_code,
+            ErrorCode::StorageCorrupted
+        );
+        let backup = bootstrap.recovery_notices[0]
+            .backup_path
+            .as_deref()
+            .expect("backup path");
+        assert!(std::path::Path::new(backup).exists());
+    }
+
+    // Domain-invalid payloads (invalid date, zero count, duplicate date) -> quarantined + recovered
+    for invalid_payload in [
+        vec![DailyActivity {
+            date: "2026-02-30".into(),
+            completed_count: 1,
+        }],
+        vec![DailyActivity {
+            date: "2026-04-01".into(),
+            completed_count: 0,
+        }],
+        vec![
+            DailyActivity {
+                date: "2026-04-01".into(),
+                completed_count: 1,
+            },
+            DailyActivity {
+                date: "2026-04-01".into(),
+                completed_count: 2,
+            },
+        ],
+    ] {
+        std::fs::write(
+            dir.path().join("activity.json"),
+            serde_json::json!({
+                "schemaVersion": GLOBAL_DATA_SCHEMA_VERSION,
+                "data": invalid_payload
+            })
+            .to_string(),
+        )
+        .expect("write domain-invalid activity");
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open with invalid activity");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity, LearningActivitySummary::default());
+        assert_eq!(bootstrap.recovery_notices.len(), 1);
+        assert_eq!(bootstrap.recovery_notices[0].store, StoreKind::Activity);
+    }
+
+    // Clean restart yields zero recovery notices
+    let clean = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("reopen clean");
+    let AppResponse::Bootstrap(bootstrap) =
+        clean.execute(AppCommand::Bootstrap).expect("bootstrap")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert!(bootstrap.recovery_notices.is_empty());
+    assert_eq!(bootstrap.activity, LearningActivitySummary::default());
+}
+
+fn seed_activity_days(dir: &std::path::Path, days: &[DailyActivity]) {
+    std::fs::write(
+        dir.join("activity.json"),
+        serde_json::json!({
+            "schemaVersion": GLOBAL_DATA_SCHEMA_VERSION,
+            "data": days
+        })
+        .to_string(),
+    )
+    .expect("seed activity.json");
+}
+
+#[test]
+fn learning_activity_computes_streak_for_today_yesterday_and_gaps() {
+    use chrono::{Duration, Local};
+
+    let today = Local::now().date_naive();
+    let day = |offset: i64| {
+        (today - Duration::days(offset))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+
+    // 1. Consecutive 3 days ending today (out-of-order on disk -> sorted ascending in summary)
+    {
+        let dir = TempDir::new().expect("temp dir");
+        seed_activity_days(
+            dir.path(),
+            &[
+                DailyActivity {
+                    date: day(0),
+                    completed_count: 2,
+                },
+                DailyActivity {
+                    date: day(2),
+                    completed_count: 1,
+                },
+                DailyActivity {
+                    date: day(1),
+                    completed_count: 3,
+                },
+            ],
+        );
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity.current_streak_days, 3);
+        assert_eq!(bootstrap.activity.total_completed, 6);
+        assert_eq!(
+            bootstrap.activity.days,
+            vec![
+                DailyActivity {
+                    date: day(2),
+                    completed_count: 1,
+                },
+                DailyActivity {
+                    date: day(1),
+                    completed_count: 3,
+                },
+                DailyActivity {
+                    date: day(0),
+                    completed_count: 2,
+                },
+            ]
+        );
+    }
+
+    // 2. Consecutive 3 days ending yesterday (today has 0 -> streak stays alive)
+    {
+        let dir = TempDir::new().expect("temp dir");
+        seed_activity_days(
+            dir.path(),
+            &[
+                DailyActivity {
+                    date: day(3),
+                    completed_count: 1,
+                },
+                DailyActivity {
+                    date: day(2),
+                    completed_count: 2,
+                },
+                DailyActivity {
+                    date: day(1),
+                    completed_count: 2,
+                },
+            ],
+        );
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity.current_streak_days, 3);
+        assert_eq!(bootstrap.activity.total_completed, 5);
+    }
+
+    // 3. Gap yesterday (today + 2 days ago -> streak truncated to 1)
+    {
+        let dir = TempDir::new().expect("temp dir");
+        seed_activity_days(
+            dir.path(),
+            &[
+                DailyActivity {
+                    date: day(2),
+                    completed_count: 4,
+                },
+                DailyActivity {
+                    date: day(0),
+                    completed_count: 1,
+                },
+            ],
+        );
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity.current_streak_days, 1);
+        assert_eq!(bootstrap.activity.total_completed, 5);
+    }
+
+    // 4. Neither today nor yesterday completed -> streak is 0
+    {
+        let dir = TempDir::new().expect("temp dir");
+        seed_activity_days(
+            dir.path(),
+            &[
+                DailyActivity {
+                    date: day(3),
+                    completed_count: 2,
+                },
+                DailyActivity {
+                    date: day(2),
+                    completed_count: 2,
+                },
+            ],
+        );
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let AppResponse::Bootstrap(bootstrap) =
+            app.execute(AppCommand::Bootstrap).expect("bootstrap")
+        else {
+            panic!("expected Bootstrap");
+        };
+        assert_eq!(bootstrap.activity.current_streak_days, 0);
+        assert_eq!(bootstrap.activity.total_completed, 4);
+    }
+}
+
+#[test]
+fn clear_learning_activity_resets_store_emits_event_and_roundtrips_wire_json() {
+    use chrono::Local;
+
+    let dir = TempDir::new().expect("temp dir");
+    let today = Local::now().date_naive().format("%Y-%m-%d").to_string();
+    seed_activity_days(
+        dir.path(),
+        &[DailyActivity {
+            date: today,
+            completed_count: 3,
+        }],
+    );
+
+    {
+        let app = App::open(AppConfig {
+            data_dir: dir.path().to_path_buf(),
+        })
+        .expect("open app");
+        let events = app.subscribe();
+
+        let cmd: AppCommand =
+            serde_json::from_str(r#"{"type":"clearLearningActivity"}"#).expect("parse command");
+        let response = app.execute(cmd).expect("clear activity");
+        let serialized = serde_json::to_value(&response).expect("serialize response");
+        assert_eq!(serialized["type"], "activityUpdated");
+        assert_eq!(serialized["payload"]["days"], serde_json::json!([]));
+        assert_eq!(serialized["payload"]["currentStreakDays"], 0);
+        assert_eq!(serialized["payload"]["totalCompleted"], 0);
+
+        assert_eq!(
+            events.try_recv().expect("activityUpdated event"),
+            AppEvent::ActivityUpdated(LearningActivitySummary::default())
+        );
+    }
+
+    let restarted = App::open(AppConfig {
+        data_dir: dir.path().to_path_buf(),
+    })
+    .expect("reopen app");
+    let AppResponse::Bootstrap(bootstrap) =
+        restarted.execute(AppCommand::Bootstrap).expect("bootstrap")
+    else {
+        panic!("expected Bootstrap");
+    };
+    assert_eq!(bootstrap.activity, LearningActivitySummary::default());
 }

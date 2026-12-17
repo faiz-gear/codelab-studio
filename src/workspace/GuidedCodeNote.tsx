@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookOpenIcon, CloseIcon } from "../components/Icons";
 import type { ExerciseGuidance } from "../core/contracts";
@@ -19,25 +19,43 @@ export interface GuidedCodeNoteProps {
   onFocusEditHandled?: (signal: number) => void;
 }
 
-function findVerticalClipBounds(node: HTMLElement): { top: number; bottom: number } {
+function findClipBounds(node: HTMLElement): {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+} {
   let top = 0;
   let bottom = window.innerHeight;
+  let left = 0;
+  let right = window.innerWidth;
   let current = node.parentElement;
   while (current && current !== document.body && current !== document.documentElement) {
-    const { overflowY } = window.getComputedStyle(current);
-    if (
+    const { overflowY, overflowX } = window.getComputedStyle(current);
+    const clipsY =
       overflowY === "hidden" ||
       overflowY === "clip" ||
       overflowY === "auto" ||
-      overflowY === "scroll"
-    ) {
+      overflowY === "scroll";
+    const clipsX =
+      overflowX === "hidden" ||
+      overflowX === "clip" ||
+      overflowX === "auto" ||
+      overflowX === "scroll";
+    if (clipsY || clipsX) {
       const rect = current.getBoundingClientRect();
-      top = Math.max(top, rect.top);
-      bottom = Math.min(bottom, rect.bottom);
+      if (clipsY) {
+        top = Math.max(top, rect.top);
+        bottom = Math.min(bottom, rect.bottom);
+      }
+      if (clipsX) {
+        left = Math.max(left, rect.left);
+        right = Math.min(right, rect.right);
+      }
     }
     current = current.parentElement;
   }
-  return { top, bottom };
+  return { top, bottom, left, right };
 }
 
 export function GuidedCodeNote({
@@ -127,8 +145,12 @@ export function GuidedCodeNote({
         const model = editor.getModel();
         if (!model) return null;
         const line = Math.max(1, Math.min(anchorLine, model.getLineCount()));
+        const maxCol = model.getLineMaxColumn(line);
+        const layout = editor.getLayoutInfo();
+        const visibleCap = Math.max(1, Math.floor(layout.viewportColumn) - 16);
+        const column = Math.min(maxCol, visibleCap);
         return {
-          position: { lineNumber: line, column: model.getLineMaxColumn(line) },
+          position: { lineNumber: line, column },
           preference: [monaco.editor.ContentWidgetPositionPreference.EXACT],
         };
       },
@@ -138,10 +160,12 @@ export function GuidedCodeNote({
     editor.addContentWidget(widget);
     const contentSub = editor.onDidChangeModelContent(() => editor.layoutContentWidget(widget));
     const modelSub = editor.onDidChangeModel(() => editor.layoutContentWidget(widget));
+    const layoutSub = editor.onDidLayoutChange(() => editor.layoutContentWidget(widget));
     editor.layoutContentWidget(widget);
     return () => {
       contentSub.dispose();
       modelSub.dispose();
+      layoutSub.dispose();
       editor.removeContentWidget(widget);
     };
   }, [anchorLine, editor, host, modelVersion, path]);
@@ -186,25 +210,26 @@ export function GuidedCodeNote({
   }, [anchorLine, editor, focusEditSignal, modelVersion, targetEndLine, targetStartLine]);
 
   // Keep the popover cleanly clamped inside the clipping container and viewport (including 1024x720)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!showing) return;
     const align = () => {
-      const markerRect = host.getBoundingClientRect();
+      const card = cardRef.current;
+      const anchor = card?.parentElement;
+      const markerRect = (anchor ?? host).getBoundingClientRect();
       const viewport = editor.getDomNode()?.getBoundingClientRect();
       if (!viewport) return;
-      const horizontalLeft = Math.max(0, viewport.left);
-      const horizontalRight = Math.min(window.innerWidth, viewport.right);
-      const width = Math.min(310, Math.max(210, Math.floor(horizontalRight - horizontalLeft - 24)));
+      const clipBounds = findClipBounds(host);
+      const horizontalLeft = Math.max(clipBounds.left, viewport.left);
+      const horizontalRight = Math.min(clipBounds.right, viewport.right);
+      const width = Math.min(310, Math.max(200, Math.floor(horizontalRight - horizontalLeft - 24)));
       const maxOffset = Math.min(0, Math.floor(horizontalRight - markerRect.left - width - 12));
       const minOffset = Math.floor(horizontalLeft - markerRect.left + 12);
       const offset = Math.max(minOffset, maxOffset);
       host.style.setProperty("--guided-note-width", `${width}px`);
       host.style.setProperty("--guided-note-offset", `${offset}px`);
 
-      const clipBounds = findVerticalClipBounds(host);
       const gap = 6;
-      const margin = 12;
-      const card = cardRef.current;
+      const margin = 10;
       const list = card?.querySelector<HTMLElement>(".guided-note-list") ?? null;
       const naturalCardHeight = card
         ? card.offsetHeight + (list ? Math.max(0, list.scrollHeight - list.clientHeight) : 0)
@@ -222,7 +247,7 @@ export function GuidedCodeNote({
       if (available > 0 && available < naturalCardHeight) {
         const headingHeight =
           card?.querySelector<HTMLElement>(".guided-note-heading")?.offsetHeight ?? 24;
-        const bodyBudget = Math.max(60, available - headingHeight - 28);
+        const bodyBudget = Math.max(40, available - headingHeight - 28);
         host.style.setProperty("--guided-note-body-max-height", `${bodyBudget}px`);
       } else {
         host.style.removeProperty("--guided-note-body-max-height");
@@ -231,6 +256,7 @@ export function GuidedCodeNote({
     align();
     let frame = 0;
     const schedule = () => {
+      align();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(align);
     };
@@ -238,6 +264,14 @@ export function GuidedCodeNote({
     const layoutSub = editor.onDidLayoutChange(schedule);
     const contentSub = editor.onDidChangeModelContent(schedule);
     window.addEventListener("resize", schedule);
+    let hostMutationObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined") {
+      hostMutationObserver = new MutationObserver(schedule);
+      hostMutationObserver.observe(host, {
+        attributes: true,
+        attributeFilter: ["style"],
+      });
+    }
     let cardObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined" && cardRef.current) {
       cardObserver = new ResizeObserver(schedule);
@@ -249,6 +283,7 @@ export function GuidedCodeNote({
       layoutSub.dispose();
       contentSub.dispose();
       window.removeEventListener("resize", schedule);
+      hostMutationObserver?.disconnect();
       cardObserver?.disconnect();
     };
   }, [anchorLine, editor, host, pinned, showing]);

@@ -1,12 +1,14 @@
 import { ArcButton } from "./arc/ArcButton";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { CoreClient } from "../core/client";
-import type {
-  GlobalSettings,
-  TrustEntry,
-  TrustSource,
-  UpdateSettingsPatch,
-  WorkspaceSummary,
+import {
+  EMPTY_LEARNING_ACTIVITY,
+  type GlobalSettings,
+  type LearningActivitySummary,
+  type TrustEntry,
+  type TrustSource,
+  type UpdateSettingsPatch,
+  type WorkspaceSummary,
 } from "../core/contracts";
 import { TutorSettingsPanel } from "../tutor/TutorSettingsPanel";
 import { EditorSettingsPanel } from "./EditorSettingsPanel";
@@ -36,31 +38,32 @@ export interface RuntimeSettingsDialogProps extends RuntimePanelProps {
   settings: GlobalSettings;
   initialTab?: SettingsTab;
   trustEntries?: TrustEntry[];
+  activity?: LearningActivitySummary;
   activeWorkspace?: WorkspaceSummary | null;
   activeCourseTrusted?: boolean;
   onUpdateSettings: (patch: UpdateSettingsPatch) => Promise<void> | void;
-  onCopyThemeConfig?: () => void;
   onSavedTutorConfig?: () => void;
   onRevokeTrustEntry?: (source: TrustSource) => Promise<void>;
+  onClearLearningActivity?: () => Promise<void>;
   onClearTutorHistory?: (workspaceId: number) => Promise<void>;
   onResetWorkspaceProgress?: (workspaceId: number) => Promise<void>;
   onClose: () => void;
 }
 
 const noopAsync = async () => {};
-const noop = () => {};
 
 export function RuntimeSettingsDialog({
   client,
   settings,
   initialTab = "runtime",
   trustEntries = [],
+  activity = EMPTY_LEARNING_ACTIVITY,
   activeWorkspace = null,
   activeCourseTrusted = false,
   onUpdateSettings,
-  onCopyThemeConfig = noop,
   onSavedTutorConfig,
   onRevokeTrustEntry = noopAsync,
+  onClearLearningActivity = noopAsync,
   onClearTutorHistory = noopAsync,
   onResetWorkspaceProgress = noopAsync,
   onClose,
@@ -263,7 +266,6 @@ export function RuntimeSettingsDialog({
                 settings={settings}
                 messages={messages}
                 onUpdateSettings={onUpdateSettings}
-                onCopyThemeConfig={onCopyThemeConfig}
               />
             )}
           </div>
@@ -281,9 +283,11 @@ export function RuntimeSettingsDialog({
                 locale={settings.locale}
                 messages={messages}
                 trustEntries={trustEntries}
+                activity={activity}
                 activeWorkspace={activeWorkspace}
                 activeCourseTrusted={activeCourseTrusted}
                 onRevokeTrustEntry={onRevokeTrustEntry}
+                onClearLearningActivity={onClearLearningActivity}
                 onClearTutorHistory={onClearTutorHistory}
                 onResetWorkspaceProgress={onResetWorkspaceProgress}
               />

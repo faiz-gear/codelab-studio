@@ -1,16 +1,6 @@
 (function hydrateAppearanceCache() {
   var CACHE_KEY = "codelab.appearance.v1";
   var VALID_THEMES = { light: true, dark: true };
-  var VALID_ACCENTS = {
-    neutral: true,
-    violet: true,
-    blue: true,
-    green: true,
-    amber: true,
-    orange: true,
-    coral: true,
-    rose: true,
-  };
   var VALID_LOCALES = { "zh-CN": true, "en-US": true };
 
   try {
@@ -18,12 +8,22 @@
     if (!raw) return;
     var parsed = JSON.parse(raw);
     var root = document.documentElement;
-    if (parsed && VALID_THEMES[parsed.theme]) {
-      root.dataset.theme = parsed.theme;
-    }
-    if (parsed && VALID_ACCENTS[parsed.accent]) {
-      root.dataset.accent = parsed.accent;
-    }
+    var homeTheme =
+      parsed && VALID_THEMES[parsed.homeTheme]
+        ? parsed.homeTheme
+        : parsed && VALID_THEMES[parsed.theme]
+          ? parsed.theme
+          : "light";
+    var workbenchTheme =
+      parsed && VALID_THEMES[parsed.workbenchTheme]
+        ? parsed.workbenchTheme
+        : "dark";
+
+    root.dataset.homeTheme = homeTheme;
+    root.dataset.workbenchTheme = workbenchTheme;
+    root.dataset.surface = "camp";
+    root.dataset.surfaceTheme = homeTheme;
+
     if (
       parsed &&
       typeof parsed.codeFontSize === "number" &&

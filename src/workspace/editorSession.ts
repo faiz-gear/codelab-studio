@@ -28,6 +28,7 @@ interface EditorState {
   tabs: EditorTab[];
   activePath: string | null;
   treeVersion: number;
+  saveVersion: number;
   busy: boolean;
   error: DomainError | null;
   executionConflict: number;
@@ -57,6 +58,7 @@ export class WorkspaceEditorSession {
     tabs: [],
     activePath: null,
     treeVersion: 0,
+    saveVersion: 0,
     busy: false,
     error: null,
     executionConflict: 0,
@@ -248,6 +250,9 @@ export class WorkspaceEditorSession {
         for (const file of outcome.payload.saved) {
           this.updateTab(file.path, (tab) => diskUpdate({ ...tab, file }, file));
         }
+        if (outcome.payload.saved.length > 0) {
+          this.update({ saveVersion: this.state.saveVersion + 1 });
+        }
         if (outcome.type === "commandSaveConflict") {
           const file = outcome.payload.file;
           this.updateTab(file.path, (tab) => diskUpdate(tab, file));
@@ -279,6 +284,7 @@ export class WorkspaceEditorSession {
       }
       const file = expectResponse(response, "workspaceFile").payload;
       this.updateTab(path, (current) => diskUpdate({ ...current, file }, file));
+      this.update({ saveVersion: this.state.saveVersion + 1 });
       return true;
     } catch (error) {
       this.update({ error: domainError(error) });
@@ -361,7 +367,10 @@ export class WorkspaceEditorSession {
           return diskUpdate({ ...previous, file, draft: nextDraft }, file);
         });
         this.showFile(file);
-        this.update({ treeVersion: this.state.treeVersion + 1 });
+        this.update({
+          treeVersion: this.state.treeVersion + 1,
+          saveVersion: this.state.saveVersion + 1,
+        });
         outcome = "applied";
       } finally {
         this.update({ busy: false });
@@ -385,7 +394,10 @@ export class WorkspaceEditorSession {
       this.update({ busy: true, error: null });
       try {
         await operation();
-        this.update({ treeVersion: this.state.treeVersion + 1 });
+        this.update({
+          treeVersion: this.state.treeVersion + 1,
+          saveVersion: this.state.saveVersion + 1,
+        });
         done = true;
       } finally {
         this.update({ busy: false });

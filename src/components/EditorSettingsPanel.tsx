@@ -1,6 +1,5 @@
 import { useId } from "react";
 import {
-  ACCENT_PRESETS,
   CODE_FONT_SIZE_PRESETS,
   EXTERNAL_IDES,
   type ExternalIde,
@@ -10,26 +9,24 @@ import {
   type UpdateSettingsPatch,
 } from "../core/contracts";
 import type { Messages } from "../i18n";
-import { ACCENT_SWATCH_COLOR } from "../theme/applyTheme";
-import { CheckIcon, CopyIcon } from "./Icons";
 import { Select } from "./Select";
+import { getStudioShortcuts } from "./studio/shortcutsList";
 
 export interface EditorSettingsPanelProps {
   settings: GlobalSettings;
   messages: Messages;
   onUpdateSettings: (patch: UpdateSettingsPatch) => Promise<void> | void;
-  onCopyThemeConfig: () => void;
 }
 
 export function EditorSettingsPanel({
   settings,
   messages,
   onUpdateSettings,
-  onCopyThemeConfig,
 }: EditorSettingsPanelProps) {
   const id = useId();
   const a = messages.appearance;
   const e = messages.settings.editor;
+  const shortcuts = getStudioShortcuts(messages, "settings");
 
   const themeOptions: readonly { value: ThemeMode; label: string }[] = [
     { value: "light", label: a.themeLight },
@@ -53,14 +50,15 @@ export function EditorSettingsPanel({
 
       <div className="settings-two-col">
         <div className="field">
-          <span className="tutor-field-label">{a.themeLabel}</span>
-          <div className="seg settings-seg" role="group" aria-label={a.themeGroupLabel}>
+          <span className="tutor-field-label">{a.homeThemeLabel}</span>
+          <div className="seg settings-seg" role="radiogroup" aria-label={a.homeThemeGroupLabel}>
             {themeOptions.map((option) => (
               <button
                 key={option.value}
                 type="button"
-                aria-pressed={settings.theme === option.value}
-                onClick={() => void onUpdateSettings({ theme: option.value })}
+                role="radio"
+                aria-checked={settings.homeTheme === option.value}
+                onClick={() => void onUpdateSettings({ homeTheme: option.value })}
               >
                 {option.label}
               </button>
@@ -69,14 +67,19 @@ export function EditorSettingsPanel({
         </div>
 
         <div className="field">
-          <span className="tutor-field-label">{a.localeLabel}</span>
-          <div className="seg settings-seg" role="group" aria-label={a.localeGroupLabel}>
-            {localeOptions.map((option) => (
+          <span className="tutor-field-label">{a.workbenchThemeLabel}</span>
+          <div
+            className="seg settings-seg"
+            role="radiogroup"
+            aria-label={a.workbenchThemeGroupLabel}
+          >
+            {themeOptions.map((option) => (
               <button
                 key={option.value}
                 type="button"
-                aria-pressed={settings.locale === option.value}
-                onClick={() => void onUpdateSettings({ locale: option.value })}
+                role="radio"
+                aria-checked={settings.workbenchTheme === option.value}
+                onClick={() => void onUpdateSettings({ workbenchTheme: option.value })}
               >
                 {option.label}
               </button>
@@ -86,35 +89,18 @@ export function EditorSettingsPanel({
       </div>
 
       <div className="field">
-        <span className="tutor-field-label">{a.accentLabel}</span>
-        <div className="settings-accent-row">
-          <div className="swatch-row" role="group" aria-label={a.accentGroupLabel}>
-            {ACCENT_PRESETS.map((preset) => {
-              const selected = settings.accent === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  className="swatch"
-                  aria-label={a.accents[preset]}
-                  aria-pressed={selected}
-                  title={a.accents[preset]}
-                  style={{ background: ACCENT_SWATCH_COLOR[preset] }}
-                  onClick={() => void onUpdateSettings({ accent: preset })}
-                >
-                  {selected ? <CheckIcon /> : null}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm btn--pill"
-            onClick={onCopyThemeConfig}
-          >
-            <CopyIcon />
-            <span>{a.copyConfig}</span>
-          </button>
+        <span className="tutor-field-label">{a.localeLabel}</span>
+        <div className="seg settings-seg" role="group" aria-label={a.localeGroupLabel}>
+          {localeOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={settings.locale === option.value}
+              onClick={() => void onUpdateSettings({ locale: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -151,24 +137,14 @@ export function EditorSettingsPanel({
       <section className="settings-card" aria-labelledby={`${id}-shortcuts`}>
         <h3 id={`${id}-shortcuts`}>{e.shortcutsHeading}</h3>
         <dl className="settings-shortcuts-list">
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutFocusMode}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + B</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutSaveFile}</dt>
-            <dd>
-              <kbd className="mono">⌘/Ctrl + S</kbd>
-            </dd>
-          </div>
-          <div className="settings-shortcut-row">
-            <dt>{e.shortcutCloseOverlay}</dt>
-            <dd>
-              <kbd className="mono">Esc</kbd>
-            </dd>
-          </div>
+          {shortcuts.map((item) => (
+            <div key={item.id} className="settings-shortcut-row">
+              <dt>{item.label}</dt>
+              <dd>
+                <kbd className="mono">{item.keys}</kbd>
+              </dd>
+            </div>
+          ))}
         </dl>
       </section>
     </div>

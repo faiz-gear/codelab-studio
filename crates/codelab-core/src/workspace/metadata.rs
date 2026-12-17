@@ -13,18 +13,22 @@ use crate::storage::JsonStore;
 use crate::tutor::TutorHistory;
 use crate::{DomainError, ErrorCode, StorageRecoveryNotice, StoreKind};
 
-#[derive(PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Binding {
-    course_id: String,
-    source: CourseSource,
+pub(super) struct Binding {
+    pub course_id: String,
+    pub source: CourseSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    git_starter_snapshot: Option<String>,
+    pub git_starter_snapshot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_chapter_id: Option<String>,
 }
 
 pub(super) struct WorkspaceMetadata {
     pub recovery_notices: Vec<StorageRecoveryNotice>,
     pub completed_exercises: u32,
+    pub binding: Binding,
+    pub binding_store: JsonStore<Binding>,
     pub progress: Progress,
     pub progress_course: ProgressCourse,
     pub progress_store: JsonStore<Progress>,
@@ -83,12 +87,14 @@ impl WorkspaceMetadata {
             course_id: course.course_id.clone(),
             source: course.source.clone(),
             git_starter_snapshot: None,
+            last_chapter_id: None,
         };
         let binding = binding_store.load_or_recover_with(
             Binding {
                 course_id: bound.course_id.clone(),
                 source: bound.source.clone(),
                 git_starter_snapshot: None,
+                last_chapter_id: None,
             },
             |binding| {
                 !binding.course_id.trim().is_empty()
@@ -108,6 +114,10 @@ impl WorkspaceMetadata {
                 .git_starter_snapshot
                 .or_else(|| git_pack::snapshot_key(starter).map(str::to_owned));
         }
+        bound.last_chapter_id = binding
+            .value
+            .last_chapter_id
+            .filter(|chapter_id| !chapter_id.trim().is_empty());
         let mut progress =
             progress_store.load_or_recover(|progress: &Progress| progress.valid())?;
         if progress.value.recover_interrupted() {
@@ -146,6 +156,7 @@ impl WorkspaceMetadata {
 
         let progress_course = ProgressCourse::from_course(course);
         let completed_exercises = progress.value.completed_for(&progress_course);
+        let git_starter_snapshot = bound.git_starter_snapshot.clone();
         Ok(Self {
             recovery_notices: [
                 binding.recovery,
@@ -158,6 +169,8 @@ impl WorkspaceMetadata {
             .flatten()
             .collect(),
             completed_exercises,
+            binding: bound,
+            binding_store,
             progress: progress.value,
             progress_course,
             progress_store,
@@ -165,7 +178,7 @@ impl WorkspaceMetadata {
             metrics_store,
             tutor_history: tutor_history.value,
             tutor_history_store,
-            git_starter_snapshot: bound.git_starter_snapshot,
+            git_starter_snapshot,
             command_cwds: CommandCwds {
                 store: command_cwd_store,
                 values: command_cwds.value,

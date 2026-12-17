@@ -14,7 +14,7 @@ const SETTINGS_TABS = [
 
 async function openBoundGoWorkspace(page: Page) {
   await page.goto("/src/__tests__/browser/workspace.html");
-  await page.getByRole("button", { name: "Start Built-in Go / GoFrame Lab" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
   await expect(page.getByRole("button", { name: "Files", exact: true })).toBeVisible();
 }
@@ -197,9 +197,12 @@ test("supports keyboard tab navigation, live settings changes, and Escape focus 
   await expect(editorTab).toHaveAttribute("aria-selected", "true");
   await expect(editorTab).toBeFocused();
 
-  await dialog.getByRole("button", { name: "Dark" }).click();
+  const homeThemeGroup = dialog.getByRole("radiogroup", { name: "Switch Home theme" });
+  await homeThemeGroup.getByRole("radio", { name: "Dark" }).click();
   await dialog.getByRole("button", { name: "Large 15" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-home-theme", "dark");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+  await expect(page.locator("html")).not.toHaveAttribute("data-accent");
   const codeSize = await page.evaluate(() =>
     document.documentElement.style.getPropertyValue("--code-size").trim()
   );

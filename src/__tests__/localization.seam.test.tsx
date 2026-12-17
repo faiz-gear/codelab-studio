@@ -19,13 +19,12 @@ import {
 } from "../i18n";
 import { formatCheckFailureQuote } from "../tutor/contextRequest";
 import { CheckResults } from "../verification/CheckResults";
-import { GuidedCheckPanel } from "../workspace/GuidedExercise";
 import { createBuiltinGoCourseFixture, FakeCoreClient } from "./fakeCoreClient";
 
 beforeEach(() => {
   window.localStorage.clear();
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.dataset.accent = "neutral";
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-accent");
   document.documentElement.lang = "zh-CN";
 });
 
@@ -55,17 +54,18 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       ],
     });
 
+    const user = userEvent.setup();
     render(<App client={client} />);
 
+    const heroCard = await screen.findByTestId("camp-hero-card");
     expect(
-      await screen.findByRole("button", {
-        name: /Resume Workspace: TypeScript Data Pipeline Lab/,
-      })
+      within(heroCard).getByRole("heading", { name: "TypeScript Data Pipeline Lab" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Last progress · TypeScript Data Pipeline Lab/)
+      within(heroCard).getByRole("button", { name: "Continue" })
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Workspaces" }));
     const recentList = screen.getByTestId("recent-workspace-list");
     expect(
       within(recentList).getByText("TypeScript Data Pipeline Lab")
@@ -78,32 +78,35 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("interpolates localized theme and accent labels in the copied theme toast in both locales", async () => {
+  it("localizes dual-scene theme labels and switches live between zh-CN and en-US in EditorSettingsPanel", async () => {
     const client = new FakeCoreClient({
-      settings: { locale: "zh-CN", theme: "dark", accent: "violet" },
+      settings: { locale: "zh-CN", homeTheme: "dark", workbenchTheme: "light" },
     });
     const user = userEvent.setup();
-    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 
     render(<App client={client} />);
     await screen.findByRole("heading", { level: 1 });
 
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "复制主题配置" }));
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
 
     expect(
-      await screen.findByText("已复制主题配置（深色 · 紫罗兰）")
+      within(settingsDialog).getByRole("radiogroup", { name: "切换首页外观" })
     ).toBeInTheDocument();
-
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
-    await user.click(
-      within(drawer).getByRole("button", { name: "Copy theme config" })
-    );
-
     expect(
-      await screen.findByText("Copied theme config (Dark · Violet)")
+      within(settingsDialog).getByRole("radiogroup", { name: "切换工坊外观" })
     ).toBeInTheDocument();
+    expect(within(settingsDialog).queryByRole("button", { name: "复制主题配置" })).toBeNull();
+
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
+    expect(
+      within(settingsDialog).getByRole("radiogroup", { name: "Switch Home theme" })
+    ).toBeInTheDocument();
+    expect(
+      within(settingsDialog).getByRole("radiogroup", { name: "Switch Workshop theme" })
+    ).toBeInTheDocument();
+    expect(within(settingsDialog).queryByRole("button", { name: "Copy theme config" })).toBeNull();
   });
 
   it("localizes the custom ACP preset badge in zh-CN across TutorDrawer and TutorSettingsPanel", async () => {
@@ -123,9 +126,9 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
 
     // Open builtin course and AI Tutor drawer
     await user.click(
-      await screen.findByRole("button", { name: "开始内置 Go / GoFrame 实战" })
+      await screen.findByRole("button", { name: "开始练习" })
     );
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
 
     const drawer = await screen.findByTestId("tutor-drawer");
     expect(within(drawer).getByText("ACP · 自定义")).toBeInTheDocument();
@@ -233,7 +236,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     render(<App client={client} />);
 
     await user.click(
-      await screen.findByRole("button", { name: "开始内置 Go / GoFrame 实战" })
+      await screen.findByRole("button", { name: "开始练习" })
     );
     await user.click(await screen.findByRole("button", { name: "选择工作区" }));
 
@@ -320,10 +323,10 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     render(<App client={client} />);
 
     await user.click(
-      await screen.findByRole("button", { name: "开始内置 Go / GoFrame 实战" })
+      await screen.findByRole("button", { name: "开始练习" })
     );
     await user.click(await screen.findByRole("button", { name: "选择工作区" }));
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
 
     const drawer = await screen.findByTestId("tutor-drawer");
     const contextBar = within(drawer).getByTestId("tutor-context-bar");
@@ -352,10 +355,11 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(termPreview).toHaveTextContent("panic: nil pointer dereference");
     expect(termPreview).not.toHaveTextContent("Terminal Error Tail");
 
-    // Switch to en-US and verify preview switches to English with zero CJK
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const appearance = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(appearance).getByRole("button", { name: "English" }));
+    // Switch to en-US via Settings -> Editor & Desktop and verify preview switches to English with zero CJK
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
     await user.keyboard("{Escape}");
 
     const enTermPreview = within(drawer).getByTestId("context-chip-preview");
@@ -364,19 +368,9 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(enTermPreview.textContent).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
-  it("localizes GuidedCheckPanel diffs while preserving wire-token deduplication for failed test cases", () => {
-    const noop = () => {};
-    render(
-      <GuidedCheckPanel
-        stage="retry"
-        busy={false}
-        edited={true}
-        editedAfterResult={false}
-        chapterProgress={{
-          completionState: "in_progress",
-          selfChecks: {},
-          lastCheckResults: [],
-        }}
+  it("localizes CheckResults diffs while preserving wire-token deduplication for failed test cases", () => {
+    const { container } = render(
+      <CheckResults
         checks={[]}
         results={[
           {
@@ -396,20 +390,12 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
             error: null,
           },
         ]}
-        completedExercises={0}
-        totalExercises={10}
-        nextChapter={null}
         locale="zh-CN"
         messages={getMessages("zh-CN")}
-        onVerify={noop}
-        onReturnToEdit={noop}
-        onSelectChapter={noop}
-        onToggleSelfCheck={noop}
-        onAskFailure={noop}
       />
     );
 
-    const details = screen.getByTestId("guided-failure-details");
+    const details = container.querySelector(".check-results") as HTMLElement;
     expect(within(details).getByText("响应体包含")).toBeInTheDocument();
     expect(within(details).getByText("TestMissingFromRun")).toBeInTheDocument();
     expect(within(details).getByText("未运行或未通过")).toBeInTheDocument();
@@ -461,7 +447,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
+    await user.click(await screen.findByRole("button", { name: "导入课程" }));
     await user.type(screen.getByLabelText("本地 Markdown 文件路径"), mdPath);
     await user.click(screen.getByRole("button", { name: "打开 Markdown 手册" }));
 
@@ -471,9 +457,11 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "Overview" })).toBeNull();
 
     // Switch locale to en-US and verify fallback title updates live to "Overview"
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
+    await user.keyboard("{Escape}");
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "Overview" })
@@ -597,15 +585,23 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
+    const heroCard = await screen.findByTestId("camp-hero-card");
     expect(
-      await screen.findByRole("button", {
-        name: /Resume Workspace: Acme Internal Go Service Workshop/,
-      })
+      within(heroCard).getByRole("heading", { name: "Acme Internal Go Service Workshop" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Last progress · Acme Internal Go Service Workshop/)
-    ).toBeInTheDocument();
+    expect(within(heroCard).getByRole("button", { name: "Continue" })).toBeInTheDocument();
 
+    // Built-in catalog row for go-goframe-practice must not inherit the external localPack progress (3 / 5).
+    const courseGrid = screen.getByTestId("course-grid");
+    const goCard = within(courseGrid)
+      .getByText("Go & GoFrame Engineering Practice")
+      .closest("button");
+    expect(goCard).not.toBeNull();
+    expect(goCard!).toHaveTextContent("0 / 10");
+    expect(goCard!).not.toHaveTextContent("3 / 5");
+
+    // Check Workspaces view titles
+    await user.click(screen.getByRole("button", { name: "Workspaces" }));
     const recentList = screen.getByTestId("recent-workspace-list");
     expect(
       within(recentList).getByText("Acme Internal Go Service Workshop")
@@ -617,25 +613,13 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       within(recentList).queryByText("Go & GoFrame Engineering Practice")
     ).not.toBeInTheDocument();
 
-    // Built-in catalog card for go-goframe-practice must not inherit the external localPack progress (3 / 5).
-    const courseGrid = screen.getByTestId("course-grid");
-    const goCard = within(courseGrid)
-      .getByText("Go & GoFrame Engineering Practice")
-      .closest("button");
-    expect(goCard).not.toBeNull();
-    expect(goCard!).toHaveTextContent("0 / 10");
-    expect(goCard!).not.toHaveTextContent("3 / 5");
-
     // Switching to zh-CN still preserves the authored external title while localizing the genuine builtin recent.
-    await user.click(screen.getByRole("button", { name: "Appearance" }));
-    const drawer = screen.getByRole("dialog", { name: "Appearance customization" });
-    await user.click(within(drawer).getByRole("button", { name: "简体中文" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "Settings" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "Editor & Desktop" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "简体中文" }));
+    await user.keyboard("{Escape}");
 
-    expect(
-      await screen.findByRole("button", {
-        name: /继续上次工作区：Acme Internal Go Service Workshop/,
-      })
-    ).toBeInTheDocument();
     expect(
       within(recentList).getByText("Acme Internal Go Service Workshop")
     ).toBeInTheDocument();
@@ -645,6 +629,14 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(
       within(recentList).queryByText("Go 与 GoFrame 开发实践")
     ).not.toBeInTheDocument();
+
+    // Overview hero still preserves authored external title
+    await user.click(screen.getByRole("button", { name: "学习概览" }));
+    expect(
+      within(screen.getByTestId("camp-hero-card")).getByRole("heading", {
+        name: "Acme Internal Go Service Workshop",
+      })
+    ).toBeInTheDocument();
   });
 
   it("switches built-in Course Pack content, TopBar, checks, and Tutor Context Snapshot live without losing activeChapterId or workspace edits", async () => {
@@ -671,11 +663,13 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/GET \/healthz 返回 200/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /task-api\/main\.go/ }));
+    await user.click(
+      within(screen.getByTestId("manual-pane")).getByRole("button", { name: /task-api\/main\.go/ })
+    );
     const editor = await screen.findByRole("textbox", { name: "编辑 task-api/main.go" });
     await user.type(editor, "// unsaved edit");
 
-    await user.click(screen.getByRole("button", { name: "AI 助教" }));
+    await user.click(screen.getByRole("tab", { name: "AI 助教" }));
     const tutorDrawer = await screen.findByTestId("tutor-drawer");
     await waitFor(() => {
       expect(within(tutorDrawer).getByTestId("context-chip-chapter")).toHaveTextContent(
@@ -683,12 +677,24 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
       );
     });
 
-    // Switch live to en-US via Appearance Drawer
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    // Switch live to en-US via Settings -> Editor & Desktop
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
+    await user.keyboard("{Escape}");
 
-    // Active chapter stays ex-1 with English title, English check title, English TopBar title, and English Tutor Context Snapshot
+    // Active chapter stays ex-1 with English title, English course switcher, and English Tutor Context Snapshot
+    expect(screen.getByTestId("workshop-course-switcher")).toHaveTextContent(
+      "Go & GoFrame Engineering Practice"
+    );
+    await waitFor(() => {
+      expect(within(screen.getByTestId("tutor-drawer")).getByTestId("context-chip-chapter")).toHaveTextContent(
+        "Exercise 1: Complete a Single Request Round-Trip"
+      );
+    });
+    // Switch right pane to Instructions tab to verify English chapter title and check title
+    await user.click(screen.getByRole("tab", { name: "Instructions" }));
     expect(
       await screen.findByRole("heading", {
         level: 2,
@@ -698,14 +704,6 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(
       screen.getByText('GET /healthz returns 200 {"status":"ok"}')
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Switch or import Course" })).toHaveTextContent(
-      "Go & GoFrame Engineering Practice"
-    );
-    await waitFor(() => {
-      expect(within(screen.getByTestId("tutor-drawer")).getByTestId("context-chip-chapter")).toHaveTextContent(
-        "Exercise 1: Complete a Single Request Round-Trip"
-      );
-    });
     // Bound workspace and unsaved editor draft remain completely intact
     expect(screen.getByRole("textbox", { name: "Edit task-api/main.go" })).toHaveValue(
       "package main\n// unsaved edit"
@@ -741,6 +739,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
+    await user.click(await screen.findByRole("button", { name: "工作区" }));
     const recentList = await screen.findByTestId("recent-workspace-list");
     expect(
       await within(recentList).findByText("TypeScript 数据流水线实战")
@@ -750,9 +749,11 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     ).toBeInTheDocument();
 
     // Switch live to en-US -> built-in recent updates from builtinCourses, external localPack stays untouched
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
+    await user.keyboard("{Escape}");
 
     expect(
       await within(recentList).findByText("TypeScript Data Pipeline Lab")
@@ -863,7 +864,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
+    await user.click(await screen.findByRole("button", { name: "导入课程" }));
     await user.click(screen.getByRole("button", { name: "创作课程包" }));
     await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
     await user.click(screen.getByRole("button", { name: "浏览目录" }));
@@ -872,35 +873,37 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     expect(
       await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "切换或导入课程" })).toHaveTextContent(
+    expect(screen.getByTestId("workshop-course-switcher")).toHaveTextContent(
       "双语草稿课程"
     );
 
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Switch or import Course" })
+      screen.getByTestId("workshop-course-switcher")
     ).toHaveTextContent("Bilingual Draft Course");
     expect(
-      screen.getByRole("button", { name: "Switch or import Course" }).textContent
+      screen.getByTestId("workshop-course-switcher").textContent
     ).not.toMatch(/[\u4e00-\u9fff]/);
 
-    // Switching back to zh-CN inside DraftWorkbench restores the Chinese title in TopBar too
-    await user.click(within(drawer).getByRole("button", { name: "简体中文" }));
+    // Switching back to zh-CN inside DraftWorkbench restores the Chinese title in Left Rail too
+    await user.click(within(settingsDialog).getByRole("button", { name: "简体中文" }));
+    await user.keyboard("{Escape}");
     expect(
       await screen.findByRole("heading", { level: 2, name: "练习 1：草稿任务" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "切换或导入课程" })
+      screen.getByTestId("workshop-course-switcher")
     ).toHaveTextContent("双语草稿课程");
   });
 
-  it("keeps TopBar course title synced on live locale switch after returning from Trial Workspace", async () => {
+  it("keeps Workshop course title synced on live locale switch after returning from Trial Workspace", async () => {
     const client = new BilingualDraftClient({
       settings: { locale: "zh-CN" },
       pickedPaths: { coursePackDir: bilingualDraftPath },
@@ -908,7 +911,7 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     const user = userEvent.setup();
     render(<App client={client} />);
 
-    await user.click(await screen.findByRole("button", { name: /导入本地 Markdown/ }));
+    await user.click(await screen.findByRole("button", { name: "导入课程" }));
     await user.click(screen.getByRole("button", { name: "创作课程包" }));
     await user.click(screen.getByRole("button", { name: "打开已有草稿" }));
     await user.click(screen.getByRole("button", { name: "浏览目录" }));
@@ -919,30 +922,31 @@ describe("Localization consistency across zh-CN and en-US seams (#63)", () => {
     await user.click(trialBtn);
     expect(await screen.findByRole("button", { name: "返回草稿" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "外观" }));
-    const drawer = screen.getByRole("dialog", { name: "外观定制" });
-    await user.click(within(drawer).getByRole("button", { name: "English" }));
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    await user.click(within(settingsDialog).getByRole("tab", { name: "编辑器与桌面" }));
+    await user.click(within(settingsDialog).getByRole("button", { name: "English" }));
     await user.keyboard("{Escape}");
 
     expect(
-      await screen.findByRole("button", { name: "Switch or import Course" })
+      await screen.findByTestId("workshop-course-switcher")
     ).toHaveTextContent("Bilingual Draft Course");
 
     await user.click(screen.getByRole("button", { name: "Return to draft" }));
     // Immediately upon returning to DraftWorkbench (even before debounced previewCourseDraft),
-    // TopBar must stay on the English title with zero stale zh-CN flash.
+    // Left Rail course title must stay on the English title with zero stale zh-CN flash.
     expect(await screen.findByRole("textbox", { name: "Source editor" })).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Switch or import Course" })
+      screen.getByTestId("workshop-course-switcher")
     ).toHaveTextContent("Bilingual Draft Course");
     expect(
-      screen.getByRole("button", { name: "Switch or import Course" }).textContent
+      screen.getByTestId("workshop-course-switcher").textContent
     ).not.toMatch(/[\u4e00-\u9fff]/);
     expect(
       await screen.findByRole("heading", { level: 2, name: "Exercise 1: Draft Task" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Switch or import Course" })
+      screen.getByTestId("workshop-course-switcher")
     ).toHaveTextContent("Bilingual Draft Course");
   });
 });

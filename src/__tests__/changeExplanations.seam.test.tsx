@@ -251,7 +251,7 @@ async function openTsWorkspace({
     await within(courseGrid).findByRole("button", { name: /TypeScript Data Pipeline Lab/ })
   );
   await user.click(await screen.findByRole("button", { name: "Choose Workspace" }));
-  await screen.findByTestId("guided-exercise-header");
+  await screen.findByRole("textbox", { name: "Edit src/filter.ts" });
   return { client, user };
 }
 
@@ -259,14 +259,9 @@ describe("Workspace Change Explanations seam", () => {
   it("exposes an on-demand file-grouped Explain changes index across multiple files, separates inline What / Why from index Resulting behavior, navigates back to the editor, and hides non-overlapping notes", async () => {
     const { user } = await openTsWorkspace({ withSolutions: true });
 
-    // Switch via Chapter Outline from ex-1 to multi-file ex-8
+    // Switch via persistent Left Rail Chapters list from ex-1 to multi-file ex-8
     await user.click(
-      within(screen.getByTestId("guided-exercise-header")).getByRole("button", {
-        name: "Chapter outline",
-      })
-    );
-    await user.click(
-      within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
+      within(screen.getByTestId("workshop-chapter-list")).getByRole("button", {
         name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );
@@ -398,26 +393,21 @@ describe("Workspace Change Explanations seam", () => {
 
     // Ordinary Exercise 2 without explanation data shows no Explain changes trigger and remains fully usable
     await user.click(
-      within(screen.getByTestId("guided-exercise-header")).getByRole("button", {
-        name: "Next Chapter",
+      within(screen.getByTestId("workshop-chapter-list")).getByRole("button", {
+        name: /Exercise 2: Raw Event Cleaning & Field Normalization/,
       })
     );
     expect(screen.queryByTestId("explain-changes-toggle")).not.toBeInTheDocument();
     expect(screen.queryByTestId("explain-changes-index")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run checks" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Run checks/ })).toBeInTheDocument();
   });
 
   it("tolerates missing Reference Solution snapshots without presenting stale notes or impairing Exercise use", async () => {
     const { user } = await openTsWorkspace({ withSolutions: false });
 
-    // Switch to ex-8 which has authored changeExplanations but NO Reference Solution files
+    // Switch via persistent Left Rail to ex-8 which has authored changeExplanations but NO Reference Solution files
     await user.click(
-      within(screen.getByTestId("guided-exercise-header")).getByRole("button", {
-        name: "Chapter outline",
-      })
-    );
-    await user.click(
-      within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
+      within(screen.getByTestId("workshop-chapter-list")).getByRole("button", {
         name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );
@@ -429,19 +419,14 @@ describe("Workspace Change Explanations seam", () => {
       "No authored explanations overlap the current Workspace changes."
     );
     expect(screen.queryByTestId("change-note-fallback-bar")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run checks" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Run checks/ })).toBeEnabled();
   });
 
   it("replaces a pinned fallback marker on Focus inline note or focus transfer, and refocuses an already-open Explain changes panel on Resulting behavior", async () => {
     const { user } = await openTsWorkspace({ withSolutions: true });
 
     await user.click(
-      within(screen.getByTestId("guided-exercise-header")).getByRole("button", {
-        name: "Chapter outline",
-      })
-    );
-    await user.click(
-      within(screen.getByTestId("chapter-outline-drawer")).getByRole("button", {
+      within(screen.getByTestId("workshop-chapter-list")).getByRole("button", {
         name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/,
       })
     );

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import postcss from "postcss";
 import ts from "typescript";
@@ -121,6 +121,29 @@ for (const rel of sourceFiles) {
     fail(
       "no-test-double-in-prod",
       `${rel} imports from __tests__/; keep test doubles out of production modules.`
+    );
+  }
+  if (/\bPrototypeSwitcher\b|\bVITE_PROTOTYPE\b|["'][^"']*\/prototype(?:\/|["'])/.test(content)) {
+    fail(
+      "no-prototype-in-prod",
+      `${rel} references prototype code or PrototypeSwitcher; keep prototype code out of production modules.`
+    );
+  }
+}
+
+// 2b. Zero temporary prototype directory or npm/pnpm prototype script in production branch
+if (existsSync(join(ROOT, "src/prototype"))) {
+  fail(
+    "no-prototype-in-prod",
+    "src/prototype/ must not exist on the production branch; prototype sources live in faiz-gear/prototype-ui-ux-redesign."
+  );
+}
+const rootPkg = JSON.parse(readText("package.json"));
+for (const [scriptName, scriptCmd] of Object.entries(rootPkg.scripts ?? {})) {
+  if (scriptName === "prototype" || /\bprototype\b/i.test(String(scriptCmd))) {
+    fail(
+      "no-prototype-in-prod",
+      `package.json script "${scriptName}" must not expose prototype entrypoints in production.`
     );
   }
 }
@@ -392,7 +415,7 @@ if (!handlerBlock) {
   }
 }
 
-// 3d. Enforce CSS token integrity, Medium-Ceiling font-weight (<=500), gradient-token misuse, hero-mesh scope, and stylesheet manifest parity.
+// 3d. Enforce CSS token integrity, Medium-Ceiling font-weight (<=500), gradient-token misuse, retired theme/accent selectors, and stylesheet manifest parity.
 const appTokensPath = "src/styles/tokens.css";
 const appTokens = readText(appTokensPath);
 const tokensCss = postcss.parse(appTokens, { from: appTokensPath });
@@ -438,12 +461,20 @@ const COLOR_TYPED_PROPERTIES = new Set([
   "fill",
   "stroke",
 ]);
-const HERO_MESH_TOKEN = "--arc-hero-bg";
 const FONT_WEIGHT_CEILING_ALLOWLIST = new Set([".md-prose strong"]);
 // Consume quoted text so only actual var() calls contribute references; capture optional fallback comma.
 const CSS_VARIABLE = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\bvar\(\s*(--[\w-]+)\s*(,|\))/gi;
 
 for (const [rel, css] of parsedCssFiles) {
+  css.walkRules((rule) => {
+    const location = `${rel}:${rule.source.start.line}`;
+    if (/\[data-accent\b|\[data-theme\s*=/.test(rule.selector)) {
+      fail(
+        "css-no-legacy-theme-or-accent",
+        `${location} uses retired selector "${rule.selector}"; use dual-scene [data-surface] / [data-surface-theme] tokens.`
+      );
+    }
+  });
   css.walkDecls((declaration) => {
     const property = declaration.prop.toLowerCase();
     const location = `${rel}:${declaration.source.start.line}`;
@@ -479,9 +510,6 @@ for (const [rel, css] of parsedCssFiles) {
           "css-gradient-token-misuse",
           `${location} uses gradient token ${token} in color-typed property "${property}".`
         );
-      }
-      if (token === HERO_MESH_TOKEN && declaration.parent.selector !== ".hero-panel") {
-        fail("css-hero-mesh-scope", `${location} uses ${token} outside the Welcome Home .hero-panel rule.`);
       }
     }
   });
@@ -804,7 +832,6 @@ if (/value:\s*Some\(\s*"managed"\.into\(\)\s*\)/.test(rustRuntimeSrc)) {
 // 3g. Zero CJK in en-US.ts and all production src/ outside zh-CN.ts (allowlisting only the "简体中文" autonym).
 const CJK_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3001-\u303f\uff01-\uff5e]/;
 const LOCALE_AUTONYM_ALLOWLIST = new Set([
-  "src/components/AppearanceDrawer.tsx",
   "src/components/EditorSettingsPanel.tsx",
 ]);
 
@@ -841,8 +868,11 @@ const JSX_TEXT_ALLOWLIST = new Set([
   "tok",
   "ACP ·",
   "Esc",
+  "⌘K",
+  "⌘/Ctrl + K",
   "⌘/Ctrl + B",
   "⌘/Ctrl + S",
+  "⌘/Ctrl + Enter",
   "Alt",
   "Shift",
   "N",
@@ -899,6 +929,16 @@ for (const rel of sourceFiles) {
   if (!rel.endsWith(".tsx") || rel.startsWith("src/__tests__/")) continue;
   const sf = parseTypeScript(rel);
   function checkJsx(node) {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      node.tagName.getText(sf) === "select"
+    ) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+      fail(
+        "no-native-select-jsx",
+        `${rel}:${line + 1} renders native <select>; use the custom accessible <Select> component.`
+      );
+    }
     if (ts.isJsxText(node)) {
       const trimmed = node.getText(sf).replace(/\s+/g, " ").trim();
       if (

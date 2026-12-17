@@ -31,6 +31,7 @@ export function TerminalPanel({
   settings,
   disabled,
   maximized: controlledMaximized,
+  staleDaemon = false,
   onToggleMaximize,
   onCloseLastTerminal,
   onError,
@@ -43,6 +44,7 @@ export function TerminalPanel({
   settings: GlobalSettings;
   disabled: boolean;
   maximized?: boolean;
+  staleDaemon?: boolean;
   onToggleMaximize?: () => void;
   onCloseLastTerminal?: () => void;
   onError: (error: unknown) => void;
@@ -192,6 +194,11 @@ export function TerminalPanel({
               if (active.commandId) void workbench.run({ commandId: active.commandId, restartTerminalId: active.id }).catch(onError);
             }}>{t.restart}</ArcButton>}
           </div>}
+          {isDaemon && active.running && staleDaemon && (
+            <div className="terminal-stale-notice" role="status" data-testid="terminal-daemon-stale-notice">
+              <span>{messages.workshop.daemonStaleNotice}</span>
+            </div>
+          )}
           {conflicted && (
             <div className="terminal-recovery" role="region" aria-label={t.portConflict}>
               <span>{t.portConflict}</span>

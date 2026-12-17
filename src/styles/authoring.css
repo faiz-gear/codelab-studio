@@ -1,0 +1,330 @@
+/* ==========================================================================
+   CodeLab Studio — Course Pack Authoring Workbench (Workshop Theme Aligned)
+   Consumes dual-scene tokens (--scene-*) under data-surface="workshop"
+   ========================================================================== */
+
+.draft-editor {
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+}
+
+.draft-location {
+  min-height: 40px;
+  padding: 6px 12px;
+  gap: 10px;
+  background: var(--scene-wash);
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+.draft-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--scene-select);
+  color: var(--scene-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+}
+
+.draft-root-path {
+  color: var(--scene-quiet);
+}
+
+.draft-dirty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+  color: var(--scene-sub);
+  font-size: 11px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.draft-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--scene-good);
+  flex: none;
+}
+
+.draft-dirty-pill--dirty {
+  border-color: color-mix(in srgb, var(--scene-accent) 42%, var(--scene-stroke));
+  background: var(--scene-select);
+  color: var(--scene-accent);
+}
+
+.draft-dirty-pill--dirty .draft-dirty-dot {
+  background: var(--scene-accent);
+}
+
+.draft-editor .draft-controls {
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  background: var(--scene-wash);
+  border-bottom: 1px solid var(--scene-stroke);
+}
+
+.draft-file-picker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--scene-sub);
+}
+
+.draft-file-picker > svg {
+  flex: none;
+  color: var(--scene-quiet);
+}
+
+.draft-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- Alerts & External Disk Conflict Bar ---------- */
+.draft-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--scene-bad) 34%, var(--scene-stroke));
+  background: color-mix(in srgb, var(--scene-bad) 10%, var(--scene-paper));
+  color: var(--scene-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+  flex: none;
+}
+
+.draft-alert > svg,
+.draft-conflict-copy > svg {
+  flex: none;
+  color: var(--scene-bad);
+}
+
+.draft-alert-copy {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.draft-conflict-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.draft-conflict-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- Structural Diagnostics Panel ---------- */
+.draft-diagnostics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--scene-bad) 8%, var(--scene-wash));
+  border-bottom: 1px solid color-mix(in srgb, var(--scene-bad) 32%, var(--scene-stroke));
+  color: var(--scene-ink);
+  flex: none;
+}
+
+.draft-diagnostics-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--scene-bad);
+}
+
+.draft-diagnostics-head > svg {
+  flex: none;
+}
+
+.draft-diagnostics-title {
+  font-weight: 500;
+}
+
+.draft-diagnostics-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--scene-bad) 16%, var(--scene-paper));
+  color: var(--scene-bad);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.draft-diagnostics-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.draft-diagnostic-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--scene-bad) 26%, var(--scene-stroke));
+  background: var(--scene-paper);
+}
+
+.draft-diagnostic-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.draft-diagnostic-loc {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--scene-select);
+  color: var(--scene-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.draft-diagnostic-loc:hover {
+  background: color-mix(in srgb, var(--scene-accent) 18%, var(--scene-select));
+}
+
+.draft-diagnostic-loc:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-outline);
+}
+
+.draft-diagnostic-loc--static {
+  cursor: default;
+}
+
+.draft-diagnostic-field {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  color: var(--scene-sub);
+  font-size: 11px;
+}
+
+.draft-diagnostic-message {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--scene-ink);
+}
+
+/* ---------- Editor Area & Status Footer ---------- */
+.draft-text-editor {
+  background: var(--scene-paper);
+}
+
+.draft-status {
+  min-height: 30px;
+  padding: 4px 12px;
+  background: var(--scene-wash);
+  border-top: 1px solid var(--scene-stroke);
+  color: var(--scene-quiet);
+  font-size: var(--text-2xs);
+}
+
+/* ---------- Preview-Unavailable Fallback Shell ---------- */
+.draft-preview-unavailable {
+  display: flex;
+  flex-direction: column;
+}
+
+.draft-preview-empty-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px 18px;
+  overflow: auto;
+}
+
+.draft-preview-empty-card {
+  width: min(340px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 22px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-paper);
+  box-shadow: var(--shadow-resting);
+}
+
+.draft-preview-empty-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--scene-bad) 14%, var(--scene-paper));
+  color: var(--scene-bad);
+}
+
+.draft-preview-empty-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--scene-ink);
+}
+
+.draft-preview-empty-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--scene-sub);
+}
+
+.draft-preview-empty-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--scene-stroke);
+  background: var(--scene-wash);
+  color: var(--scene-sub);
+  font-size: 12px;
+}

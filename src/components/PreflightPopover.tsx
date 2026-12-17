@@ -2,14 +2,17 @@ import { ArcButton } from "./arc/ArcButton";
 import { useEffect, useId, useRef, useState } from "react";
 import type { CourseLanguage } from "../core/contracts";
 import { interpolate } from "../i18n";
+import { TerminalIcon } from "./Icons";
 import { RuntimePanel, type RuntimePanelProps } from "./RuntimePanel";
 
 export function PreflightPopover({
   activeLanguage = null,
+  variant = "topbar",
   onOpenSettings,
   ...panel
 }: RuntimePanelProps & {
   activeLanguage?: CourseLanguage | null;
+  variant?: "topbar" | "sidebar";
   onOpenSettings: (trigger: HTMLElement) => void;
 }) {
   const { report, messages } = panel;
@@ -64,10 +67,12 @@ export function PreflightPopover({
           ? "ok"
           : "warn";
 
+  const isSidebar = variant === "sidebar";
+
   return (
     <div
       ref={anchor}
-      className="preflight-anchor"
+      className={isSidebar ? "preflight-anchor preflight-anchor--sidebar" : "preflight-anchor"}
       onKeyDown={(event) => {
         if (open && event.key === "Escape") {
           event.stopPropagation();
@@ -76,26 +81,46 @@ export function PreflightPopover({
         }
       }}
     >
-      <ArcButton
-        ref={trigger}
-        type="button"
-        className="btn btn--ghost btn--sm btn--pill topbar-preflight-button"
-        title={messages.topbar.envStatusTooltip}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <span className={`dot dot--${tone}`} aria-hidden="true" />
-        <span className="topbar-preflight-label">
-          {messages.topbar.envStatusLabel}
-        </span>
-        {status && <span className="mono preflight-count">{status}</span>}
-      </ArcButton>
+      {isSidebar ? (
+        <button
+          ref={trigger}
+          type="button"
+          className="camp-foot-runtime"
+          title={messages.topbar.envStatusTooltip}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <TerminalIcon size={17} />
+          <span className="camp-foot-runtime-label">{messages.topbar.envStatusLabel}</span>
+          <span className="camp-foot-runtime-status" data-tone={tone}>
+            <span className={`dot dot--${tone}`} aria-hidden="true" />
+            {status && <span className="mono preflight-count">{status}</span>}
+          </span>
+        </button>
+      ) : (
+        <ArcButton
+          ref={trigger}
+          type="button"
+          className="btn btn--ghost btn--sm btn--pill topbar-preflight-button"
+          title={messages.topbar.envStatusTooltip}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <span className={`dot dot--${tone}`} aria-hidden="true" />
+          <span className="topbar-preflight-label">
+            {messages.topbar.envStatusLabel}
+          </span>
+          {status && <span className="mono preflight-count">{status}</span>}
+        </ArcButton>
+      )}
       {open && (
         <section
           id={id}
-          className="preflight-popover"
+          className={isSidebar ? "preflight-popover preflight-popover--sidebar" : "preflight-popover"}
           role="dialog"
           aria-labelledby={`${id}-title`}
         >

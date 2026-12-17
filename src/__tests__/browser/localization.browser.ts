@@ -15,39 +15,41 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/src/__tests__/browser/workspace.html");
 
-  // 1. Welcome Home in en-US must contain zero CJK anywhere
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Start today's local practice.");
+  // 1. Camp Home in en-US must contain zero CJK anywhere
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
   const enWelcomeText = await page.locator("body").innerText();
   expect(enWelcomeText).not.toMatch(CJK_REGEX);
 
-  // 2. Open Appearance Drawer -> only allowed CJK in en-US is the "简体中文" locale autonym
-  await page.getByRole("button", { name: "Appearance" }).click();
-  const appearanceDialog = page.getByRole("dialog", { name: "Appearance customization" });
-  await expect(appearanceDialog).toBeVisible();
-  const enAppearanceWithoutAutonym = (await appearanceDialog.innerText()).replaceAll("简体中文", "");
-  expect(enAppearanceWithoutAutonym).not.toMatch(CJK_REGEX);
+  // 2. Open Settings -> Editor & Desktop -> only allowed CJK in en-US is the "简体中文" locale autonym
+  await page.getByRole("button", { name: "Settings" }).click();
+  const enSettingsOnHome = page.getByRole("dialog", { name: "Settings" });
+  await expect(enSettingsOnHome).toBeVisible();
+  await enSettingsOnHome.getByRole("tab", { name: "Editor & Desktop" }).click();
+  const enSettingsHomeWithoutAutonym = (await enSettingsOnHome.innerText()).replaceAll("简体中文", "");
+  expect(enSettingsHomeWithoutAutonym).not.toMatch(CJK_REGEX);
 
-  // Copy theme config in en-US uses localized theme & accent labels
-  await appearanceDialog.getByRole("button", { name: "Copy theme config" }).click();
-  await expect(page.getByText("Copied theme config (Light · Neutral)")).toBeVisible();
+  // Dual-scene theme groups render cleanly in en-US with zero legacy accent/copy-config controls
+  await expect(enSettingsOnHome.getByRole("radiogroup", { name: "Switch Home theme" })).toBeVisible();
+  await expect(enSettingsOnHome.getByRole("radiogroup", { name: "Switch Workshop theme" })).toBeVisible();
+  await expect(enSettingsOnHome.getByRole("button", { name: "Copy theme config" })).toHaveCount(0);
 
-  // 3. Switch to zh-CN via Appearance Drawer and inspect Welcome Home + Appearance copy
-  await appearanceDialog.getByRole("button", { name: "简体中文" }).click();
+  // 3. Switch to zh-CN via Settings -> Editor & Desktop and inspect Camp Home + Settings copy
+  await enSettingsOnHome.getByRole("button", { name: "简体中文" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("开始今天的本地实战。");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("学习概览");
 
-  const zhAppearanceDialog = page.getByRole("dialog", { name: "外观定制" });
-  const zhAppearanceText = await zhAppearanceDialog.innerText();
-  expect(zhAppearanceText).not.toMatch(BANNED_ZH_MIXED);
-  await zhAppearanceDialog.getByRole("button", { name: "复制主题配置" }).click();
-  await expect(page.getByText("已复制主题配置（浅色 · 中性灰）")).toBeVisible();
+  const zhSettingsOnHome = page.getByRole("dialog", { name: "设置" });
+  const zhSettingsHomeText = await zhSettingsOnHome.innerText();
+  expect(zhSettingsHomeText).not.toMatch(BANNED_ZH_MIXED);
+  await expect(zhSettingsOnHome.getByRole("radiogroup", { name: "切换首页外观" })).toBeVisible();
+  await expect(zhSettingsOnHome.getByRole("radiogroup", { name: "切换工坊外观" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  const zhWelcomeChrome = `${await page.locator("header").innerText()}\n${await page.locator("main").innerText()}`;
+  const zhWelcomeChrome = await page.locator("main").innerText();
   expect(zhWelcomeChrome).not.toMatch(BANNED_ZH_MIXED);
 
   // 4. Open built-in Go course & bind workspace in zh-CN, check TopBar, Settings tabs, and AI Tutor drawer
-  await page.getByRole("button", { name: "开始内置 Go / GoFrame 实战" }).click();
+  await page.getByRole("button", { name: "开始练习", exact: true }).click();
   await page.getByRole("button", { name: "选择工作区" }).click();
   await expect(page.getByRole("button", { name: "文件", exact: true })).toBeVisible();
 
@@ -75,7 +77,7 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await expect(settingsDialog).toHaveCount(0);
 
   // Open AI Tutor Drawer and verify custom badge + zh-CN Context Snapshot preview
-  await page.getByRole("button", { name: "AI 助教" }).click();
+  await page.getByRole("tab", { name: "AI 助教" }).click();
   const tutorDrawer = page.getByTestId("tutor-drawer");
   await expect(tutorDrawer).toBeVisible();
   await expect(tutorDrawer.getByText("ACP · 自定义")).toBeVisible();
@@ -99,12 +101,15 @@ test("renders zero CJK in en-US chrome and zero banned mixed-English labels in z
   await expect(enSettingsDialog).toHaveCount(0);
 
   // Active Go course & Tutor Context Snapshot updated live to en-US with zero CJK
-  await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
   await expect(page.getByTestId("tutor-drawer").getByTestId("context-chip-chapter")).toContainText(
     "Exercise 0: Write Down the System Rules"
   );
-  const enWorkbenchText = `${await page.locator("header.topbar").innerText()}\n${await page.getByTestId("manual-pane").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
-  expect(enWorkbenchText).not.toMatch(CJK_REGEX);
+  const enTutorText = `${await page.getByTestId("workshop-topbar").innerText()}\n${await page.getByTestId("workshop-left-rail").innerText()}\n${await page.getByTestId("tutor-drawer").innerText()}`;
+  expect(enTutorText).not.toMatch(CJK_REGEX);
+
+  await page.getByRole("tab", { name: "Instructions" }).click();
+  await expect(page.getByTestId("manual-pane")).toContainText("Exercise 0: Write Down the System Rules");
+  expect(await page.getByTestId("manual-pane").innerText()).not.toMatch(CJK_REGEX);
 
   expect(errors).toEqual([]);
 });
@@ -124,17 +129,13 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
     .getByRole("button", { name: /TypeScript Data Pipeline Lab/ })
     .click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
-  await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
+  await expect(page.getByTestId("guided-target-pill")).toBeVisible();
 
-  // Navigate to Exercise 8 and open Explain changes index in en-US -> zero CJK in header & index
-  await page
-    .getByTestId("guided-exercise-header")
-    .getByRole("button", { name: "Chapter outline" })
-    .click();
-  const drawer = page.getByTestId("chapter-outline-drawer");
-  await expect(drawer).toBeVisible();
-  expect(await drawer.innerText()).not.toMatch(CJK_REGEX);
-  await drawer
+  // Navigate to Exercise 8 via persistent Left Rail and open Explain changes index in en-US -> zero CJK in rail, manual & index
+  const rail = page.getByTestId("workshop-chapter-list");
+  await expect(rail).toBeVisible();
+  expect(await rail.innerText()).not.toMatch(CJK_REGEX);
+  await rail
     .getByRole("button", { name: /Exercise 8: Assemble the End-to-End Async Data Pipeline/ })
     .click();
   await expect(page.getByTestId("manual-pane")).toContainText(
@@ -147,10 +148,11 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
   await expect(index).toBeVisible();
   expect(await index.innerText()).not.toMatch(CJK_REGEX);
 
-  // Switch live to zh-CN via Appearance Drawer -> stays on ex-8 and localizes manual + Explain changes
-  await page.getByRole("button", { name: "Appearance" }).click();
-  const appearance = page.getByRole("dialog", { name: "Appearance customization" });
-  await appearance.getByRole("button", { name: "简体中文" }).click();
+  // Switch live to zh-CN via Settings -> Editor & Desktop -> stays on ex-8 and localizes manual + Explain changes
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+  await settingsDialog.getByRole("tab", { name: "Editor & Desktop" }).click();
+  await settingsDialog.getByRole("button", { name: "简体中文" }).click();
   await page.keyboard.press("Escape");
 
   await expect(page.getByTestId("manual-pane")).toContainText(
@@ -161,9 +163,10 @@ test("switches built-in TypeScript guided Course Pack content live between en-US
   );
 
   // Switch back to en-US -> stays on ex-8 with zero CJK
-  await page.getByRole("button", { name: "外观" }).click();
-  const zhAppearance = page.getByRole("dialog", { name: "外观定制" });
-  await zhAppearance.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "设置" }).click();
+  const zhSettings = page.getByRole("dialog", { name: "设置" });
+  await zhSettings.getByRole("tab", { name: "编辑器与桌面" }).click();
+  await zhSettings.getByRole("button", { name: "English" }).click();
   await page.keyboard.press("Escape");
 
   await expect(page.getByTestId("manual-pane")).toContainText(

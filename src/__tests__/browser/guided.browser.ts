@@ -5,11 +5,11 @@ async function openGuidedTsExercise1(page: Page, query = "") {
   const grid = page.getByTestId("course-grid");
   await grid.getByRole("button", { name: /TypeScript Data Pipeline Lab/ }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
-  await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
+  await expect(page.getByTestId("guided-target-pill")).toBeVisible();
   await expect(page.locator(".workspace-text-editor .monaco-editor .view-line").first()).toBeVisible();
 }
 
-test("guides TypeScript Exercise 1 in Monaco through inline What / Why, failed-check recovery, passing retry, persisted progress, on-demand tools, and unguided Exercise 2", async ({
+test("keeps unified B 3-column layout for TypeScript Exercise 1 with Monaco inline What / Why, failed-check recovery, passing retry, persisted progress, and smooth switch to Exercise 2", async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -18,24 +18,23 @@ test("guides TypeScript Exercise 1 in Monaco through inline What / Why, failed-c
   await page.setViewportSize({ width: 1440, height: 900 });
   await openGuidedTsExercise1(page);
 
-  // Focused layout (Variant B) + compact Find -> Edit -> Verify strip (Variant C)
+  // Unified B 3-column layout: Left Rail, right Instructions, and bottom Checks/Terminal stay visible!
   const workbench = page.getByTestId("course-workbench");
   await expect(workbench).toHaveAttribute("data-guided", "true");
-  await expect(page.getByTestId("manual-pane")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Files", exact: true })).toBeHidden();
-
-  const strip = page.getByTestId("guided-objective-strip");
-  await expect(strip.getByRole("button", { name: /Find/ })).toBeVisible();
-  await expect(strip.getByRole("button", { name: /Edit/ })).toBeVisible();
-  await expect(strip.getByRole("button", { name: /Verify/ })).toBeVisible();
+  await expect(page.getByTestId("guided-exercise-header")).toHaveCount(0);
+  await expect(page.getByTestId("guided-check-panel")).toHaveCount(0);
+  await expect(page.getByTestId("workshop-left-rail")).toBeVisible();
+  await expect(page.getByTestId("manual-pane")).toBeVisible();
+  await expect(page.getByTestId("workshop-bottom-pane")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New file", exact: true })).toBeVisible();
 
   // Target file opened and Reference Solution target range highlighted in Monaco
   const editor = page.locator(".workspace-text-editor .monaco-editor");
   const editorInput = page.getByRole("textbox", { name: "Edit src/filter.ts" });
+  const targetPill = page.getByTestId("guided-target-pill");
   await expect(editor).toContainText("getAdultNames");
   await expect(editor.locator(".guided-target-line").first()).toBeVisible();
-  await expect(page.getByTestId("guided-exercise-header")).toContainText("L5–L6");
-  await expect(strip.locator("li").first()).toHaveAttribute("data-done", "true");
+  await expect(targetPill).toContainText("L5–L6");
 
   // Inline What / Why author note: hover, click (pin), Escape dismissal + focus return, and no focus trap
   const marker = page.getByTestId("guided-note-marker");
@@ -72,55 +71,47 @@ test("guides TypeScript Exercise 1 in Monaco through inline What / Why, failed-c
   await expect(marker).not.toBeFocused();
   await expect(popover).toHaveCount(0);
 
-  // Focus target edit line via Find step and make a wrong edit (age > 18 boundary bug)
-  await strip.getByRole("button", { name: /Find/ }).click();
+  // Focus target edit line via one-click target pill and make a wrong edit (age > 18 boundary bug)
+  await targetPill.click();
   await expect(editorInput).toBeFocused();
   const wrongLine = "return users.filter((user) => user.age > 18).map((user) => user.name);";
   await page.keyboard.type(wrongLine);
 
-  await expect(strip.locator("li").nth(2)).toHaveAttribute("data-done", "true");
-  await page.getByTestId("guided-verify-button").click();
+  await page.getByTestId("bottom-primary-action").click();
 
-  // Verify saved draft to disk and surfaced Expected vs Actual failure + Return to target edit
+  // Verify saved draft to disk and surfaced deduplicated Expected vs Actual failure in unified bottom pane
   await expect
     .poll(() => page.evaluate(() => window.workspaceSmoke.readTsFilterFile()))
     .toContain("user.age > 18");
-  const failure = page.getByTestId("guided-failure-details");
-  await expect(failure).toBeVisible();
-  await expect(failure).toContainText("Expected");
-  await expect(failure).toContainText("阿明");
-  await expect(failure).toContainText("[]");
+  const bottomPane = page.getByTestId("workshop-bottom-pane");
+  await expect(bottomPane).toContainText("Expected");
+  await expect(bottomPane).toContainText("阿明");
+  await expect(bottomPane).toContainText("[]");
 
-  // Direct return path to target edit focuses Monaco on the editable target line
-  await page.getByRole("button", { name: "Return to target edit" }).click();
+  // Direct one-click return path to target edit focuses Monaco on the editable target line
+  await targetPill.click();
   await expect(editorInput).toBeFocused();
 
-  // Fix boundary to >= 18 and retry Verify
+  // Fix boundary to >= 18 and retry via unified bottom primary button
   const passingLine = "return users.filter((user) => user.age >= 18).map((user) => user.name);";
   await page.keyboard.type(passingLine);
-  await page.getByTestId("guided-verify-button").click();
+  await page.getByTestId("bottom-primary-action").click();
 
   await expect
     .poll(() => page.evaluate(() => window.workspaceSmoke.readTsFilterFile()))
     .toContain("user.age >= 18");
-  await expect(page.getByRole("heading", { name: "Exercise complete" })).toBeVisible();
-  await expect(page.getByTestId("guided-completed-badge")).toHaveText("Completed");
-  await expect(page.getByTestId("topbar-exercise-progress")).toHaveText("1 / 8");
-  await expect(strip.locator("li").last()).toHaveAttribute("data-done", "true");
+  await expect(bottomPane).toContainText("Completed");
+  await expect(page.getByTestId("workshop-progress-track")).toHaveText("1 / 8");
 
-  // Secondary Workspace tools remain accessible on demand
-  await page.getByTestId("guided-tools-toggle").click();
-  await expect(page.getByRole("button", { name: "Files", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View reference hints and diff" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Export learning record" })).toBeVisible();
-  await page.getByRole("button", { name: "Full manual" }).click();
+  // Navigating to unguided Exercise 2 via persistent Left Rail preserves exact same 3-column layout
+  await page
+    .getByTestId("workshop-chapter-list")
+    .getByRole("button", { name: /Exercise 2: Raw Event Cleaning & Field Normalization/ })
+    .click();
+  await expect(page.getByTestId("guided-target-pill")).toHaveCount(0);
   await expect(page.getByTestId("manual-pane")).toBeVisible();
-
-  // Navigating to unguided Exercise 2 restores standard 3-step manual & editor & verification behavior
-  await page.getByTestId("guided-exercise-header").getByRole("button", { name: "Next Chapter" }).click();
-  await expect(page.getByTestId("guided-exercise-header")).toHaveCount(0);
-  await expect(page.getByTestId("manual-pane")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run checks" })).toBeVisible();
+  await expect(page.getByTestId("workshop-bottom-pane")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Run checks/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Files", exact: true })).toBeVisible();
 
   expect(pageErrors).toEqual([]);
@@ -153,7 +144,7 @@ test("keeps inline What / Why author note distinct from language-server hover do
   expect(pageErrors).toEqual([]);
 });
 
-test("honors prefers-reduced-motion and stays unclipped at narrow desktop viewport 1024x720", async ({
+test("honors prefers-reduced-motion and stays unclipped in unified 3-column Workshop at 1024x720", async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -183,25 +174,28 @@ test("honors prefers-reduced-motion and stays unclipped at narrow desktop viewpo
     const doc = document.documentElement;
     const pop = document.querySelector('[data-testid="guided-note-popover"]')?.getBoundingClientRect();
     const editorRect = document.querySelector(".workspace-text-editor")?.getBoundingClientRect();
+    const rightRect = document.querySelector('[data-testid="manual-pane"]')?.getBoundingClientRect();
     return {
       scrollWidth: doc.scrollWidth,
       innerWidth: window.innerWidth,
       popoverLeft: pop?.left ?? -1,
       popoverRight: pop?.right ?? 9999,
       editorHeight: editorRect?.height ?? 0,
+      rightWidth: rightRect?.width ?? 0,
     };
   });
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
   expect(metrics.popoverLeft).toBeGreaterThanOrEqual(0);
   expect(metrics.popoverRight).toBeLessThanOrEqual(1024);
-  expect(metrics.editorHeight).toBeGreaterThanOrEqual(240);
+  expect(metrics.editorHeight).toBeGreaterThanOrEqual(220);
+  expect(metrics.rightWidth).toBeGreaterThanOrEqual(260);
 
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 
-test("renders Chapter Outline Drawer uncrushed and navigable in guided mode at 1440x900 and 1024x720", async ({
+test("navigates guided and unguided chapters cleanly via Left Rail at 1440x900 and 1024x720 and supports Focus Mode", async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -214,118 +208,35 @@ test("renders Chapter Outline Drawer uncrushed and navigable in guided mode at 1
     await page.setViewportSize(viewport);
     await openGuidedTsExercise1(page);
 
-    const outlineToggle = page
-      .getByTestId("guided-exercise-header")
-      .getByRole("button", { name: "Chapter outline" });
-    await outlineToggle.click();
-
-    const drawer = page.getByTestId("chapter-outline-drawer");
-    await expect(drawer).toBeVisible();
-    const ex1Item = drawer.getByRole("button", {
+    const rail = page.getByTestId("workshop-chapter-list");
+    await expect(rail).toBeVisible();
+    const ex1Item = rail.getByRole("button", {
       name: /Exercise 1: Adult User Filtering & Immutable Mapping/,
     });
-    const ex2Item = drawer.getByRole("button", {
+    const ex2Item = rail.getByRole("button", {
       name: /Exercise 2: Raw Event Cleaning & Field Normalization/,
     });
-    await expect(ex1Item).toBeVisible();
+    await expect(ex1Item).toHaveAttribute("aria-current", "step");
     await expect(ex2Item).toBeVisible();
 
-    const metrics = await page.evaluate(() => {
-      const drawerEl = document.querySelector<HTMLElement>('[data-testid="chapter-outline-drawer"]');
-      const listEl = drawerEl?.querySelector<HTMLElement>(".outline-list");
-      const items = Array.from(drawerEl?.querySelectorAll<HTMLElement>(".ch-item") ?? []);
-      const drawerRect = drawerEl?.getBoundingClientRect();
-      const listRect = listEl?.getBoundingClientRect();
-      return {
-        drawerHeight: drawerRect?.height ?? 0,
-        drawerTop: drawerRect?.top ?? -1,
-        drawerBottom: drawerRect?.bottom ?? 9999,
-        listClientHeight: listEl?.clientHeight ?? 0,
-        itemCount: items.length,
-        itemsUnclipped: items.every((item) => {
-          const r = item.getBoundingClientRect();
-          return (
-            !!drawerRect &&
-            !!listRect &&
-            r.height >= 24 &&
-            r.top >= listRect.top - 1 &&
-            r.bottom <= listRect.bottom + 1 &&
-            r.bottom <= drawerRect.bottom + 1 &&
-            r.bottom <= window.innerHeight
-          );
-        }),
-      };
-    });
+    // Focus mode collapses both left rail and right pane, then restores
+    await page.getByTestId("workshop-focus-toggle").click();
+    await expect(page.getByTestId("course-workbench")).toHaveClass(/\bis-focus\b/);
+    await expect(page.getByTestId("workshop-left-rail")).toBeHidden();
+    await expect(page.getByTestId("manual-pane")).toBeHidden();
+    await page.getByTestId("workshop-focus-toggle").click();
+    await expect(page.getByTestId("workshop-left-rail")).toBeVisible();
+    await expect(page.getByTestId("manual-pane")).toBeVisible();
 
-    expect(metrics.drawerHeight).toBeGreaterThanOrEqual(400);
-    expect(metrics.drawerTop).toBeGreaterThanOrEqual(0);
-    expect(metrics.drawerBottom).toBeLessThanOrEqual(viewport.height);
-    expect(metrics.listClientHeight).toBeGreaterThanOrEqual(200);
-    expect(metrics.itemCount).toBeGreaterThanOrEqual(2);
-    expect(metrics.itemsUnclipped).toBe(true);
-
-    if (viewport.width === 1024) {
-      await ex2Item.click();
-      await expect(drawer).toHaveCount(0);
-      await expect(page.getByTestId("guided-exercise-header")).toHaveCount(0);
-      await expect(page.getByTestId("manual-pane")).toBeVisible();
-      await expect(page.getByTestId("manual-pane")).toContainText("Exercise 2");
-    } else {
-      await page.keyboard.press("Escape");
-      await expect(drawer).toHaveCount(0);
-    }
+    await ex2Item.click();
+    await expect(page.getByTestId("guided-target-pill")).toHaveCount(0);
+    await expect(page.getByTestId("manual-pane")).toContainText("Exercise 2");
   }
 
   expect(pageErrors).toEqual([]);
 });
 
-test("keeps guided Chapter Outline Drawer visible and Tab-navigable when Focus Mode is active", async ({
-  page,
-}) => {
-  const pageErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openGuidedTsExercise1(page);
-
-  await page.getByRole("button", { name: "Focus mode" }).click();
-  await expect(page.getByTestId("course-workbench")).toHaveClass(/\bis-focus\b/);
-
-  const outlineToggle = page
-    .getByTestId("guided-exercise-header")
-    .getByRole("button", { name: "Chapter outline" });
-  await outlineToggle.click();
-
-  const drawer = page.getByTestId("chapter-outline-drawer");
-  await expect(drawer).toBeVisible();
-  const drawerBox = await drawer.boundingBox();
-  expect(drawerBox?.height ?? 0).toBeGreaterThanOrEqual(400);
-  expect(drawerBox?.width ?? 0).toBeGreaterThanOrEqual(200);
-
-  const ex1Item = drawer.getByRole("button", { name: /Exercise 1/ });
-  const ex2Item = drawer.getByRole("button", { name: /Exercise 2/ });
-  const ex8Item = drawer.getByRole("button", { name: /Exercise 8/ });
-  const closeBtn = drawer.getByRole("button", { name: "Close chapter outline" });
-
-  await expect(ex1Item).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(ex2Item).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(ex8Item).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(closeBtn).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(ex1Item).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(closeBtn).toBeFocused();
-
-  await page.keyboard.press("Escape");
-  await expect(drawer).toHaveCount(0);
-  await expect(outlineToggle).toBeFocused();
-  expect(pageErrors).toEqual([]);
-});
-
-test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 when failure details are open", async ({
+test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 when check failure details are open", async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -334,17 +245,15 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
   await page.setViewportSize({ width: 1024, height: 720 });
   await openGuidedTsExercise1(page);
 
-  const strip = page.getByTestId("guided-objective-strip");
+  const targetPill = page.getByTestId("guided-target-pill");
   const editorInput = page.getByRole("textbox", { name: "Edit src/filter.ts" });
-  await strip.getByRole("button", { name: /Find/ }).click();
+  await targetPill.click();
   await expect(editorInput).toBeFocused();
   await page.keyboard.type(
     "return users.filter((user) => user.age > 18).map((user) => user.name);"
   );
-  await page.getByTestId("guided-verify-button").click();
-
-  const failureDetails = page.getByTestId("guided-failure-details");
-  await expect(failureDetails).toBeVisible();
+  await page.getByTestId("bottom-primary-action").click();
+  await expect(page.getByTestId("workshop-bottom-pane")).toContainText("Expected");
 
   const assertPopoverFullyVisibleAndUnclipped = async () => {
     const popover = page.getByTestId("guided-note-popover");
@@ -394,17 +303,19 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
 
       const hitInsidePopover = (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return hit !== null && pop.contains(hit);
+        const x = r.left + r.width / 2;
+        const samples = [r.top + 4, r.top + r.height / 2, r.bottom - 4];
+        for (let y = r.top + 8; y < r.bottom - 4; y += 8) {
+          samples.push(y);
+        }
+        return samples.every((y) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit !== null && pop.contains(hit);
+        });
       };
-
-      const overflowGuardHeight =
-        document.querySelector<HTMLElement>(".workspace-text-editor .monaco-editor .overflow-guard")
-          ?.getBoundingClientRect().height ?? 0;
 
       return {
         ok: true,
-        overflowGuardHeight,
         popoverUnclipped: withinAllClips(pop),
         whatUnclipped: withinAllClips(dts[0]) && withinAllClips(dds[0]),
         whyUnclipped: withinAllClips(dts[1]) && withinAllClips(dds[1]),
@@ -414,7 +325,6 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
     });
 
     expect(geometry.ok).toBe(true);
-    expect(geometry.overflowGuardHeight).toBeLessThan(260);
     expect(geometry.popoverUnclipped).toBe(true);
     expect(geometry.whatUnclipped).toBe(true);
     expect(geometry.whyUnclipped).toBe(true);
@@ -430,9 +340,9 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
   // Dismiss hover, return focus to Monaco, and open via Alt+Shift+N
   await page.mouse.move(10, 10);
   await expect(page.getByTestId("guided-note-popover")).toHaveCount(0);
-  await page.getByRole("button", { name: "Return to target edit" }).click();
+  await targetPill.click();
   await expect(editorInput).toBeFocused();
-  // Programmatic target selection from "Return to target edit" must not spuriously open SelectionAskPill
+  // Programmatic target selection must not spuriously open SelectionAskPill
   await page.waitForTimeout(80);
   await expect(page.getByTestId("selection-ask-pill")).toHaveCount(0);
 

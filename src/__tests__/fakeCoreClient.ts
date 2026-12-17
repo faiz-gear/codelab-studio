@@ -4,6 +4,7 @@ import {
   CoreCommandError,
   DEFAULT_SETTINGS,
   DEFAULT_TUTOR_SETTINGS,
+  EMPTY_LEARNING_ACTIVITY,
   MAX_CONTEXT_INPUT_TOKENS,
   type AppCommand,
   type AppEvent,
@@ -16,6 +17,8 @@ import {
   type CourseSummary,
   type DomainError,
   type GlobalSettings,
+  type LearningActivitySummary,
+  type LearningProgress,
   type LoadedCourse,
   type Locale,
   type LocalMetricEvent,
@@ -957,12 +960,14 @@ export interface FakeCoreClientOptions {
   settings?: Partial<GlobalSettings>;
   recents?: RecentWorkspace[];
   trustEntries?: TrustEntry[];
+  activity?: LearningActivitySummary;
   recoveryNotices?: StorageRecoveryNotice[];
   builtinCourses?: LoadedCourse[];
   localCourses?: Record<string, LoadedCourse>;
   pickedPaths?: Partial<Record<LocalPathPickKind, string | null>>;
   chapterSolutions?: Record<string, Record<string, string>>;
   starterFiles?: Record<string, string>;
+  workspaceProgress?: Record<string, Omit<import("../core/contracts").LearningProgress, "workspaceId">>;
 }
 
 export class FakeCoreClient implements CoreClient {
@@ -970,6 +975,7 @@ export class FakeCoreClient implements CoreClient {
   private settings: GlobalSettings;
   private recents: RecentWorkspace[];
   private trustEntries: TrustEntry[];
+  private activity: LearningActivitySummary;
   private recoveryNotices: StorageRecoveryNotice[];
   private builtinCourses = new Map<string, LoadedCourse>();
   private readonly hasCustomBuiltins: boolean;
@@ -1002,7 +1008,23 @@ export class FakeCoreClient implements CoreClient {
       installDir: "/codelab/runtimes",
     };
     this.recents = options.recents ? [...options.recents] : [];
+    for (const recent of this.recents) {
+      if (recent.lastChapterId) {
+        this.workspaceLastChapter.set(recent.workspacePath, recent.lastChapterId);
+      }
+    }
+    if (options.workspaceProgress) {
+      for (const [root, progress] of Object.entries(options.workspaceProgress)) {
+        this.workspaceProgressByRoot.set(root, progress);
+      }
+    }
     this.trustEntries = options.trustEntries ? [...options.trustEntries] : [];
+    this.activity = options.activity
+      ? {
+          ...options.activity,
+          days: options.activity.days.map((day) => ({ ...day })),
+        }
+      : { ...EMPTY_LEARNING_ACTIVITY, days: [] };
     this.recoveryNotices = options.recoveryNotices
       ? [...options.recoveryNotices]
       : [];
@@ -1022,6 +1044,11 @@ export class FakeCoreClient implements CoreClient {
   }
 
   private workspace: WorkspaceSummary | null = null;
+  private workspaceLastChapter = new Map<string, string>();
+  private workspaceProgressByRoot = new Map<
+    string,
+    Omit<import("../core/contracts").LearningProgress, "workspaceId">
+  >();
   private nextWorkspaceId = 1;
   private nextTerminalId = 1;
   private pendingConfirmation: number | null = null;
@@ -1171,7 +1198,14 @@ export class FakeCoreClient implements CoreClient {
   }
 
   emitEvent(event: AppEvent): void {
-    if (event.type === "progressUpdated") this.progress = event.payload;
+    if (event.type === "progressUpdated") {
+      this.progress = event.payload;
+      if (this.workspace && this.workspace.id === event.payload.workspaceId) {
+        const { workspaceId: _ignored, ...rest } = event.payload;
+        void _ignored;
+        this.workspaceProgressByRoot.set(this.workspace.root, rest);
+      }
+    }
     if (event.type === "preflightUpdated") {
       this.preflight = event.payload;
     }
@@ -1250,7 +1284,17 @@ export class FakeCoreClient implements CoreClient {
     const active = this.activeCourse();
     if (!active) throw new CoreCommandError({ code: "NO_ACTIVE_COURSE" });
     if (!this.withTrust(active).trusted) throw new CoreCommandError({ code: "COURSE_UNTRUSTED" });
-    this.workspace = { id: this.nextWorkspaceId++, root, recoveryNotices: [] };
+    const existingRecent = this.recents.find((recent) => recent.workspacePath === root);
+    const lastChapterId =
+      this.workspaceLastChapter.get(root) ?? existingRecent?.lastChapterId ?? null;
+    this.workspace = {
+      id: this.nextWorkspaceId++,
+      root,
+      recoveryNotices: [],
+      ...(lastChapterId ? { lastChapterId } : {}),
+    };
+    const savedProgress = this.workspaceProgressByRoot.get(root);
+    this.progress = savedProgress ? { ...savedProgress, workspaceId: this.workspace.id } : null;
     for (const pending of this.pendingMetrics.splice(0)) {
       this.pushMetricRecord(root, pending);
     }
@@ -1268,9 +1312,10 @@ export class FakeCoreClient implements CoreClient {
       courseId: active.courseId,
       courseTitle: active.title,
       language: active.language,
-      completedExercises: 0,
+      completedExercises: savedProgress?.completedExercises ?? existingRecent?.completedExercises ?? 0,
       totalExercises: active.totalExercises,
       lastOpenedAt: new Date().toISOString(),
+      ...(lastChapterId ? { lastChapterId } : {}),
     }, ...this.recents.filter((recent) => recent.workspacePath !== root)];
     this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
     return this.workspace;
@@ -1673,6 +1718,10 @@ export class FakeCoreClient implements CoreClient {
             builtinCourses: Array.from(this.builtinCourses.values()).map(
               summarizeCourse
             ),
+            activity: {
+              ...this.activity,
+              days: this.activity.days.map((day) => ({ ...day })),
+            },
           },
         };
       case "getSettings":
@@ -1723,8 +1772,10 @@ export class FakeCoreClient implements CoreClient {
           nextTutor.command !== this.settings.tutor.command;
         this.settings = {
           ...this.settings,
-          ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
-          ...(patch.accent !== undefined ? { accent: patch.accent } : {}),
+          ...(patch.homeTheme !== undefined ? { homeTheme: patch.homeTheme } : {}),
+          ...(patch.workbenchTheme !== undefined
+            ? { workbenchTheme: patch.workbenchTheme }
+            : {}),
           ...(patch.codeFontSize !== undefined
             ? { codeFontSize: patch.codeFontSize }
             : {}),
@@ -1912,6 +1963,34 @@ export class FakeCoreClient implements CoreClient {
         const workspace = course.trusted ? this.bindWorkspace(recent.workspacePath) : null;
         return { type: "recentWorkspaceOpened", payload: { course, workspace } };
       }
+      case "setWorkspaceChapter": {
+        const trimmed = command.payload.chapterId.trim();
+        const active = this.activeCourse();
+        if (
+          !trimmed ||
+          !this.workspace ||
+          !active ||
+          !this.withTrust(active).trusted ||
+          !active.chapters.some((chapter) => chapter.chapterId === trimmed)
+        ) {
+          return { type: "workspaceChapterUpdated" };
+        }
+        const root = this.workspace.root;
+        this.workspaceLastChapter.set(root, trimmed);
+        this.workspace = { ...this.workspace, lastChapterId: trimmed };
+        let changed = false;
+        this.recents = this.recents.map((item) => {
+          if (item.workspacePath === root && item.lastChapterId !== trimmed) {
+            changed = true;
+            return { ...item, lastChapterId: trimmed };
+          }
+          return item;
+        });
+        if (changed) {
+          this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
+        }
+        return { type: "workspaceChapterUpdated" };
+      }
       case "listWorkspaceFiles": {
         const { workspaceId, path } = command.payload;
         const root = this.workspaceRoot(workspaceId);
@@ -2032,6 +2111,11 @@ export class FakeCoreClient implements CoreClient {
           if (file.revision !== draft.expectedRevision) return { type: "commandSaveConflict", payload: { file, saved: [] } };
         }
         const saved = drafts.map((draft) => this.writeDiskFile(root, draft.path, draft.text));
+        if (command.payload.restartTerminalId !== undefined) {
+          this.terminals = this.terminals.filter(
+            (item) => item.id !== command.payload.restartTerminalId
+          );
+        }
         return { type: "commandStarted", payload: { terminal: this.addTerminal(workspaceId, cwd, block), saved } };
       }
       case "readTerminals": {
@@ -2092,6 +2176,12 @@ export class FakeCoreClient implements CoreClient {
           chapters: {},
         };
         this.progress = reset;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises: 0,
+          totalExercises,
+          runningChapterId: null,
+          chapters: {},
+        });
         this.recents = this.recents.map((item) =>
           item.workspacePath === root ? { ...item, completedExercises: 0 } : item
         );
@@ -2099,17 +2189,124 @@ export class FakeCoreClient implements CoreClient {
         this.emitEvent({ type: "recentsUpdated", payload: [...this.recents] });
         return { type: "progress", payload: reset };
       }
-      case "setSelfCheck":
-      case "completeExercise": {
-        const progress = this.progress ?? {
-          workspaceId: command.payload.workspaceId,
+      case "setSelfCheck": {
+        const { workspaceId, chapterId, checkId, checked } = command.payload;
+        const root = this.workspaceRoot(workspaceId);
+        const course = this.activeCourse();
+        const chapter = course?.chapters.find(
+          (item) => item.chapterId === chapterId && item.kind === "exercise"
+        );
+        const stepChecks = chapter?.threeStep?.step3Checks ?? [];
+        const base = this.progress ?? {
+          workspaceId,
           completedExercises: 0,
-          totalExercises: this.activeCourse()?.totalExercises ?? 10,
+          totalExercises: course?.totalExercises ?? 10,
           runningChapterId: null,
           chapters: {},
         };
-        this.progress = progress;
-        return { type: "progress", payload: progress };
+        const prevChapter = base.chapters[chapterId] ?? {
+          completionState: "not_started" as const,
+          selfChecks: {},
+          lastCheckResults: [],
+        };
+        const nextSelfChecks = { ...prevChapter.selfChecks, [checkId]: checked };
+        const automatic = stepChecks.filter((c) => c.kind !== "selfCheck");
+        const requiredSelfOk = stepChecks
+          .filter((c) => c.kind === "selfCheck" && c.required)
+          .every((c) => nextSelfChecks[c.id] === true);
+        const automaticPassed =
+          automatic.length > 0 &&
+          automatic.every((c) =>
+            prevChapter.lastCheckResults.some(
+              (r) => r.checkId === c.id && r.status === "passed"
+            )
+          );
+        const nextCompletionState =
+          prevChapter.completionState === "completed"
+            ? ("completed" as const)
+            : automaticPassed && requiredSelfOk
+              ? ("completed" as const)
+              : ("in_progress" as const);
+        const nextChapters = {
+          ...base.chapters,
+          [chapterId]: {
+            ...prevChapter,
+            selfChecks: nextSelfChecks,
+            completionState: nextCompletionState,
+          },
+        };
+        const completedExercises = Object.values(nextChapters).filter(
+          (ch) => ch.completionState === "completed"
+        ).length;
+        const nextProgress: LearningProgress = {
+          ...base,
+          completedExercises,
+          chapters: nextChapters,
+        };
+        this.progress = nextProgress;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises,
+          totalExercises: nextProgress.totalExercises,
+          runningChapterId: nextProgress.runningChapterId,
+          chapters: nextChapters,
+        });
+        this.emitEvent({ type: "progressUpdated", payload: nextProgress });
+        return { type: "progress", payload: nextProgress };
+      }
+      case "completeExercise": {
+        const { workspaceId, chapterId } = command.payload;
+        const root = this.workspaceRoot(workspaceId);
+        const course = this.activeCourse();
+        const chapter = course?.chapters.find(
+          (item) => item.chapterId === chapterId && item.kind === "exercise"
+        );
+        if (!chapter) throw new CoreCommandError({ code: "CHECK_NOT_FOUND" });
+        const stepChecks = chapter.threeStep?.step3Checks ?? [];
+        if (stepChecks.some((c) => c.kind !== "selfCheck")) {
+          throw new CoreCommandError({ code: "EXERCISE_COMPLETION_BLOCKED" });
+        }
+        const base = this.progress ?? {
+          workspaceId,
+          completedExercises: 0,
+          totalExercises: course?.totalExercises ?? 10,
+          runningChapterId: null,
+          chapters: {},
+        };
+        const prevChapter = base.chapters[chapterId] ?? {
+          completionState: "not_started" as const,
+          selfChecks: {},
+          lastCheckResults: [],
+        };
+        const requiredSelfOk = stepChecks
+          .filter((c) => c.kind === "selfCheck" && c.required)
+          .every((c) => prevChapter.selfChecks[c.id] === true);
+        if (!requiredSelfOk) {
+          throw new CoreCommandError({ code: "EXERCISE_COMPLETION_BLOCKED" });
+        }
+        const nextChapters = {
+          ...base.chapters,
+          [chapterId]: {
+            ...prevChapter,
+            completionState: "completed" as const,
+          },
+        };
+        const completedExercises = Object.values(nextChapters).filter(
+          (ch) => ch.completionState === "completed"
+        ).length;
+        const nextProgress: LearningProgress = {
+          ...base,
+          completedExercises,
+          chapters: nextChapters,
+        };
+        this.progress = nextProgress;
+        this.workspaceProgressByRoot.set(root, {
+          completedExercises,
+          totalExercises: nextProgress.totalExercises,
+          runningChapterId: nextProgress.runningChapterId,
+          chapters: nextChapters,
+        });
+        this.emitEvent({ type: "progressUpdated", payload: nextProgress });
+        return { type: "progress", payload: nextProgress };
       }
       case "runChecks": {
         const { workspaceId, chapterId, drafts } = command.payload;
@@ -2130,6 +2327,12 @@ export class FakeCoreClient implements CoreClient {
         return { type: "verificationStarted", payload: { progress: this.progress, saved } };
       }
       case "exportLearningRecord": return { type: "learningRecord", payload: { progress: this.progress } };
+      case "clearLearningActivity": {
+        this.activity = { ...EMPTY_LEARNING_ACTIVITY, days: [] };
+        const payload = { ...this.activity, days: [] };
+        this.emitEvent({ type: "activityUpdated", payload });
+        return { type: "activityUpdated", payload };
+      }
       case "getPreflight":
         return { type: "preflight", payload: this.preflight };
       case "refreshPreflight": {

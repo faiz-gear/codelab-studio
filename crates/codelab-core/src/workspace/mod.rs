@@ -43,6 +43,8 @@ use crate::{DomainError, ErrorCode};
 pub(crate) struct Workspace {
     pub summary: WorkspaceSummary,
     completed_exercises: u32,
+    binding: metadata::Binding,
+    binding_store: JsonStore<metadata::Binding>,
     progress: progress::Progress,
     progress_course: progress::ProgressCourse,
     progress_store: JsonStore<progress::Progress>,
@@ -154,8 +156,11 @@ impl Workspace {
                 id,
                 root: root_label,
                 recovery_notices: metadata.recovery_notices,
+                last_chapter_id: metadata.binding.last_chapter_id.clone(),
             },
             completed_exercises: metadata.completed_exercises,
+            binding: metadata.binding,
+            binding_store: metadata.binding_store,
             progress: metadata.progress,
             progress_course: metadata.progress_course,
             progress_store: metadata.progress_store,
@@ -173,6 +178,22 @@ impl Workspace {
 
     pub fn last_saved_at(&self) -> DateTime<Utc> {
         *self.last_saved_at.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn last_chapter_id(&self) -> Option<&str> {
+        self.binding.last_chapter_id.as_deref()
+    }
+
+    pub fn set_last_chapter_id(&mut self, chapter_id: &str) -> Result<bool, DomainError> {
+        if self.binding.last_chapter_id.as_deref() == Some(chapter_id) {
+            return Ok(false);
+        }
+        let mut next = self.binding.clone();
+        next.last_chapter_id = Some(chapter_id.to_owned());
+        self.binding_store.save_atomic(&next)?;
+        self.binding = next;
+        self.summary.last_chapter_id = self.binding.last_chapter_id.clone();
+        Ok(true)
     }
 
     pub(crate) fn take_tutor_attachment(&mut self) -> Option<TutorWorkspaceAttachment> {

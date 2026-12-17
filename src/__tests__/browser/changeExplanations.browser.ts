@@ -5,17 +5,13 @@ async function openTsCourseAndChapter(page: Page, chapterPattern: RegExp, query 
   const grid = page.getByTestId("course-grid");
   await grid.getByRole("button", { name: /TypeScript Data Pipeline Lab/ }).click();
   await page.getByRole("button", { name: "Choose Workspace" }).click();
-  await expect(page.getByTestId("guided-exercise-header")).toBeVisible();
+  await expect(page.getByTestId("guided-target-pill")).toBeVisible();
 
   if (!chapterPattern.test("Exercise 1: Adult User Filtering & Immutable Mapping")) {
     await page
-      .getByTestId("guided-exercise-header")
-      .getByRole("button", { name: "Chapter outline" })
+      .getByTestId("workshop-chapter-list")
+      .getByRole("button", { name: chapterPattern })
       .click();
-    const drawer = page.getByTestId("chapter-outline-drawer");
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole("button", { name: chapterPattern }).click();
-    await expect(drawer).toHaveCount(0);
   }
 }
 
@@ -134,23 +130,20 @@ test("opens on-demand file-grouped Explain changes index, navigates across files
     "true"
   );
 
-  // Resolve src/dedup.ts by applying Reference Solution -> dedup note leaves current changes and count drops to 4
+  // Resolve src/dedup.ts via in-place multi-file Reference Diff -> dedup note leaves current changes and count drops to 4
   await index.getByTestId("explain-change-item-dedup-latest-stable-sort").click();
   await expect(dedupMarker).toBeVisible();
-  await page.getByRole("button", { name: "View reference hints and diff" }).click();
-  const dialog = page.locator("dialog[open]");
-  await expect(dialog).toBeVisible();
-  const applyButton = dialog.getByRole("button", { name: "Apply Reference Solution" });
-  // Wait for initial diff worker to settle before switching files in the dialog
-  await expect(applyButton).toBeEnabled();
-  await dialog.getByLabel("File to compare").click();
-  await page.getByRole("option", { name: "src/dedup.ts" }).click();
+  await page.getByTestId("editor-compare-reference").click();
+  const inlineDiff = page.getByTestId("inline-diff-view");
+  await expect(inlineDiff).toBeVisible();
+  const applyButton = inlineDiff.getByTestId("inline-diff-merge");
+  // Wait for initial diff worker to settle (src/dedup.ts is preselected as active file)
   await expect(applyButton).toBeEnabled();
   await applyButton.click();
-  // Wait for the remaining file diff to finish computing before closing the multi-file dialog
+  // Wait for the remaining file diff to finish computing before exiting inline diff
   await expect(applyButton).toBeEnabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
+  await inlineDiff.getByTestId("inline-diff-back").click();
+  await expect(inlineDiff).toHaveCount(0);
 
   await expect(page.getByTestId("explain-changes-count")).toHaveText("4");
   await expect(index.getByTestId("explain-changes-group-src/dedup.ts")).toHaveCount(0);
@@ -185,10 +178,7 @@ test("integrates on-demand Explain changes with guided Exercise 1 without duplic
   await page.keyboard.press("Escape");
 
   // Edit line 6 in Monaco to match Reference Solution -> note leaves current changes immediately
-  await page
-    .getByTestId("guided-objective-strip")
-    .getByRole("button", { name: /Find/ })
-    .click();
+  await page.getByTestId("guided-target-pill").click();
   await page.keyboard.type(
     "return users.filter((user) => user.age >= 18).map((user) => user.name);"
   );
@@ -227,10 +217,9 @@ test("keeps Change Explanation markers distinct from language-server .monaco-hov
   await marker.hover();
   await expect(page.getByTestId("change-note-popover-pipeline-imports")).toBeVisible();
 
-  // Switch to Exercise 2 (missing explanation data): no Explain changes toggle or markers, ordinary Exercise intact
-  await page.getByRole("button", { name: "Chapter outline" }).click();
+  // Switch to Exercise 2 (missing explanation data) via persistent Left Rail Chapters view
   await page
-    .getByTestId("chapter-outline-drawer")
+    .getByTestId("workshop-chapter-list")
     .getByRole("button", { name: /Exercise 2: Raw Event Cleaning & Field Normalization/ })
     .click();
   await expect(page.getByTestId("explain-changes-toggle")).toHaveCount(0);

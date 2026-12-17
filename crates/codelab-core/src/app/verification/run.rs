@@ -9,13 +9,13 @@ use crate::course::{Chapter, CommandBlock, DaemonRequirement, LoadedCourse};
 use crate::execution::preparation::{CommandInvocation, ConfirmationTarget};
 use crate::execution::verification::{PreparedCheck, model::CheckResult};
 use crate::execution::{CommandLaunch, Directory};
-use crate::model::RecentWorkspace;
+use crate::model::{DailyActivity, RecentWorkspace};
 use crate::storage::JsonStore;
 use crate::workspace::{self, MetricCompletionTrigger, MetricEventDetail, Workspace};
 use crate::{CheckKind, CheckStatus, DomainError, ErrorCode};
 
 use super::super::{AppEvent, AppState, Subscribers, emit_to_subscribers, lock_state};
-use super::{progress_snapshot, publish_progress_snapshot};
+use super::{progress_snapshot, publish_progress_snapshot, record_activity_completion};
 
 type PreparedChecks = Vec<(String, Result<(PreparedCheck, Directory), DomainError>)>;
 type PreparedDaemon = Option<(DaemonRequirement, CommandLaunch, Directory)>;
@@ -193,6 +193,7 @@ impl VerificationRun {
         shared: Arc<Mutex<AppState>>,
         subscribers: Arc<Subscribers>,
         recents_store: Arc<JsonStore<Vec<RecentWorkspace>>>,
+        activity_store: Arc<JsonStore<Vec<DailyActivity>>>,
     ) -> JoinHandle<()> {
         let VerificationPlan {
             chapter,
@@ -285,26 +286,51 @@ impl VerificationRun {
                     .active_course
                     .as_ref()
                     .map_or(0, |active| active.course.total_exercises);
-                let workspace = state.active_workspace.as_mut().unwrap();
-                match workspace.finish_checks(&chapter) {
-                    Ok(true) => {
-                        let _ = workspace.record_metric(MetricEventDetail::ChapterMarkedDone {
-                            trigger: MetricCompletionTrigger::Verification,
-                            completed_exercises: workspace.completed_exercises(),
-                            total_exercises,
-                        });
+                let mut activity_summary = None;
+                let completed_now = {
+                    let workspace = state.active_workspace.as_mut().unwrap();
+                    match workspace.finish_checks(&chapter) {
+                        Ok(true) => {
+                            let _ = workspace.record_metric(MetricEventDetail::ChapterMarkedDone {
+                                trigger: MetricCompletionTrigger::Verification,
+                                completed_exercises: workspace.completed_exercises(),
+                                total_exercises,
+                            });
+                            true
+                        }
+                        Ok(false) => false,
+                        Err(error) => {
+                            workspace.record_unsaved_check_result(
+                                &chapter.chapter_id,
+                                "persistence",
+                                CheckResult {
+                                    error: Some(error),
+                                    status: CheckStatus::Failed,
+                                    ..CheckResult::running("persistence")
+                                },
+                            );
+                            false
+                        }
                     }
-                    Ok(false) => {}
-                    Err(error) => {
-                        workspace.record_unsaved_check_result(
-                            &chapter.chapter_id,
-                            "persistence",
-                            CheckResult {
-                                error: Some(error),
-                                status: CheckStatus::Failed,
-                                ..CheckResult::running("persistence")
-                            },
-                        );
+                };
+                if completed_now {
+                    match record_activity_completion(state, &activity_store) {
+                        Ok(summary) => activity_summary = Some(summary),
+                        Err(error) => {
+                            state
+                                .active_workspace
+                                .as_mut()
+                                .unwrap()
+                                .record_unsaved_check_result(
+                                    &chapter.chapter_id,
+                                    "activityPersistence",
+                                    CheckResult {
+                                        error: Some(error),
+                                        status: CheckStatus::Failed,
+                                        ..CheckResult::running("activityPersistence")
+                                    },
+                                );
+                        }
                     }
                 }
                 state.running_verification_chapter = None;
@@ -326,6 +352,9 @@ impl VerificationRun {
                         &subscribers,
                         AppEvent::ProgressUpdated(progress_snapshot(state)),
                     );
+                }
+                if let Some(summary) = activity_summary {
+                    emit_to_subscribers(&subscribers, AppEvent::ActivityUpdated(summary));
                 }
             });
         })
