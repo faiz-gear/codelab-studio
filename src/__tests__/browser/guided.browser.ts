@@ -303,8 +303,15 @@ test("keeps unpinned What / Why popover fully visible and unclipped at 1024x720 
 
       const hitInsidePopover = (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return hit !== null && pop.contains(hit);
+        const x = r.left + r.width / 2;
+        const samples = [r.top + 4, r.top + r.height / 2, r.bottom - 4];
+        for (let y = r.top + 8; y < r.bottom - 4; y += 8) {
+          samples.push(y);
+        }
+        return samples.every((y) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit !== null && pop.contains(hit);
+        });
       };
 
       return {

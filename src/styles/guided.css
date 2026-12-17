@@ -46,8 +46,9 @@
   z-index: 4;
 }
 
+/* Above Monaco scrollbars (z-index: 11), below Monaco find/suggest widgets (35/40). */
 .guided-note-widget:has([data-open="true"]) {
-  z-index: 8;
+  z-index: 20;
 }
 
 .guided-note-anchor {
