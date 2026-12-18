@@ -414,6 +414,15 @@ export function InteractiveWorkbench({
                     </div>
                   </div>
 
+                  {/* File-grouped Change Explanation inline note strip */}
+                  <div className="border-t-2 border-ink/20 bg-paper-bright px-5 py-3.5 text-xs leading-relaxed">
+                    <div className="font-mono font-bold text-hl-teal-deep">
+                      {t.diffExplainTitle}
+                    </div>
+                    <p className="mt-1 text-ink">{t.diffExplainWhat}</p>
+                    <p className="mt-0.5 text-ink-soft">{t.diffExplainWhy}</p>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-end gap-3 border-t-2 border-ink bg-paper-tint px-5 py-3.5">
                     <button
                       type="button"

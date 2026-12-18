@@ -51,8 +51,8 @@ export function DownloadSection({
 
   const authorSpecUrl =
     locale === "zh-CN"
-      ? `${REPO_URL}/blob/${RELEASE_VERSION}/README.zh-CN.md#course-pack-目录格式`
-      : `${REPO_URL}/blob/${RELEASE_VERSION}/README.md#course-pack-format`;
+      ? `${REPO_URL}/blob/main/README.zh-CN.md#course-pack-目录格式`
+      : `${REPO_URL}/blob/main/README.md#course-pack-format`;
 
   return (
     <section id="download" className="scroll-mt-20 border-t-2 border-ink py-14 lg:py-20">
@@ -84,7 +84,7 @@ export function DownloadSection({
               <PlatformIcon platform={id} size={17} />
               <span className="whitespace-nowrap">{t.platforms[id].short}</span>
               <span className="whitespace-nowrap font-mono text-xs font-medium text-ink-soft tabular">
-                {INSTALLERS[id].sizeLabel}
+                {INSTALLERS[id].formatLabel}
               </span>
               {isDetected && (
                 <span className="whitespace-nowrap rounded-full bg-paper-bright px-2 py-0.5 text-[10.5px] font-bold text-hl-teal-deep">
@@ -112,7 +112,7 @@ export function DownloadSection({
                     {platformCopy.name}
                   </h3>
                   <p className="mt-0.5 break-all font-mono text-xs text-ink-soft tabular">
-                    {asset.fileName} · {asset.sizeLabel} · {RELEASE_VERSION}
+                    {asset.fileName} · {asset.formatLabel} · {RELEASE_VERSION}
                   </p>
                 </div>
               </div>

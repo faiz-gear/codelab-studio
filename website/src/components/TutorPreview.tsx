@@ -7,17 +7,51 @@ interface TutorPreviewProps {
 }
 
 const ACP_PRESETS = [
-  { name: "Claude Code", cmd: "claude-agent-acp" },
-  { name: "Gemini CLI", cmd: "gemini --acp" },
-  { name: "Codex CLI", cmd: "codex-acp" },
-  { name: "OpenCode", cmd: "opencode acp" },
-];
+  {
+    id: "claudeCode",
+    name: "Claude Code",
+    cmd: "claude-agent-acp",
+    setup: {
+      "zh-CN": "安装 @zed-industries/claude-agent-acp 并确认本机 Claude Code 已完成登录，在设置中点击「测试握手」即可连接。",
+      "en-US": "Install @zed-industries/claude-agent-acp, sign in with local Claude Code, and run Test Handshake in Settings.",
+    },
+  },
+  {
+    id: "codexCli",
+    name: "Codex CLI",
+    cmd: "codex-acp",
+    setup: {
+      "zh-CN": "安装 @zed-industries/codex-acp 并确认本机 Codex CLI 已认证，支持开箱即用的 ACP 会话复用。",
+      "en-US": "Install @zed-industries/codex-acp and authenticate local Codex CLI for out-of-the-box ACP session reuse.",
+    },
+  },
+  {
+    id: "geminiCli",
+    name: "Gemini CLI",
+    cmd: "gemini --acp",
+    setup: {
+      "zh-CN": "使用本机已登录的 Gemini CLI，通过原生 --acp 模式与工作台建立 stdio JSON-RPC 连接。",
+      "en-US": "Use your signed-in local Gemini CLI via its native --acp stdio JSON-RPC mode.",
+    },
+  },
+  {
+    id: "openCode",
+    name: "OpenCode",
+    cmd: "opencode acp",
+    setup: {
+      "zh-CN": "使用本机 OpenCode CLI 的 acp 子命令，或在设置中切换自定义 ACP 启动命令。",
+      "en-US": "Use your local OpenCode CLI acp subcommand, or configure a custom ACP command in Settings.",
+    },
+  },
+] as const;
 
 export function TutorPreview({ locale }: TutorPreviewProps) {
   const t = COPY[locale].tutorSection;
+  const [selectedPresetId, setSelectedPresetId] = useState<(typeof ACP_PRESETS)[number]["id"]>("claudeCode");
   const [removedChips, setRemovedChips] = useState<string[]>([]);
   const [tutorMode, setTutorMode] = useState<"socratic" | "direct">("socratic");
   const [permState, setPermState] = useState<"pending" | "allowed" | "denied">("pending");
+  const activePreset = ACP_PRESETS.find((item) => item.id === selectedPresetId) ?? ACP_PRESETS[0];
 
   const activeChips = t.chips.filter((c) => !removedChips.includes(c.id));
   const usedTokens = activeChips.reduce((sum, c) => sum + c.tokens, 0);
@@ -41,16 +75,32 @@ export function TutorPreview({ locale }: TutorPreviewProps) {
       {/* Built-in local ACP CLI strip */}
       <div className="mt-7 flex flex-wrap items-center gap-2.5">
         <span className="mr-1 text-xs font-bold text-ink-soft">{t.agentsLabel}:</span>
-        {ACP_PRESETS.map((agent) => (
-          <div
-            key={agent.name}
-            className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-paper-bright px-3.5 py-1.5 text-xs"
-          >
-            <span className="font-bold text-ink">{agent.name}</span>
-            <code className="font-mono text-[11px] text-hl-teal-deep">{agent.cmd}</code>
-          </div>
-        ))}
+        {ACP_PRESETS.map((agent) => {
+          const isSelected = agent.id === activePreset.id;
+          return (
+            <button
+              key={agent.id}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedPresetId(agent.id)}
+              className={`inline-flex items-center gap-2 rounded-full border-2 border-ink px-3.5 py-1.5 text-xs transition-colors ${
+                isSelected
+                  ? "bg-hl-yellow text-ink"
+                  : "bg-paper-bright text-ink hover:bg-paper-tint"
+              }`}
+            >
+              <span className="font-bold text-ink">{agent.name}</span>
+              <code className="font-mono text-[11px] text-hl-teal-deep">{agent.cmd}</code>
+            </button>
+          );
+        })}
       </div>
+
+      {/* Selected preset setup & auth guidance strip */}
+      <p className="mt-3 text-xs leading-relaxed text-ink-soft">
+        <span className="font-mono font-bold text-hl-teal-deep">{t.setupGuideLabel} · {activePreset.cmd}: </span>
+        {activePreset.setup[locale]}
+      </p>
 
       {/* Open dot-grid notebook two-column spread (NO outer box wrapping inner bordered cards) */}
       <div className="mt-9 grid grid-cols-1 gap-8 border-t-2 border-ink/25 pt-8 lg:grid-cols-12 lg:gap-10">
@@ -110,9 +160,12 @@ export function TutorPreview({ locale }: TutorPreviewProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-ink/20 pt-3 font-mono text-xs font-medium text-ink">
-            <ShieldIcon size={15} className="shrink-0 text-hl-teal-deep" />
-            <span>{t.filterNote}</span>
+          <div className="space-y-2 border-t border-ink/20 pt-3 text-xs">
+            <p className="leading-relaxed text-ink-soft">{t.selectionHint}</p>
+            <div className="flex items-center gap-2 font-mono font-medium text-ink">
+              <ShieldIcon size={15} className="shrink-0 text-hl-teal-deep" />
+              <span>{t.filterNote}</span>
+            </div>
           </div>
         </div>
 
@@ -122,7 +175,7 @@ export function TutorPreview({ locale }: TutorPreviewProps) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="zine-ink-tape">
                 <SparkleIcon size={13} />
-                <span>ACP · Claude Code</span>
+                <span>ACP · {activePreset.name}</span>
               </span>
               <div
                 role="tablist"
@@ -196,7 +249,7 @@ export function TutorPreview({ locale }: TutorPreviewProps) {
               {permState === "pending" ? (
                 <div className="mt-3.5 flex flex-col gap-3 border-t border-ink/20 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
                   <span className="min-w-0 flex-1 font-mono text-xs font-bold text-ink">
-                    {t.permRequest}
+                    {activePreset.name} {t.permRequest}
                   </span>
                   <div className="flex shrink-0 items-center gap-2">
                     <button

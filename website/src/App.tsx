@@ -3,7 +3,6 @@ import {
   COPY,
   INSTALLERS,
   RELEASE_TAG_URL,
-  RELEASE_VERSION,
   REPO_URL,
   type CourseId,
   type Locale,
@@ -121,8 +120,8 @@ export function App() {
       </a>
 
       {/* Mobile / Tablet Top Notebook Bar (single-line crisp brand) */}
-      <header className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b-2 border-ink bg-paper/95 px-3.5 py-2.5 backdrop-blur-sm lg:hidden">
-        <a href="#top" className="flex shrink-0 items-center gap-2">
+      <header className="sticky top-0 z-40 flex items-center justify-between gap-1.5 border-b-2 border-ink bg-paper/95 px-3 py-2.5 backdrop-blur-sm lg:hidden">
+        <a href="#top" className="flex shrink-0 items-center gap-1.5">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-hl-yellow">
             <BrandMarkIcon size={15} />
           </span>
@@ -141,7 +140,7 @@ export function App() {
           </button>
           <a
             href="#download"
-            className="zine-btn-primary whitespace-nowrap px-2.5 py-1.5 text-xs"
+            className="zine-btn-primary whitespace-nowrap px-2 py-1.5 text-xs"
           >
             {t.nav.downloadShort}
           </a>
@@ -334,7 +333,7 @@ export function App() {
                     >
                       <DownloadIcon size={18} />
                       <span>
-                        {t.hero.downloadFor[detectedPlatform]} ({heroInstaller.sizeLabel})
+                        {t.hero.downloadFor[detectedPlatform]} ({heroInstaller.formatLabel})
                       </span>
                     </a>
                     <CtaEmphasisTicks className="hidden shrink-0 sm:block" />
@@ -521,8 +520,12 @@ export function App() {
                     <img
                       src={
                         activeScreenshot === "workbench"
-                          ? "./screenshots/workbench-live.png"
-                          : "./screenshots/welcome-home.png"
+                          ? locale === "zh-CN"
+                            ? "./screenshots/workbench-live.png"
+                            : "./screenshots/workbench-live-en.png"
+                          : locale === "zh-CN"
+                            ? "./screenshots/welcome-home.png"
+                            : "./screenshots/welcome-home-en.png"
                       }
                       alt={
                         activeScreenshot === "workbench"
@@ -572,7 +575,7 @@ export function App() {
           {/* SECTION 5 — LOCAL ACP AI TUTOR */}
           <TutorPreview locale={locale} />
 
-          {/* SECTION 6 — TRANSPARENT v0.1.0 DOWNLOAD + AUTHOR CALLOUT */}
+          {/* SECTION 6 — TRANSPARENT v0.2.0 DOWNLOAD + AUTHOR CALLOUT */}
           <DownloadSection
             locale={locale}
             detectedPlatform={detectedPlatform}
@@ -603,7 +606,7 @@ export function App() {
                   <ExternalIcon size={12} />
                 </a>
                 <a
-                  href={`${REPO_URL}/blob/${RELEASE_VERSION}/README.zh-CN.md`}
+                  href={`${REPO_URL}/blob/main/README.zh-CN.md`}
                   target="_blank"
                   rel="noreferrer"
                   className="hover:underline"
@@ -611,7 +614,7 @@ export function App() {
                   {t.footer.docsZh}
                 </a>
                 <a
-                  href={`${REPO_URL}/blob/${RELEASE_VERSION}/README.md`}
+                  href={`${REPO_URL}/blob/main/README.md`}
                   target="_blank"
                   rel="noreferrer"
                   className="hover:underline"
