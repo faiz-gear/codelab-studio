@@ -4,9 +4,9 @@ The [Desktop Release workflow](../.github/workflows/release.yml) packages a macO
 
 ## Build and prepare the draft
 
-1. Set the same `X.Y.Z` version in `package.json`, `src-tauri/tauri.conf.json`, and `[workspace.package]` in `Cargo.toml`. Keep `Cargo.lock` in sync. CodeLab Studio's initial version is already `0.1.0`.
+1. Set the same `X.Y.Z` version in `package.json`, `src-tauri/tauri.conf.json`, and `[workspace.package]` in `Cargo.toml`. Keep `Cargo.lock` in sync (and update `website/` download links and `README.md` / `README.zh-CN.md` to match the new version).
 2. Use the **Desktop Release** workflow's **Run workflow** button to check packaging before creating a tag. Pull requests changing the release workflow or its notes also build installers. Download the packages from the workflow run's **Artifacts** section.
-3. Push a matching `vX.Y.Z` tag for the release commit. For the first version, from that commit run `git tag -a v0.1.0 -m 'CodeLab Studio v0.1.0 Public Preview'` and `git push origin v0.1.0`.
+3. Push a matching `vX.Y.Z` tag for the release commit—for example, from that commit run `git tag -a v0.2.0 -m 'CodeLab Studio v0.2.0 Public Preview'` and `git push origin v0.2.0`.
 4. Wait for all packages and the **Assemble Release draft** job to succeed. Open [GitHub Releases](https://github.com/faiz-gear/codelab-studio/releases) while signed in with repository write access and find the draft. If a job fails, rerun the workflow for the same tag after resolving any transient failure. For a source fix, cut a new version from the corrected commit.
 
 ## Verify and publish

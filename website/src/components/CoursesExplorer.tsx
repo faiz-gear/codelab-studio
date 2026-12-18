@@ -76,10 +76,14 @@ export function CoursesExplorer({
                   {current.summary[locale]}
                 </p>
 
-                <dl className="mt-6 grid grid-cols-1 gap-3 border-t-2 border-ink/15 pt-4 text-xs sm:grid-cols-3">
+                <dl className="mt-6 grid grid-cols-1 gap-3 border-t-2 border-ink/15 pt-4 text-xs sm:grid-cols-2">
                   <div>
                     <dt className="font-medium text-ink-soft">{t.runtimeLabel}</dt>
                     <dd className="mt-1 font-mono font-bold text-ink">{current.runtime}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-ink-soft">{t.lspLabel}</dt>
+                    <dd className="mt-1 font-mono font-bold text-ink">{current.lsp}</dd>
                   </div>
                   <div>
                     <dt className="font-medium text-ink-soft">{t.runnerLabel}</dt>
@@ -163,8 +167,8 @@ export function CoursesExplorer({
           <TerminalIcon size={14} className="mt-0.5 shrink-0 text-ink" />
           <span>
             {locale === "zh-CN"
-              ? "可选语言服务按最近 Module Root 懒加载（gopls / typescript-language-server / pyright / jdtls），未安装时自动保持语法高亮。"
-              : "Optional LSPs attach per nearest Module Root (gopls / typescript-language-server / pyright / jdtls) and degrade cleanly to syntax highlighting."}
+              ? "托管语言服务支持一键安装、状态监测与异常重连（gopls / typescript-language-server / pyright-langserver / jdtls），按最近 Module Root 自动激活，未安装时平稳退回语法高亮。"
+              : "Managed LSPs support one-click install, status tracking, and reconnect (gopls / typescript-language-server / pyright-langserver / jdtls), activating per nearest Module Root and degrading cleanly to syntax highlighting."}
           </span>
         </div>
       </div>

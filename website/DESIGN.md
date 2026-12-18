@@ -265,7 +265,7 @@ Direct, low-chrome monospace editing integrated cleanly inside the live workbenc
 ### Navigation
 Dual-mode editorial wayfinding that keeps orientation persistent on desktop without crowding mobile viewports.
 - **Desktop Sidebar (`≥ 1024px`):** `248px` sticky full-height rail (`bg-paper/95`, `border-r-2 border-ink`, `28px 20px` padding) containing the `36px` circular yellow `BrandMarkIcon` badge (tilts `-6deg` on hover) + `CodeLab Studio` marker wordmark underlined by `MarkerUnderline`, five icon-prefixed scroll-spied section links (active link framed in `2px solid #111111` + `75%` Marker Yellow fill, `10px` radius; inactive links in `#4A4439` hovering to `#F5EDD8`), tilted language quick-jump tags, and a bottom `#0B6E63`-bordered offline note box.
-- **Desktop Top Utility Bar (`≥ 1024px`):** Right-aligned strip holding bilingual locale toggle (`English` / `简体中文`), `GitHub` secondary link, and yellow `Download v0.1.0` primary button.
+- **Desktop Top Utility Bar (`≥ 1024px`):** Right-aligned strip holding bilingual locale toggle (`English` / `简体中文`), `GitHub` secondary link, and yellow `Download v0.2.0` primary button.
 - **Mobile Top Bar & Drawer (`< 1024px`):** Sticky `border-b-2 border-ink` notebook header (`px-3.5 py-2.5`) with compact `32px` brand badge, mono locale switch, yellow download button, and hamburger menu toggle opening a full-width fixed TOC drawer.
 - **Segmented Mode Switchers:** `10px` (or `9px`) `2px`-bordered `#FFFDF7` trays housing `6px`–`7px` tab buttons filled with `#FFE84D` (live / workbench / socratic), `40%` `#FF6FAE` (static README), or `25%` `#16A394` (welcome / direct).
 
